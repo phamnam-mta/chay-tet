@@ -88,6 +88,7 @@ func _build_info() -> void:
 	p.add_child(v)
 	info_day = UIKit.label("", 17, UIKit.MUTED)
 	info_day.custom_minimum_size = Vector2(250, 0)
+	info_day.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_clock = UIKit.label("", 34, UIKit.INK, true)
 	info_money = UIKit.label("", 22, UIKit.GOLD, true)
 	info_stars = UIKit.label("", 17, UIKit.INK)
@@ -109,6 +110,7 @@ func _build_info() -> void:
 	v.add_child(eh)
 	status_label = UIKit.label("", 14, UIKit.MUTED)
 	status_label.custom_minimum_size = Vector2(250, 0)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(status_label)
 
 func _build_minimap() -> void:

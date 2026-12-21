@@ -120,7 +120,7 @@ func show_phone(offers: Array, can_end: bool) -> void:
 	top.add_child(UIKit.label("Vé về quê: " + Game.fmt_money(Game.ticket_price()), 20, UIKit.MUTED))
 	v.add_child(top)
 	var tabs := TabContainer.new()
-	tabs.custom_minimum_size = Vector2(0, 560)
+	tabs.custom_minimum_size = Vector2(0, 470)
 	v.add_child(tabs)
 	# tab cuốc xe
 	var rides := UIKit.vbox(10)
@@ -142,7 +142,7 @@ func show_phone(offers: Array, can_end: bool) -> void:
 			offer_chosen.emit(ob), 19)
 		box.add_child(b)
 		if ob.get("message", "") != "":
-			box.add_child(UIKit.label("   “%s”" % ob.message, 16, UIKit.MUTED))
+			box.add_child(UIKit.label("   " + ob.message, 16, UIKit.MUTED))
 		rides.add_child(box)
 	# tab tin nhắn
 	var msgs := ScrollContainer.new()
@@ -277,14 +277,15 @@ func show_pause() -> void:
 	v.add_child(UIKit.label("Gặp câu thoại không ổn? Nhấn F9 khi đang chơi để đánh dấu câu vừa hiện; câu đó được lưu vào tệp báo lỗi trong máy (không gửi đi đâu).", 15, UIKit.MUTED))
 
 # ------------------------------------------------------------------ hết buổi
-func show_phase_end(title: String, lines: Array, btn: String = "Tiếp") -> void:
-	current = "phase"
+func show_phase_end(title: String, lines: Array, btn: String = "Tiếp", advance: bool = true) -> void:
+	current = "phase" if advance else "story"
 	var v := _sheet(title, 820)
 	for l in lines:
 		v.add_child(UIKit.label(str(l), 20))
 	v.add_child(UIKit.button(btn, func():
 		close()
-		phase_continue.emit(), 24))
+		if advance:
+			phase_continue.emit(), 24))
 
 # ------------------------------------------------------------------ hỗ trợ
 func show_crisis() -> void:

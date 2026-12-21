@@ -137,7 +137,13 @@ func make_guest(from: Vector3) -> Dictionary:
 			arch = a
 			break
 	var female: bool = arch.get("female", rng.randf() < 0.5)
-	var names: Array = GUEST_NAMES_F if female else GUEST_NAMES_M
+	var names: Array = (GUEST_NAMES_F if female else GUEST_NAMES_M).duplicate()
+	var age: String = arch.get("age", "")
+	var pre: Array = {"young": ["em", "cậu"], "adult": ["anh", "chị"], "old": ["bác", "bà", "cô", "chú"]}.get(age, [])
+	if not pre.is_empty():
+		names = names.filter(func(n): return n.split(" ")[0] in pre)
+		if names.is_empty():
+			names = ["em Hà"] if female else ["cậu Minh"]
 	var name: String = arch.get("name", names[rng.randi() % names.size()])
 	# điểm đón gần, điểm trả theo kiểu khách
 	var pk := _random_curb_near(from, 120.0, 520.0)
@@ -159,7 +165,7 @@ func make_guest(from: Vector3) -> Dictionary:
 		"weights": arch.get("weights", {}), "talk_pref": arch.get("talk_pref", 0.0), "suggest": arch.get("suggest", []),
 		"beats": beats, "comments": arch.get("comments", {}), "clues": [], "after": arch.get("after", {}),
 		"free_rules": arch.get("free", []), "deflect": arch.get("deflect", []), "big_tip": arch.get("big_tip", 0),
-		"message": fill(arch.messages[rng.randi() % arch.messages.size()]),
+		"message": "“%s”" % fill(arch.messages[rng.randi() % arch.messages.size()]),
 		"pickup_pos": pk, "pickup_label": map.edges[pne.edge].name if pne.edge >= 0 else "điểm đón",
 		"drop_pos": drop, "drop_label": drop_label,
 		"fare": int(fare_for(pk, drop) * arch.get("fare_mult", 1.0)),

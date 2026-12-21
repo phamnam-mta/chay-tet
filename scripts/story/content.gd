@@ -74,7 +74,7 @@ const ENCOUNTERS := [
 		"when": {"days": [0, 1], "phases": ["toi"]},
 		"pickup": "duytan", "pickup_label": "Tòa văn phòng Thành Hưng, Duy Tân",
 		"drop": "hoguom", "drop_label": "Tràng Tiền (gần Hồ Gươm)",
-		"message": "Khách Hưng (đi một mình, đón trước tòa Thành Hưng). Ghi chú: “Đi êm, không cần nói chuyện.”",
+		"message": "Ghi chú của khách: “Đi êm, không cần nói chuyện.”",
 		"big_tip": 100000, "slack": 1.4,
 		"beats": [
 			{"wait": "time", "v": 2.0},
@@ -119,7 +119,7 @@ const ENCOUNTERS := [
 		"when": {"days": [0, 1, 2], "phases": ["chieu", "toi"]},
 		"pickup": "trieukhuc", "pickup_label": "Ngõ khu trọ Triều Khúc",
 		"drop": "hangma", "drop_label": "Quán lẩu phố Hàng Mã",
-		"message": "Khách Linh: “Anh ơi nhanh giúp em, em vào ca 6 giờ, muộn là bị trừ lương ạ.”",
+		"message": "“Anh ơi nhanh giúp em, em vào ca 6 giờ, muộn là bị trừ lương ạ.”",
 		"slack": 1.25,
 		"beats": [
 			{"narr": "Cô gái chạy ra từ trong ngõ, tóc còn ướt, áo đồng phục quán gấp trong túi nilon."},
@@ -176,7 +176,7 @@ const ENCOUNTERS := [
 ## Khách vãng lai. Mỗi loại có giờ hay đi, câu nhắn trên app, vài nhịp thoại ngắn.
 const GUESTS := [
 	{
-		"id": "sinhvien", "hours": [6, 22],
+		"id": "sinhvien", "age": "young", "hours": [6, 22],
 		"messages": ["Em về bến xe Giáp Bát bắt xe về quê ạ, em có cái vali nhé.", "Anh đón em ra Giáp Bát nhé, xe 2 giờ chiều ạ."],
 		"drops": ["giapbat"], "talk_pref": 0.5, "slack": 1.3,
 		"suggest": ["Về quê ăn Tết à em?", "Vali nặng thế, mang gì về đấy?"],
@@ -197,7 +197,7 @@ const GUESTS := [
 		"free": [{"k": ["vali", "mang gì", "quà"], "line": "Toàn quà thôi anh, áo cho mẹ, rượu cho bố.", "mood": 2}],
 	},
 	{
-		"id": "vanphong", "hours": [17, 23],
+		"id": "vanphong", "age": "adult", "hours": [17, 23],
 		"messages": ["Đón mình trước tòa nhà nhé, mình mặc áo khoác xám.", "Tăng ca xong rồi, về nhà thôi bạn ơi."],
 		"talk_pref": -0.3,
 		"suggest": ["Tăng ca muộn thế à?", "Cuối năm chắc bận lắm nhỉ?"],
@@ -215,7 +215,7 @@ const GUESTS := [
 		"comments": {"high": "Cảm ơn bạn, đi êm.", "low": "Hơi xóc."},
 	},
 	{
-		"id": "tatnien", "hours": [19, 24],
+		"id": "tatnien", "age": "adult", "female": false, "hours": [19, 24],
 		"messages": ["Anh ơi đón em ở quán nhậu đầu ngõ, em say rồi không đi xe được.", "Tất niên xong, chở mình về với, xe để lại quán."],
 		"talk_pref": 0.7, "slack": 1.8, "fare_mult": 1.1,
 		"weights": {"smooth": 0.45, "ontime": 0.05, "safe": 0.2, "talk": 0.2, "kind": 0.1},
@@ -281,7 +281,7 @@ const GUESTS := [
 		"big_tip": 20000,
 	},
 	{
-		"id": "meconbenhvien", "hours": [0, 24], "female": true, "older": true, "hat": "non",
+		"id": "meconbenhvien", "age": "old", "hours": [0, 24], "female": true, "older": true, "hat": "non",
 		"messages": ["Cháu ơi đưa cô vào viện, cô đi thăm con, nhanh giúp cô.", "Đón cô đi bệnh viện An Khang với cháu."],
 		"drops": ["benhvien"], "talk_pref": 0.2, "slack": 1.2,
 		"weights": {"smooth": 0.3, "ontime": 0.35, "safe": 0.15, "talk": 0.1, "kind": 0.1},
@@ -298,7 +298,7 @@ const GUESTS := [
 		"comments": {"high": "Cảm ơn cháu. Cháu cũng giữ sức khỏe nhé.", "low": "Ừ…"},
 	},
 	{
-		"id": "lua", "hours": [9, 22],
+		"id": "lua", "age": "young", "female": false, "hours": [9, 22],
 		"messages": ["Anh ơi cho em đi nhờ một đoạn ngắn thôi, gấp lắm ạ.", "Chở em ra đầu phố, em trả tiền mặt."],
 		"talk_pref": 0.4, "fare_mult": 0.6,
 		"suggest": ["Em đi đâu gấp thế?", "Điện thoại em đâu?"],

@@ -76,7 +76,8 @@ static func label(text: String, size: int = 22, col: Color = INK, bold: bool = f
 	l.add_theme_color_override("font_color", col)
 	if bold:
 		l.add_theme_font_override("font", font_bold)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# nhãn ngắn không tự xuống dòng (trong hàng ngang, xuống dòng làm chữ dựng đứng)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if text.length() > 28 else TextServer.AUTOWRAP_OFF
 	return l
 
 static func button(text: String, cb: Callable, size: int = 22) -> Button:
@@ -88,7 +89,8 @@ static func button(text: String, cb: Callable, size: int = 22) -> Button:
 		Sfx.play("tick", -12.0)
 		cb.call())
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if text.length() > 40:
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
 
 static func panel(c: Color = PANEL, r: int = 14, pad: int = 18) -> PanelContainer:

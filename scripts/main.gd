@@ -211,7 +211,7 @@ func _on_new_game(name: String, home: String) -> void:
 		"Sáng sớm. Khu trọ Triều Khúc còn ướt sương. Đạt đã đi làm, Sơn còn ngủ, chân thò ra khỏi chăn.",
 		"Bạn có bảy ngày. Tiền nhà còn nợ %s. Vé xe về quê bây giờ là %s." % [Game.fmt_money(Game.s.rent_debt), Game.fmt_money(Game.ticket_price())],
 		"Nhấn P để mở điện thoại nhận cuốc. Khách ngồi sau sẽ nói chuyện với bạn: chọn câu trả lời bằng ↑↓ và Space, hoặc nhấn T để tự nói.",
-	], "Dắt xe ra ngõ")
+	], "Dắt xe ra ngõ", false)
 	_menu_pause(true)
 
 func _on_continue() -> void:
