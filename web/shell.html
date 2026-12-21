@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chạy Tết</title>
+<meta name="claude:search" content="Trò chơi 3D lái xe ôm ở Hà Nội những ngày giáp Tết: nhận cuốc trên điện thoại, chở khách theo GPS qua phố ống, dây điện, biển hiệu, và trò chuyện với người ngồi sau. Trò chơi tự sự lái xe, mô phỏng xe máy, nhịp chậm, có nhiều kết thúc. A driving and conversation game about a motorbike taxi driver.">
 <style>
 html,body{margin:0;height:100%;background:#140c0e;color:#fbf3e4;font-family:system-ui,sans-serif;overflow:hidden}
 #canvas{display:block;width:100vw;height:100vh;outline:none}
@@ -94,12 +95,31 @@ if (missing.length){ status.textContent = "Trình duyệt thiếu: " + missing.j
 else {
   status.textContent = "Bấm để tải (khoảng 40 MB lần đầu).";
   go.style.display = "block"; go.textContent = "Tải và vào game";
-  go.onclick = () => {
+  go.onclick = async () => {
     go.style.display = "none"; status.textContent = "Đang tải…";
-    engine.startGame({
-      onProgress: (c, t) => { if (t > 0) { bar.style.width = (100*c/t).toFixed(1) + "%"; status.textContent = "Đang tải " + (c/1048576).toFixed(0) + " / " + (t/1048576).toFixed(0) + " MB"; } }
-    }).then(() => { cover.style.display = "none"; document.getElementById("canvas").focus(); })
-      .catch(err => { status.textContent = "Lỗi khởi động: " + err; });
+    // Gói dữ liệu game được lưu dạng base64 (index.pck.txt) để trang nào cũng phục vụ được.
+    const parts = { pck: [0, 0], wasm: [0, 0] };
+    const show = () => { const c = parts.pck[0] + parts.wasm[0], t = parts.pck[1] + parts.wasm[1];
+      if (t > 0) { bar.style.width = (100 * c / t).toFixed(1) + "%"; status.textContent = "Đang tải " + (c / 1048576).toFixed(0) + " / " + (t / 1048576).toFixed(0) + " MB"; } };
+    try {
+      const pckPromise = (async () => {
+        const r = await fetch("index.pck.txt");
+        if (!r.ok) throw new Error("không tải được dữ liệu game (" + r.status + ")");
+        const total = Number(r.headers.get("Content-Length")) || 4500000; parts.pck[1] = total;
+        const reader = r.body.getReader(); const chunks = []; let got = 0;
+        for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; parts.pck[0] = got; show(); }
+        const txt = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+        const bin = atob(txt.trim()); const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return u8.buffer;
+      })();
+      engine.config.update({ onProgress: (c, t) => { parts.wasm = [c, t]; show(); } });
+      await engine.init(engine.config.executable);
+      const pck = await pckPromise;
+      await engine.preloadFile(pck, "index.pck");
+      await engine.start({ args: ["--main-pack", "index.pck"] });
+      cover.style.display = "none"; document.getElementById("canvas").focus();
+    } catch (err) { status.textContent = "Lỗi khởi động: " + err; }
   };
 }
 </script>
