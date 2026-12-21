@@ -1,0 +1,17 @@
+# Danh sách tài nguyên bên ngoài và giấy phép
+
+Chỉ tải từ trang gốc của tác giả. Gói nào không ghi rõ giấy phép thì không dùng.
+
+| Tệp | Nguồn | Tác giả | Giấy phép |
+|---|---|---|---|
+| assets/textures/asphalt_01_diff_1k.jpg | https://polyhaven.com/a/asphalt_01 | Poly Haven (Dario Barresi, Charlotte Baglioni) | CC0 |
+| assets/textures/beige_wall_001_diff_1k.jpg | https://polyhaven.com/a/beige_wall_001 | Poly Haven | CC0 |
+| assets/textures/concrete_floor_painted_diff_1k.jpg | https://polyhaven.com/a/concrete_floor_painted | Poly Haven | CC0 |
+| assets/fonts/BeVietnamPro-*.ttf | https://github.com/google/fonts/tree/main/ofl/bevietnampro | Be Vietnam Pro Project Authors | SIL OFL 1.1 (assets/fonts/OFL.txt) |
+
+Mọi mô hình 3D khác (nhà ống, dây điện, biển hiệu, xe máy, người, đồ Tết) được dựng bằng code trong `scripts/world/`, do dự án tự làm.
+
+Muốn thêm gói Kenney hoặc Quaternius: tự tải tay từ kenney.nl / quaternius.com, đặt vào `assets/third_party/<tên-gói>/`, ghi một dòng vào bảng trên.
+
+## DejaVuSymbols.ttf
+Bản cắt nhỏ (chỉ mũi tên, sao, ô đánh dấu) của DejaVu Sans. Giấy phép: Bitstream Vera Fonts License + phần đóng góp DejaVu thuộc phạm vi công cộng (https://dejavu-fonts.github.io/License.html). Dùng làm phông dự phòng cho các ký hiệu mà Be Vietnam Pro không có.

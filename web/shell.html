@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chạy Tết</title>
+<style>
+html,body{margin:0;height:100%;background:#140c0e;color:#fbf3e4;font-family:system-ui,sans-serif;overflow:hidden}
+#canvas{display:block;width:100vw;height:100vh;outline:none}
+#cover{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#140c0e;z-index:5;text-align:center;padding:24px}
+#cover h1{font-size:64px;color:#d1202a;margin:0;letter-spacing:4px}
+#cover p{max-width:640px;line-height:1.5;color:#c9b9a6;margin:0}
+#bar{width:420px;max-width:80vw;height:8px;background:#ffffff22;border-radius:4px;overflow:hidden}
+#bar div{height:100%;width:0;background:#f2b41c;transition:width .2s}
+#go{font-size:22px;padding:14px 34px;border-radius:10px;border:2px solid #f2b41c;background:#d1202a;color:#fff;cursor:pointer;display:none}
+#status{font-size:14px;color:#c9b9a6}
+#fs{position:fixed;right:10px;bottom:10px;z-index:4;background:#0008;color:#fff;border:1px solid #fff4;border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Trình duyệt không hỗ trợ WebGL2.</canvas>
+<div id="cover">
+  <h1>CHẠY TẾT</h1>
+  <p>Trò chơi lái xe ôm và trò chuyện, bảy ngày cuối năm ở Hà Nội. Dành cho người từ 18 tuổi. Nên chơi trên máy tính có card đồ họa rời, bàn phím hoặc tay cầm.</p>
+  <div id="bar"><div></div></div>
+  <div id="status">Đang tải…</div>
+  <button id="go">Vào game</button>
+</div>
+<button id="fs" title="Toàn màn hình">⛶ Toàn màn hình</button>
+<script src="prompt.js"></script>
+<script>
+// ---------------- cầu nối AI: artifact (sample) | proxy | offline ----------------
+(function(){
+  let sample = null, tts = null, cards = null;
+  const proxy = (window.CT_PROXY_URL || "");
+  fetch("cards.json").then(r => r.json()).then(j => cards = j).catch(() => {});
+  if (window.claude && window.claude.use) {
+    window.claude.use("sample").then(s => { sample = s; }).catch(() => {});
+    window.claude.use("tts").then(t => { tts = t; }).catch(() => {});
+  }
+  function reply(id, obj){ try { window.ctAIReply(id, obj ? JSON.stringify(obj) : ""); } catch(e){} }
+  let backoffUntil = 0;
+  window.ctAI = {
+    mode(){ return (sample && cards) ? "artifact" : (proxy ? "proxy" : "offline"); },
+    async ask(id, payloadStr){
+      const p = JSON.parse(payloadStr);
+      if (!sample || !cards || Date.now() < backoffUntil) return reply(id, null);
+      const pr = CTPrompt.build(cards, p);
+      try {
+        const r = await sample([{role:"user", content: pr.system + "\n\n---\n\n" + pr.user}], {modelTier:"default", cache:false});
+        reply(id, CTPrompt.parse(r.text, p.allowed_outcomes));
+      } catch(e) {
+        if (e && e.code === "rate_limited") backoffUntil = Date.now() + 60000;
+        if (e && e.code === "not_granted") sample = null;
+        reply(id, null);
+      }
+    },
+    async askProxy(id, url, payloadStr){
+      try {
+        const r = await fetch(url.replace(/\/$/, "") + "/v1/turn", {method:"POST", headers:{"Content-Type":"application/json"}, body: payloadStr});
+        reply(id, r.ok ? await r.json() : null);
+      } catch(e){ reply(id, null); }
+    }
+  };
+  // ---------------- giọng đọc: speechSynthesis tiếng Việt, nếu không có thì giọng Claude ----------------
+  let viVoice = null;
+  function pickVoice(){ const vs = speechSynthesis.getVoices(); viVoice = vs.find(v => /^vi/i.test(v.lang)) || null; }
+  if (window.speechSynthesis){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  window.ctVoice = {
+    speak(text, kind, who){
+      if (window.speechSynthesis && viVoice){
+        if (kind === "nav") speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text); u.voice = viVoice; u.lang = viVoice.lang;
+        u.rate = kind === "nav" ? 1.1 : 1.0; u.pitch = (who === "linh") ? 1.25 : (who === "hung" ? 0.8 : 1.0);
+        speechSynthesis.speak(u); return;
+      }
+      if (tts && kind === "npc"){
+        tts.speak(text, {language:"vi", voice: who === "linh" ? "airy" : (who === "hung" ? "rounded" : undefined)}).catch(()=>{});
+      }
+    },
+    stop(){ if (window.speechSynthesis) speechSynthesis.cancel(); if (tts) try{ tts.stop(); }catch(e){} }
+  };
+})();
+</script>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const engine = new Engine(GODOT_CONFIG);
+const cover = document.getElementById("cover"), bar = document.querySelector("#bar div"), status = document.getElementById("status"), go = document.getElementById("go");
+document.getElementById("fs").onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(()=>{}); document.getElementById("canvas").focus(); };
+const missing = Engine.getMissingFeatures({threads:false});
+if (missing.length){ status.textContent = "Trình duyệt thiếu: " + missing.join(", ") + ". Hãy dùng Chrome, Edge hoặc Firefox mới."; }
+else {
+  status.textContent = "Bấm để tải (khoảng 40 MB lần đầu).";
+  go.style.display = "block"; go.textContent = "Tải và vào game";
+  go.onclick = () => {
+    go.style.display = "none"; status.textContent = "Đang tải…";
+    engine.startGame({
+      onProgress: (c, t) => { if (t > 0) { bar.style.width = (100*c/t).toFixed(1) + "%"; status.textContent = "Đang tải " + (c/1048576).toFixed(0) + " / " + (t/1048576).toFixed(0) + " MB"; } }
+    }).then(() => { cover.style.display = "none"; document.getElementById("canvas").focus(); })
+      .catch(err => { status.textContent = "Lỗi khởi động: " + err; });
+  };
+}
+</script>
+</body>
+</html>

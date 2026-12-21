@@ -1,0 +1,191 @@
+class_name Bike
+extends Node3D
+## Xe máy của người chơi: ga, phanh, lái, nghiêng; va chạm theo hành lang đường;
+## hỗ trợ lái giữ làn theo vạch dẫn; ghi lại sự kiện cho điểm hài lòng.
+
+signal bumped(strength: float)          # sập ổ gà, va quẹt
+signal crashed(strength: float)         # đâm tường, đâm xe
+signal hard_brake
+signal honked
+
+const MAX_SPEED := 15.5      # m/s ~ 56 km/h
+const ACCEL := 3.4
+const BRAKE := 8.5
+const DRAG := 0.55
+const REVERSE_MAX := 2.0
+const RADIUS := 0.45
+
+var map: CityMap
+var traffic: Node = null
+var potholes: Array[Vector3] = []
+
+var speed := 0.0
+var yaw := 0.0
+var steer := 0.0
+var lean := 0.0
+var assist := false          # bật lâu dài bằng phím G
+var forced_assist := false   # do ô chat bật
+var assist_target := Callable() # trả về điểm phía trước trên tuyến
+var input_enabled := true
+var autopilot_speed := -1.0  # >0 khi xe tự chạy (cảnh chậm, cắt cảnh)
+var has_passenger := false
+var current_edge := -1
+var last_decel := 0.0
+var wobble := 0.0            # mệt thì tay lái chao
+var _prev_speed := 0.0
+var _bump_cd := 0.0
+var _crash_cd := 0.0
+var _hard_cd := 0.0
+var _mesh: MeshInstance3D
+var _lean_node: Node3D
+var headlight: SpotLight3D
+var rider_shirt := Color("#e8711a")
+var pass_color := Color("#c0392b")
+
+func _ready() -> void:
+	_lean_node = Node3D.new()
+	add_child(_lean_node)
+	_mesh = MeshInstance3D.new()
+	_lean_node.add_child(_mesh)
+	_refresh_mesh()
+	headlight = SpotLight3D.new()
+	headlight.position = Vector3(0, 1.05, 0.8)
+	headlight.rotation = Vector3(-0.12, PI, 0)
+	headlight.spot_range = 38.0
+	headlight.spot_angle = 32.0
+	headlight.light_energy = 0.0
+	headlight.light_color = Color("#fff1cf")
+	headlight.shadow_enabled = false
+	_lean_node.add_child(headlight)
+
+func set_passenger(on: bool, shirt: Color = Color("#c0392b")) -> void:
+	has_passenger = on
+	pass_color = shirt
+	_refresh_mesh()
+
+func _refresh_mesh() -> void:
+	_mesh.mesh = Models.scooter(Color("#c83a2c"), true, rider_shirt, Color("#ff8a1d"), has_passenger, pass_color)
+	if _mesh.material_override == null:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/city.gdshader")
+		m.set_shader_parameter("wall_tex_amount", 0.0)
+		_mesh.material_override = m
+
+func set_night(f: float) -> void:
+	headlight.light_energy = 3.0 * f
+	(_mesh.material_override as ShaderMaterial).set_shader_parameter("night", f)
+
+func forward() -> Vector3:
+	return Vector3(sin(yaw), 0, cos(yaw))
+
+func place(p: Vector3, heading: Vector3) -> void:
+	position = Vector3(p.x, 0, p.z)
+	yaw = atan2(heading.x, heading.z)
+	speed = 0.0
+
+func kmh() -> float:
+	return speed * 3.6
+
+func _physics_process(delta: float) -> void:
+	if map == null:
+		return
+	var thr := 0.0
+	var brk := 0.0
+	var st := 0.0
+	if input_enabled:
+		thr = Input.get_action_strength("throttle")
+		brk = Input.get_action_strength("brake")
+		st = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	if autopilot_speed >= 0.0:
+		thr = 0.6 if speed < autopilot_speed else 0.0
+		brk = 0.5 if speed > autopilot_speed + 1.0 else 0.0
+	# hỗ trợ lái: bám vạch dẫn nếu người chơi không tự đánh lái
+	var using_assist := (assist or forced_assist) and assist_target.is_valid()
+	if using_assist and abs(st) < 0.15:
+		var tgt: Vector3 = assist_target.call(position, 7.0 + speed * 0.9)
+		if tgt != Vector3.INF:
+			var to := tgt - position
+			to.y = 0
+			var want := atan2(to.x, to.z)
+			var diff := wrapf(want - yaw, -PI, PI)
+			st = clamp(-diff * 2.2, -1.0, 1.0)
+	# đánh lái: dương = phải
+	steer = move_toward(steer, st, delta * 4.0)
+	if wobble > 0.0:
+		steer += sin(Time.get_ticks_msec() * 0.0021) * wobble * 0.12
+	# tốc độ
+	var accel := 0.0
+	if thr > 0.0:
+		accel += ACCEL * thr * (1.0 - clamp(speed / MAX_SPEED, 0.0, 1.0) * 0.85)
+	if brk > 0.0:
+		if speed > 0.3:
+			accel -= BRAKE * brk
+		else:
+			accel -= 1.5 * brk
+	accel -= DRAG * speed * 0.12 + (0.4 if thr == 0.0 and speed > 0.0 else 0.0)
+	speed = clamp(speed + accel * delta, -REVERSE_MAX, MAX_SPEED)
+	if thr == 0.0 and brk == 0.0 and abs(speed) < 0.15:
+		speed = 0.0
+	# rẽ
+	var turn_rate: float = lerp(2.3, 0.95, clamp(speed / MAX_SPEED, 0.0, 1.0)) * clamp(abs(speed) / 2.2, 0.0, 1.0)
+	yaw -= steer * turn_rate * delta * sign(speed if speed != 0.0 else 1.0)
+	lean = lerp(lean, steer * clamp(speed / MAX_SPEED, 0.0, 1.0) * 0.42, delta * 6.0)
+	_lean_node.rotation = Vector3(0, yaw, lean)
+	# di chuyển
+	var nxt := position + forward() * speed * delta
+	nxt = _collide_world(nxt, delta)
+	position = nxt
+	# đo phanh gấp
+	last_decel = (_prev_speed - speed) / max(delta, 0.0001)
+	_prev_speed = speed
+	_hard_cd -= delta
+	if last_decel > 6.0 and speed > 2.0 and _hard_cd <= 0.0:
+		_hard_cd = 1.2
+		hard_brake.emit()
+	# ổ gà
+	_bump_cd -= delta
+	if _bump_cd <= 0.0 and speed > 2.5:
+		for p in potholes:
+			if abs(p.x - position.x) < 0.8 and abs(p.z - position.z) < 0.8:
+				_bump_cd = 0.8
+				bumped.emit(clamp(speed / 10.0, 0.3, 1.2))
+				Sfx.play("bump")
+				break
+	_crash_cd -= delta
+	if Input.is_action_just_pressed("horn") and input_enabled:
+		Sfx.play("horn")
+		honked.emit()
+	var ne := map.nearest_edge(position)
+	current_edge = ne.edge
+
+func _collide_world(nxt: Vector3, delta: float) -> Vector3:
+	if not map.is_drivable(nxt, RADIUS):
+		# bị chặn: đẩy về trong hành lang đường gần nhất, mất tốc độ theo góc va
+		var ne := map.nearest_edge(nxt)
+		if ne.edge >= 0:
+			var lim := map.half_corridor(ne.edge) - RADIUS - 0.02
+			var off: Vector3 = nxt - ne.point
+			off.y = 0
+			if off.length() > lim:
+				var n := off.normalized()
+				var into := forward().dot(n)
+				nxt = ne.point + n * lim
+				if into > 0.25 and abs(speed) > 3.0 and _crash_cd <= 0.0:
+					_crash_cd = 1.0
+					crashed.emit(abs(speed) * into / MAX_SPEED)
+					Sfx.play("crash")
+				speed *= clamp(1.0 - into * 0.9, 0.1, 1.0)
+		else:
+			nxt = position
+			speed = 0.0
+	# va chạm xe khác
+	if traffic and traffic.has_method("push_player"):
+		var res: Dictionary = traffic.push_player(nxt, forward(), speed)
+		if res.hit:
+			nxt = res.pos
+			if _crash_cd <= 0.0 and abs(speed) > 2.0:
+				_crash_cd = 1.0
+				crashed.emit(clamp(abs(speed) / MAX_SPEED, 0.2, 1.0))
+				Sfx.play("crash")
+			speed *= 0.3
+	return nxt

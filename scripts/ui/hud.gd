@@ -1,0 +1,433 @@
+class_name HUD
+extends CanvasLayer
+## Màn hình khi lái xe.
+
+signal choice_made(index: int)
+signal chat_submitted(text: String)
+signal chat_cancelled
+
+var map: CityMap
+var bike: Bike
+var gps: GPS
+var traffic: Traffic
+
+var root: Control
+var minimap: Minimap
+var info_day: Label
+var info_clock: Label
+var info_money: Label
+var info_stars: Label
+var energy_bar: ProgressBar
+var turn_panel: PanelContainer
+var turn_arrow: Label
+var turn_text: Label
+var speed_label: Label
+var sub_panel: PanelContainer
+var sub_name: Label
+var sub_text: RichTextLabel
+var sub_pin_hint: Label
+var choices_box: VBoxContainer
+var choices_panel: PanelContainer
+var choice_timer: ProgressBar
+var chat_panel: PanelContainer
+var chat_edit: LineEdit
+var chat_sugg: HBoxContainer
+var chat_lock_label: Label
+var mirror: MirrorFace
+var toast_box: VBoxContainer
+var hints: Label
+var status_label: Label
+var debug_label: Label
+
+var _choices: Array = []
+var _choice_sel := 0
+var _choice_time := 0.0
+var _choice_total := 0.0
+var _choice_active := false
+var _type_t := 0.0
+var _sub_full := ""
+var _sub_hide_t := 0.0
+var last_line := {"text": "", "who": "", "tags": []}
+
+func _ready() -> void:
+	layer = 5
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UIKit.init_theme()
+	add_child(root)
+	_build_info()
+	_build_minimap()
+	_build_turn()
+	_build_speed()
+	_build_subtitles()
+	_build_choices()
+	_build_chat()
+	_build_mirror()
+	_build_toasts()
+	hints = UIKit.label("P điện thoại · M bản đồ · J sổ tay · T trò chuyện · N ghi câu vừa nghe · G hỗ trợ lái · Esc tạm dừng", 15, Color(1, 1, 1, 0.55))
+	hints.position = Vector2(24, 0)
+	hints.anchor_top = 1.0
+	hints.anchor_bottom = 1.0
+	hints.offset_top = -36
+	hints.offset_left = 24
+	hints.offset_right = 1300
+	root.add_child(hints)
+	debug_label = UIKit.label("", 14, Color(0.7, 1, 0.7))
+	debug_label.position = Vector2(24, 250)
+	debug_label.visible = false
+	root.add_child(debug_label)
+	Game.toast.connect(toast)
+
+# ------------------------------------------------------------------ dựng
+func _build_info() -> void:
+	var p := UIKit.panel(Color(0.08, 0.05, 0.06, 0.72), 14, 14)
+	p.position = Vector2(22, 22)
+	root.add_child(p)
+	var v := UIKit.vbox(2)
+	p.add_child(v)
+	info_day = UIKit.label("", 17, UIKit.MUTED)
+	info_day.custom_minimum_size = Vector2(250, 0)
+	info_clock = UIKit.label("", 34, UIKit.INK, true)
+	info_money = UIKit.label("", 22, UIKit.GOLD, true)
+	info_stars = UIKit.label("", 17, UIKit.INK)
+	v.add_child(info_day)
+	v.add_child(info_clock)
+	v.add_child(info_money)
+	v.add_child(info_stars)
+	var eh := UIKit.hbox(6)
+	var sl := UIKit.label("Sức", 15, UIKit.MUTED)
+	sl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	eh.add_child(sl)
+	energy_bar = ProgressBar.new()
+	energy_bar.custom_minimum_size = Vector2(150, 10)
+	energy_bar.show_percentage = false
+	energy_bar.add_theme_stylebox_override("background", UIKit.box(Color(1, 1, 1, 0.12), 5, Color(0, 0, 0, 0), 0, 0))
+	energy_bar.add_theme_stylebox_override("fill", UIKit.box(UIKit.GREEN, 5, Color(0, 0, 0, 0), 0, 0))
+	energy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	eh.add_child(energy_bar)
+	v.add_child(eh)
+	status_label = UIKit.label("", 14, UIKit.MUTED)
+	status_label.custom_minimum_size = Vector2(250, 0)
+	v.add_child(status_label)
+
+func _build_minimap() -> void:
+	minimap = Minimap.new()
+	minimap.anchor_left = 1.0
+	minimap.anchor_right = 1.0
+	minimap.offset_left = -300
+	minimap.offset_right = -24
+	minimap.offset_top = 24
+	minimap.offset_bottom = 300
+	root.add_child(minimap)
+
+func _build_turn() -> void:
+	turn_panel = UIKit.panel(Color(0.05, 0.25, 0.3, 0.85), 14, 14)
+	turn_panel.anchor_left = 1.0
+	turn_panel.anchor_right = 1.0
+	turn_panel.offset_left = -560
+	turn_panel.offset_right = -320
+	turn_panel.offset_top = 24
+	root.add_child(turn_panel)
+	var h := UIKit.hbox(12)
+	turn_panel.add_child(h)
+	turn_arrow = UIKit.label("↑", 44, Color.WHITE, true)
+	turn_arrow.autowrap_mode = TextServer.AUTOWRAP_OFF
+	turn_arrow.custom_minimum_size = Vector2(44, 0)
+	h.add_child(turn_arrow)
+	turn_text = UIKit.label("", 18, Color.WHITE)
+	turn_text.custom_minimum_size = Vector2(160, 0)
+	h.add_child(turn_text)
+	turn_panel.visible = false
+
+func _build_speed() -> void:
+	speed_label = UIKit.label("0", 54, UIKit.INK, true)
+	speed_label.anchor_left = 1.0
+	speed_label.anchor_right = 1.0
+	speed_label.anchor_top = 1.0
+	speed_label.anchor_bottom = 1.0
+	speed_label.offset_left = -200
+	speed_label.offset_right = -30
+	speed_label.offset_top = -110
+	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(speed_label)
+	var unit := UIKit.label("km/h", 16, UIKit.MUTED)
+	unit.anchor_left = 1.0
+	unit.anchor_right = 1.0
+	unit.anchor_top = 1.0
+	unit.anchor_bottom = 1.0
+	unit.offset_left = -200
+	unit.offset_right = -32
+	unit.offset_top = -48
+	unit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(unit)
+
+func _build_subtitles() -> void:
+	sub_panel = UIKit.panel(Color(0.06, 0.04, 0.05, 0.82), 16, 18)
+	sub_panel.anchor_left = 0.5
+	sub_panel.anchor_right = 0.5
+	sub_panel.anchor_top = 1.0
+	sub_panel.anchor_bottom = 1.0
+	sub_panel.offset_left = -520
+	sub_panel.offset_right = 520
+	sub_panel.offset_top = -170
+	sub_panel.offset_bottom = -60
+	sub_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	root.add_child(sub_panel)
+	var v := UIKit.vbox(4)
+	sub_panel.add_child(v)
+	var h := UIKit.hbox()
+	sub_name = UIKit.label("", 18, UIKit.GOLD, true)
+	sub_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(sub_name)
+	sub_pin_hint = UIKit.label("N: ghi vào sổ tay", 14, Color(1, 1, 1, 0.4))
+	sub_pin_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+	h.add_child(sub_pin_hint)
+	v.add_child(h)
+	sub_text = RichTextLabel.new()
+	sub_text.fit_content = true
+	sub_text.bbcode_enabled = false
+	sub_text.add_theme_font_size_override("normal_font_size", 25)
+	sub_text.scroll_active = false
+	sub_text.custom_minimum_size = Vector2(1000, 0)
+	v.add_child(sub_text)
+	sub_panel.visible = false
+
+func _build_choices() -> void:
+	choices_panel = UIKit.panel(Color(0.08, 0.05, 0.06, 0.88), 14, 14)
+	choices_panel.anchor_left = 1.0
+	choices_panel.anchor_right = 1.0
+	choices_panel.anchor_top = 0.5
+	choices_panel.anchor_bottom = 0.5
+	choices_panel.offset_left = -520
+	choices_panel.offset_right = -24
+	choices_panel.offset_top = -60
+	choices_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(choices_panel)
+	var v := UIKit.vbox(8)
+	choices_panel.add_child(v)
+	var t := UIKit.label("Trả lời (↑ ↓ rồi Space, hoặc bấm chuột)", 14, UIKit.MUTED)
+	v.add_child(t)
+	choices_box = UIKit.vbox(6)
+	v.add_child(choices_box)
+	choice_timer = ProgressBar.new()
+	choice_timer.show_percentage = false
+	choice_timer.custom_minimum_size = Vector2(0, 6)
+	choice_timer.add_theme_stylebox_override("background", UIKit.box(Color(1, 1, 1, 0.1), 3, Color(0, 0, 0, 0), 0, 0))
+	choice_timer.add_theme_stylebox_override("fill", UIKit.box(UIKit.GOLD, 3, Color(0, 0, 0, 0), 0, 0))
+	v.add_child(choice_timer)
+	v.add_child(UIKit.label("Hết giờ là im lặng. Im lặng cũng là một câu trả lời.", 13, Color(1, 1, 1, 0.4)))
+	choices_panel.visible = false
+
+func _build_chat() -> void:
+	chat_panel = UIKit.panel(Color(0.06, 0.04, 0.05, 0.92), 16, 16)
+	chat_panel.anchor_left = 0.5
+	chat_panel.anchor_right = 0.5
+	chat_panel.anchor_top = 1.0
+	chat_panel.anchor_bottom = 1.0
+	chat_panel.offset_left = -520
+	chat_panel.offset_right = 520
+	chat_panel.offset_top = -380
+	chat_panel.offset_bottom = -230
+	chat_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(chat_panel)
+	var v := UIKit.vbox(8)
+	chat_panel.add_child(v)
+	v.add_child(UIKit.label("Nói với khách (Enter gửi, Esc thôi). Xe đang tự giữ làn và chạy chậm.", 14, UIKit.MUTED))
+	chat_edit = LineEdit.new()
+	chat_edit.placeholder_text = "Gõ câu của bạn…"
+	chat_edit.max_length = 160
+	chat_edit.add_theme_font_size_override("font_size", 22)
+	chat_edit.custom_minimum_size = Vector2(0, 48)
+	chat_edit.text_submitted.connect(func(t):
+		if t.strip_edges() != "":
+			chat_submitted.emit(t.strip_edges()))
+	v.add_child(chat_edit)
+	chat_sugg = UIKit.hbox(8)
+	v.add_child(chat_sugg)
+	chat_panel.visible = false
+	chat_lock_label = UIKit.label("", 16, Color(1, 0.8, 0.6))
+	chat_lock_label.anchor_left = 0.5
+	chat_lock_label.anchor_right = 0.5
+	chat_lock_label.anchor_top = 1.0
+	chat_lock_label.anchor_bottom = 1.0
+	chat_lock_label.offset_left = -300
+	chat_lock_label.offset_right = 300
+	chat_lock_label.offset_top = -250
+	chat_lock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(chat_lock_label)
+
+func _build_mirror() -> void:
+	mirror = MirrorFace.new()
+	mirror.anchor_left = 0.5
+	mirror.anchor_right = 0.5
+	mirror.offset_left = -110
+	mirror.offset_right = 110
+	mirror.offset_top = 18
+	mirror.offset_bottom = 118
+	mirror.visible = false
+	root.add_child(mirror)
+
+func _build_toasts() -> void:
+	toast_box = UIKit.vbox(6)
+	toast_box.anchor_left = 0.5
+	toast_box.anchor_right = 0.5
+	toast_box.offset_left = -330
+	toast_box.offset_right = 330
+	toast_box.offset_top = 140
+	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(toast_box)
+
+# ------------------------------------------------------------------ cập nhật
+func _process(delta: float) -> void:
+	if bike == null:
+		return
+	var s := Game.s
+	info_day.text = "%s · %s · %s" % [Game.weekday(), Game.day_label(), Game.phase_name()]
+	info_clock.text = Game.clock_text()
+	info_money.text = Game.fmt_money(s.money)
+	info_stars.text = "★ %.2f · %d cuốc" % [Game.stars(), s.rides]
+	energy_bar.value = s.energy
+	(energy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = UIKit.GREEN if s.energy > 35 else (UIKit.GOLD if s.energy > 15 else UIKit.RED)
+	speed_label.text = str(int(abs(bike.kmh())))
+	# chỉ dẫn rẽ
+	if gps and gps.active and gps.next_turn_text != "":
+		turn_panel.visible = true
+		turn_arrow.text = "↱" if gps.next_turn_dir > 0 else ("↰" if gps.next_turn_dir < 0 else "↑")
+		turn_text.text = "%s\n%s" % [_dist_text(gps.next_turn_dist), gps.next_turn_text]
+	else:
+		turn_panel.visible = false
+	# phụ đề chạy chữ
+	if sub_panel.visible:
+		_type_t += delta * 45.0
+		var n := int(_type_t)
+		sub_text.visible_characters = n if n < _sub_full.length() else -1
+		if _sub_hide_t > 0.0:
+			_sub_hide_t -= delta
+			if _sub_hide_t <= 0.0:
+				sub_panel.visible = false
+	# câu trả lời nhanh
+	if _choice_active:
+		_choice_time -= delta / max(0.05, Engine.time_scale)
+		choice_timer.value = 100.0 * _choice_time / _choice_total
+		if _choice_time <= 0.0:
+			_pick(-1)
+
+func _dist_text(d: float) -> String:
+	if d >= 1000.0:
+		return "%.1f km" % (d / 1000.0)
+	return "%d m" % int(round(d / 10.0) * 10)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _choice_active and not chat_panel.visible:
+		if event.is_action_pressed("reply_prev"):
+			_choice_sel = (_choice_sel - 1 + _choices.size()) % _choices.size()
+			_highlight()
+		elif event.is_action_pressed("reply_next"):
+			_choice_sel = (_choice_sel + 1) % _choices.size()
+			_highlight()
+		elif event.is_action_pressed("reply_ok"):
+			_pick(_choice_sel)
+		elif event.is_action_pressed("reply_1"):
+			_pick(0)
+		elif event.is_action_pressed("reply_3") and _choices.size() >= 2:
+			_pick(_choices.size() - 1)
+
+# ------------------------------------------------------------------ phụ đề
+func say(who: String, text: String, tags: Array = [], hold: float = 0.0) -> void:
+	sub_panel.visible = true
+	sub_name.text = who
+	_sub_full = text
+	sub_text.text = text
+	sub_text.visible_characters = 0
+	_type_t = 0.0
+	_sub_hide_t = hold if hold > 0.0 else 4.0 + text.length() * 0.055
+	last_line = {"text": text, "who": who, "tags": tags}
+	if "--log" in OS.get_cmdline_user_args():
+		print("[say] %s: %s" % [who, text])
+
+func narrate(text: String, tags: Array = []) -> void:
+	say("", text, tags, 3.5 + text.length() * 0.05)
+	sub_name.text = "…"
+
+func hide_sub() -> void:
+	sub_panel.visible = false
+
+# ------------------------------------------------------------------ lựa chọn
+func show_choices(options: Array, timeout: float) -> void:
+	UIKit.clear(choices_box)
+	_choices = options
+	_choice_sel = 0
+	for i in options.size():
+		var idx := i
+		var b := UIKit.button("%d. %s" % [i + 1, options[i]], func(): _pick(idx), 19)
+		b.focus_mode = Control.FOCUS_NONE
+		choices_box.add_child(b)
+	_choice_total = timeout
+	_choice_time = timeout
+	_choice_active = true
+	choices_panel.visible = true
+	if "--log" in OS.get_cmdline_user_args():
+		print("[choices] ", options)
+	_highlight()
+
+func _highlight() -> void:
+	for i in choices_box.get_child_count():
+		var b: Button = choices_box.get_child(i)
+		b.add_theme_stylebox_override("normal", UIKit.box(Color(0.82, 0.13, 0.16, 0.6) if i == _choice_sel else Color(1, 1, 1, 0.08), 10, UIKit.GOLD if i == _choice_sel else Color(1, 1, 1, 0.14)))
+
+func _pick(i: int) -> void:
+	if not _choice_active:
+		return
+	_choice_active = false
+	choices_panel.visible = false
+	choice_made.emit(i)
+
+func cancel_choices() -> void:
+	_choice_active = false
+	choices_panel.visible = false
+
+func choices_open() -> bool:
+	return _choice_active
+
+# ------------------------------------------------------------------ chat
+func open_chat(suggestions: Array) -> void:
+	chat_panel.visible = true
+	chat_edit.text = ""
+	chat_edit.grab_focus()
+	UIKit.clear(chat_sugg)
+	for sgt in suggestions:
+		var t: String = sgt
+		var b := UIKit.button(t, func(): chat_submitted.emit(t), 16)
+		b.custom_minimum_size = Vector2(0, 40)
+		b.focus_mode = Control.FOCUS_NONE
+		chat_sugg.add_child(b)
+
+func close_chat() -> void:
+	chat_panel.visible = false
+	chat_edit.release_focus()
+
+func chat_open() -> bool:
+	return chat_panel.visible
+
+func flash_lock(text: String) -> void:
+	chat_lock_label.text = text
+	var tw := create_tween()
+	chat_lock_label.modulate.a = 1.0
+	tw.tween_interval(2.0)
+	tw.tween_property(chat_lock_label, "modulate:a", 0.0, 0.6)
+
+# ------------------------------------------------------------------ thông báo
+func toast(text: String, col: Color = UIKit.INK) -> void:
+	var p := UIKit.panel(Color(0.08, 0.05, 0.06, 0.85), 12, 12)
+	var l := UIKit.label(text, 19, col)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	toast_box.add_child(p)
+	var tw := create_tween()
+	tw.tween_interval(3.2)
+	tw.tween_property(p, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(p.queue_free)
+	while toast_box.get_child_count() > 4:
+		toast_box.get_child(0).queue_free()
+		break

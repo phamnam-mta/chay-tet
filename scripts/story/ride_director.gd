@@ -1,0 +1,684 @@
+class_name RideDirector
+extends Node
+## Điều khiển một cuốc xe: đi đón, khách lên xe, chạy kịch bản thoại theo nhịp,
+## câu trả lời nhanh có đếm giờ, chat tự do (AI hoặc câu viết sẵn), ghé dọc đường,
+## chấm điểm hài lòng ngầm, trả tiền, tip, sao, khách quen.
+
+signal ride_finished(result: Dictionary)
+signal ride_started(ride: Dictionary)
+signal state_changed(state: String)
+
+var map: CityMap
+var bike: Bike
+var gps: GPS
+var hud: HUD
+var traffic: Traffic
+
+var state := "idle"      # idle | to_pickup | riding | detour | done
+var ride := {}
+var _stack: Array = []   # [[beats, index], ...]
+var _wait := {}          # điều kiện đang chờ
+var _busy := false       # đang chờ người chơi chọn hoặc AI trả lời
+var _say_t := 0.0
+var _stop_t := 0.0
+var _chat_open := false
+var _last_chat := ""
+var _ai_waiting := false
+var chat_locked := false
+var _lock_reason := ""
+var _detour_wait := 0.0
+var _moved := 0.0
+var _prev_pos := Vector3.ZERO
+var _wrong_t := 0.0
+var _in_node := -1
+
+const MOOD_WORD := {"kho_chiu": -8, "khó chịu": -8, "binh_thuong": 0, "bình thường": 0, "vui": 4, "rat_vui": 8, "rất vui": 8}
+
+# ------------------------------------------------------------------ bắt đầu
+func accept(offer: Dictionary) -> void:
+	ride = offer.duplicate(true)
+	ride.stats = {"bumps": 0, "hard": 0, "crash": 0.0, "red": 0, "wrong": 0.0, "kind": 0, "talk": 0, "chat_gain": 0,
+		"speeding": 0.0, "detour_done": false, "silences": 0, "answers": 0}
+	ride.flags_this = {}
+	state = "to_pickup"
+	gps.set_destination(ride.pickup_pos, ride.pickup_label)
+	hud.minimap.markers = [{"pos": ride.pickup_pos, "color": UIKit.GOLD}, {"pos": ride.drop_pos, "color": Color(1, 1, 1, 0.35)}]
+	hud.toast("Đã nhận cuốc: đón %s ở %s" % [ride.name, ride.pickup_label])
+	state_changed.emit(state)
+
+func cancel() -> void:
+	if state == "idle":
+		return
+	gps.clear()
+	hud.minimap.markers = []
+	if state == "riding":
+		bike.set_passenger(false)
+		hud.mirror.visible = false
+	state = "idle"
+	ride = {}
+	hud.cancel_choices()
+	state_changed.emit(state)
+
+func _board() -> void:
+	state = "riding"
+	ride.board_clock = Game.s.clock
+	var dist := _route_len_to(ride.drop_pos)
+	ride.route_len = max(dist, 100.0)
+	# thời gian khách cần: ước theo tốc độ trung bình 8 m/s, đổi sang phút trong game
+	var est_min: float = ride.route_len / 8.0 * Game.GAME_MIN_PER_SEC
+	ride.eta_min = est_min
+	ride.deadline = Game.s.clock + est_min * ride.get("slack", 1.45) + 2.0
+	bike.set_passenger(true, ride.shirt)
+	hud.mirror.visible = true
+	hud.mirror.shirt = ride.shirt
+	hud.mirror.hat = ride.get("hat", "helmet")
+	hud.mirror.older = ride.get("older", false)
+	hud.mirror.mood = 0.0
+	gps.set_destination(ride.drop_pos, ride.drop_label)
+	hud.minimap.markers = [{"pos": ride.drop_pos, "color": UIKit.TEAL}]
+	_stack = [[ride.beats, 0]]
+	_wait = {}
+	_busy = false
+	_prev_pos = bike.position
+	_moved = 0.0
+	var key: String = ride.get("char", "")
+	if key != "" and key != "guest":
+		Game.s.encounters[key] = int(Game.s.encounters.get(key, 0)) + 1
+	hud.toast("Khách đã lên xe · cần đến trước %s" % _fmt_clock(ride.deadline))
+	ride_started.emit(ride)
+	state_changed.emit(state)
+
+func _fmt_clock(m: float) -> String:
+	var mm := int(m) % (24 * 60)
+	return "%02d:%02d" % [mm / 60, mm % 60]
+
+func _route_len_to(p: Vector3) -> float:
+	var a := map.nearest_node(bike.position)
+	var b := map.nearest_node(p)
+	var path := map.find_path(a, b, Game.known_alleys_dict())
+	var l := 0.0
+	for i in path.size() - 1:
+		l += map.nodes[path[i]].distance_to(map.nodes[path[i + 1]])
+	return l + bike.position.distance_to(map.nodes[a]) + p.distance_to(map.nodes[b])
+
+func progress() -> float:
+	if state != "riding" or not ride.has("route_len"):
+		return 0.0
+	return clamp(1.0 - gps.remaining / ride.route_len, 0.0, 1.0)
+
+# ------------------------------------------------------------------ vòng lặp
+func _process(delta: float) -> void:
+	if state == "idle":
+		return
+	var rd = delta / max(0.05, Engine.time_scale)   # thời gian thật, không bị cảnh chậm ảnh hưởng
+	match state:
+		"to_pickup":
+			if bike.position.distance_to(ride.pickup_pos) < 10.0 and abs(bike.speed) < 1.6:
+				_board()
+		"riding":
+			_track(delta)
+			_run_beats(rd)
+			if not ride.get("detour_active", false) and bike.position.distance_to(ride.drop_pos) < 12.0 and abs(bike.speed) < 1.6 and not _busy:
+				_finish()
+		"detour":
+			_track(delta)
+			var d: Dictionary = ride.detour
+			if bike.position.distance_to(d.pos) < 12.0 and abs(bike.speed) < 1.2:
+				_detour_wait += rd
+				if _detour_wait > 0.4 and not d.get("arrived", false):
+					d.arrived = true
+					if d.has("say"):
+						_say(d.say)
+					hud.toast("Chờ khách %s…" % d.get("label", ""))
+				if _detour_wait > d.get("wait", 6.0):
+					state = "riding"
+					ride.detour_active = false
+					ride.stats.detour_done = true
+					ride.stats.kind += d.get("kind", 8)
+					Game.advance(d.get("minutes", 15))
+					gps.set_destination(ride.drop_pos, ride.drop_label)
+					hud.minimap.markers = [{"pos": ride.drop_pos, "color": UIKit.TEAL}]
+					if d.has("say_after"):
+						_say(d.say_after)
+			_run_beats(rd)
+	_update_lock()
+
+func _track(delta: float) -> void:
+	_moved += bike.position.distance_to(_prev_pos)
+	_prev_pos = bike.position
+	if abs(bike.speed) < 0.5:
+		_stop_t += delta
+	else:
+		_stop_t = 0.0
+	# chạy quá nhanh trong ngõ / khu đông
+	if bike.current_edge >= 0:
+		var ed: Dictionary = map.edges[bike.current_edge]
+		var lim := 8.5 if ed.kind == CityMap.Kind.ALLEY else 14.5
+		if abs(bike.speed) > lim:
+			ride.stats.speeding += delta
+	# tâm trạng hiện trên gương
+	var sc := score_now()
+	hud.mirror.mood = clamp((sc - 60.0) / 35.0, -1.0, 1.0)
+
+# ------------------------------------------------------------------ sự kiện lái
+func on_bump(strength: float) -> void:
+	if state != "riding" and state != "detour":
+		return
+	ride.stats.bumps += 1
+	hud.mirror.react(0.8 * strength)
+	if ride.stats.bumps == 2:
+		_say(ride.get("line_bump", "Ối! Xóc quá."), [], true)
+
+func on_crash(strength: float) -> void:
+	if state != "riding" and state != "detour":
+		return
+	ride.stats.crash += strength
+	hud.mirror.react(1.0)
+	_say(ride.get("line_crash", "Trời ơi! Cẩn thận chứ!"), [], true)
+
+func on_hard_brake() -> void:
+	if state != "riding" and state != "detour":
+		return
+	ride.stats.hard += 1
+	hud.mirror.react(0.5)
+
+func on_red_light() -> void:
+	if state == "riding" or state == "detour":
+		ride.stats.red += 1
+		if ride.stats.red == 1:
+			_say(ride.get("line_red", "Ơ, đèn đỏ mà…"), [], true)
+
+func on_wrong_way(delta: float) -> void:
+	if state == "riding" or state == "detour":
+		ride.stats.wrong += delta
+
+# ------------------------------------------------------------------ kịch bản
+func _say(text: String, tags: Array = [], interrupt: bool = false) -> void:
+	text = Story.fill(text)
+	if ride.has("stats"):
+		var log: Array = ride.get("chat_log", [])
+		log.append({"who": "npc", "text": text})
+		if log.size() > 16:
+			log = log.slice(log.size() - 16)
+		ride.chat_log = log
+	hud.say(ride.get("name", ""), text, tags)
+	Voice.speak(text, "npc", ride.get("char", "guest"))
+	if not interrupt:
+		_say_t = 2.2 + text.length() * 0.052
+
+func _run_beats(rd: float) -> void:
+	if _busy or _stack.is_empty():
+		return
+	if _say_t > 0.0:
+		_say_t -= rd
+		return
+	if not _wait.is_empty():
+		if not _wait_done(rd):
+			return
+		_wait = {}
+	var top: Array = _stack[_stack.size() - 1]
+	var list: Array = top[0]
+	var i: int = top[1]
+	if i >= list.size():
+		_stack.pop_back()
+		return
+	top[1] = i + 1
+	var b: Dictionary = list[i]
+	_exec(b)
+
+func _wait_done(rd: float) -> bool:
+	match _wait.type:
+		"progress":
+			return progress() >= _wait.v
+		"stop":
+			_wait.t = _wait.get("t", 0.0) + rd
+			return _stop_t > 1.2 or _wait.t > _wait.get("max", 40.0)
+		"time":
+			_wait.t = _wait.get("t", 0.0) + rd
+			return _wait.t >= _wait.v
+	return true
+
+func _exec(b: Dictionary) -> void:
+	if b.has("say"):
+		_say(b.say, b.get("tags", []))
+		if b.has("face"):
+			hud.mirror.react(0.0)
+	elif b.has("me"):
+		hud.say("Bạn", Story.fill(b.me))
+		_say_t = 1.4 + b.me.length() * 0.04
+	elif b.has("narr"):
+		hud.narrate(Story.fill(b.narr))
+		_say_t = 2.5 + b.narr.length() * 0.05
+	elif b.has("wait"):
+		_wait = {"type": b.wait, "v": b.get("v", 0.0), "max": b.get("max", 40.0)}
+	elif b.has("choice"):
+		_busy = true
+		var opts: Array = []
+		for o in b.choice:
+			if o.has("if") and not cond(o["if"]):
+				continue
+			opts.append(o)
+		var texts: Array = []
+		for o in opts:
+			texts.append(Story.fill(o.t))
+		hud.show_choices(texts, b.get("timeout", 9.0))
+		var cb := func(idx: int) -> void:
+			_busy = false
+			if idx < 0:
+				ride.stats.silences += 1
+				var sil: Dictionary = b.get("silent", {})
+				var tp: float = ride.get("talk_pref", 0.0)
+				ride.stats.talk += sil.get("fx", {}).get("mood", 2 if tp < 0.0 else -3)
+				_apply(sil.get("fx", {}))
+				if sil.has("then"):
+					_stack.append([sil.then, 0])
+				return
+			ride.stats.answers += 1
+			var o: Dictionary = opts[idx]
+			hud.say("Bạn", Story.fill(o.t))
+			_say_t = 1.0 + o.t.length() * 0.035
+			_apply(o.get("fx", {}))
+			if o.has("then"):
+				_stack.append([o.then, 0])
+		hud.choice_made.connect(cb, CONNECT_ONE_SHOT)
+	elif b.has("if"):
+		if cond(b["if"]):
+			_stack.append([b.get("then", []), 0])
+		elif b.has("else"):
+			_stack.append([b["else"], 0])
+	elif b.has("fx"):
+		_apply(b.fx)
+	elif b.has("detour"):
+		var d: Dictionary = b.detour.duplicate()
+		d.pos = _resolve_pos(d.to)
+		ride.detour = d
+		ride.detour_active = true
+		state = "detour"
+		_detour_wait = 0.0
+		gps.set_destination(d.pos, d.get("label", ""))
+		hud.minimap.markers = [{"pos": d.pos, "color": UIKit.GOLD}, {"pos": ride.drop_pos, "color": Color(1, 1, 1, 0.35)}]
+	elif b.has("alley_hint"):
+		_alley_hint(b.alley_hint)
+
+func _resolve_pos(to) -> Vector3:
+	if to is String and CityMap.LANDMARKS.has(to):
+		return map.curb_point(map.landmark_pos(to)).road
+	if to is Vector2:
+		return map.curb_point(Vector3(to.x, 0, to.y)).road
+	return ride.drop_pos
+
+func _alley_hint(text: String) -> void:
+	## Khách chỉ ngõ tắt: tìm một ngõ ẩn làm tuyến ngắn hơn.
+	var a := map.nearest_node(bike.position)
+	var b := map.nearest_node(ride.drop_pos)
+	var all := {}
+	for e in map.edges.size():
+		if map.edges[e].hidden:
+			all[e] = true
+	var p_all := map.find_path(a, b, all)
+	for i in p_all.size() - 1:
+		var e := map.edge_between(p_all[i], p_all[i + 1])
+		if e >= 0 and map.edges[e].hidden and not Game.s.known_alleys.has(str(e)):
+			gps.hint_alley = e
+			gps.compute()
+			_say(text)
+			hud.toast("Khách chỉ đường tắt: " + map.edges[e].name)
+			return
+
+func cond(expr: String) -> bool:
+	## "flag", "!flag", "rel.dat>=20", "met.hung>=2", "stars>=4.7", "talk>=5", "day>=3", "role.t_link=khoa"
+	expr = expr.strip_edges()
+	if expr.contains("&&"):
+		for part in expr.split("&&"):
+			if not cond(part):
+				return false
+		return true
+	if expr.contains("||"):
+		for part in expr.split("||"):
+			if cond(part):
+				return true
+		return false
+	if expr.begins_with("!"):
+		return not cond(expr.substr(1))
+	if expr.begins_with("role."):
+		var kv := expr.substr(5).split("=")
+		return Game.s.roles.get(kv[0], "") == kv[1]
+	for op in [">=", "<=", ">", "<", "=="]:
+		if expr.contains(op):
+			var parts := expr.split(op)
+			var lhs := _value(parts[0].strip_edges())
+			var rhs := float(parts[1].strip_edges())
+			match op:
+				">=": return lhs >= rhs
+				"<=": return lhs <= rhs
+				">": return lhs > rhs
+				"<": return lhs < rhs
+				"==": return is_equal_approx(lhs, rhs)
+	return Game.flag(expr) or ride.get("flags_this", {}).has(expr)
+
+func _value(k: String) -> float:
+	if k.begins_with("rel."):
+		return float(Game.s.rel.get(k.substr(4), 0))
+	if k.begins_with("met."):
+		return float(Game.s.encounters.get(k.substr(4), 0))
+	if k.begins_with("count."):
+		return float(Game.count(k.substr(6)))
+	match k:
+		"stars": return Game.stars()
+		"talk": return float(ride.get("stats", {}).get("talk", 0))
+		"day": return float(Game.s.day)
+		"money": return float(Game.s.money)
+		"rep": return float(Game.s.reputation)
+		"energy": return float(Game.s.energy)
+		"answers": return float(ride.get("stats", {}).get("answers", 0))
+	return float(Game.count(k))
+
+func _apply(fx: Dictionary) -> void:
+	if fx.is_empty():
+		return
+	if fx.has("mood"):
+		ride.stats.talk += fx.mood
+	if fx.has("kind"):
+		ride.stats.kind += fx.kind
+	if fx.has("flag"):
+		var fl = fx.flag
+		if fl is String:
+			fl = [fl]
+		for f in fl:
+			Game.set_flag(f)
+			ride.flags_this[f] = true
+	if fx.has("unflag"):
+		Game.s.flags.erase(fx.unflag)
+	if fx.has("inc"):
+		Game.inc(fx.inc)
+	if fx.has("rel"):
+		for k in fx.rel:
+			Game.add_rel(k, fx.rel[k])
+	if fx.has("rep"):
+		Game.add_rep(fx.rep)
+	if fx.has("money"):
+		Game.add_money(fx.money, fx.get("money_reason", "Chi tiêu"))
+	if fx.has("tip"):
+		ride.tip_bonus = ride.get("tip_bonus", 0) + fx.tip
+	if fx.has("free_ride"):
+		ride.free_ride = true
+	if fx.has("regular"):
+		ride.make_regular = true
+	if fx.has("drop"):
+		ride.drop_pos = _resolve_pos(fx.drop)
+		ride.drop_label = CityMap.LANDMARKS.get(fx.drop, {}).get("name", ride.drop_label)
+		gps.set_destination(ride.drop_pos, ride.drop_label)
+		hud.minimap.markers = [{"pos": ride.drop_pos, "color": UIKit.TEAL}]
+	if fx.has("deadline"):
+		ride.deadline += fx.deadline
+	if fx.has("energy"):
+		Game.s.energy = clamp(Game.s.energy + fx.energy, 0.0, 100.0)
+	if fx.has("msg"):
+		Game.add_message(fx.msg.from, Story.fill(fx.msg.text))
+	if fx.has("helped"):
+		Game.s.helped += 1
+	if fx.has("history"):
+		Game.log_history(Story.fill(fx.history))
+	if fx.has("toast"):
+		hud.toast(Story.fill(fx.toast))
+	if fx.has("story"):
+		Story.on_ride_effect(fx.story, ride)
+
+# ------------------------------------------------------------------ chat tự do
+func _update_lock() -> void:
+	chat_locked = false
+	_lock_reason = ""
+	if state != "riding" and state != "detour":
+		return
+	if bike.speed < 3.0:
+		return
+	var n := map.nearest_node(bike.position)
+	if n >= 0 and map.degree(n) >= 3 and map.nodes[n].distance_to(bike.position) < 28.0 and map.node_has_main(n):
+		chat_locked = true
+		_lock_reason = "Ngã tư đông"
+	elif traffic and traffic.vehicles_near(bike.position, 14.0) >= 5:
+		chat_locked = true
+		_lock_reason = "Đông xe"
+	elif gps.active and gps.next_turn_dist < 30.0 and gps.next_turn_dir != 0:
+		chat_locked = true
+		_lock_reason = "Sắp rẽ"
+	else:
+		for p in bike.potholes:
+			var d: Vector3 = p - bike.position
+			if d.length() < 16.0 and d.dot(bike.forward()) > 0.0:
+				chat_locked = true
+				_lock_reason = "Ổ gà phía trước"
+				break
+
+func can_chat() -> bool:
+	return (state == "riding" or state == "detour") and not _ai_waiting
+
+func try_open_chat() -> bool:
+	if not can_chat():
+		return false
+	if chat_locked:
+		_say(ride.get("line_lock", "Để qua đoạn này đã em."), [], true)
+		hud.flash_lock("Chưa nói được: %s" % _lock_reason.to_lower())
+		return false
+	var sug: Array = ride.get("suggest", [])
+	if sug.is_empty():
+		sug = ["Anh/chị về quê ăn Tết không?", "Dạo này đường đông quá.", "Anh/chị làm ở đây lâu chưa?"]
+	hud.open_chat(Story.fill_list(sug))
+	return true
+
+func submit_chat(text: String) -> void:
+	var cat := Filters.check(text)
+	hud.say("Bạn", text)
+	match cat:
+		"sexual", "harass":
+			_say(ride.get("line_harass", "Thôi, cho tôi xuống đây. Tôi không đi với người như cậu."), [], true)
+			Game.add_rep(-12)
+			ride.stats.talk -= 60
+			ride.kicked_out = true
+			get_tree().create_timer(2.5, true).timeout.connect(_finish.bind(true))
+			return
+		"insult":
+			_say(ride.get("line_insult", "Ăn nói thế à? Tôi không muốn nghe nữa."), [], true)
+			ride.stats.talk -= 15
+			Game.add_rep(-4)
+			return
+		"crisis":
+			Story.crisis_support.emit()
+			return
+		"danger":
+			_say("Mấy chuyện đó tôi không biết, mà cậu cũng đừng dính vào.", [], true)
+			return
+		"too_long":
+			_say("Em nói chậm thôi, anh nghe không kịp.", [], true)
+			return
+	var log: Array = ride.get("chat_log", [])
+	log.append({"who": "player", "text": text})
+	ride.chat_log = log
+	var norm := Filters.normalize(text)
+	var repeat := norm == _last_chat
+	_last_chat = norm
+	# manh mối chạm tới bằng lời gõ tự do (không cần AI)
+	var clue_hit := ""
+	for cl in ride.get("clues", []):
+		if Filters.has_any(text, cl.k):
+			clue_hit = cl.id
+			break
+	_ai_waiting = true
+	hud.say(ride.name, "…")
+	var payload := {
+		"character": ride.get("char", "guest"),
+		"archetype": ride.get("archetype", ""),
+		"name": ride.name,
+		"encounter": ride.get("id", ""),
+		"day": Game.s.day,
+		"time": Game.clock_text(),
+		"mood": score_now(),
+		"player_name": Game.s.name,
+		"history": hud_history(),
+		"player_text": text,
+		"allowed_outcomes": ride.get("outcomes", ["none", "tip_small", "talk_more", "go_quiet"]),
+		"secrets_allowed": Story.secrets_allowed(ride),
+		"clues": ride.get("clues", []).map(func(c): return c.id),
+	}
+	AI.ask(payload, func(res):
+		_ai_waiting = false
+		if res == null:
+			_fallback_reply(text, repeat, clue_hit)
+			return
+		var line: String = str(res.get("line", ""))
+		if line.length() > 280:
+			line = line.substr(0, 280)
+		_say(line, [], true)
+		var d: int = MOOD_WORD.get(str(res.get("mood", "binh_thuong")), 0)
+		_gain_talk(d, repeat)
+		var c: String = str(res.get("clue", ""))
+		if c == "" and clue_hit != "":
+			c = clue_hit
+		if c != "":
+			_trigger_clue(c)
+		_outcome(str(res.get("outcome", "none"))))
+
+func _gain_talk(d: int, repeat: bool) -> void:
+	if repeat and d > 0:
+		d = 0
+	if d > 0:
+		var room: int = 15 - int(ride.stats.chat_gain)
+		d = clamp(d, 0, max(0, room))
+		ride.stats.chat_gain += d
+	ride.stats.talk += d
+
+func _fallback_reply(text: String, repeat: bool, clue_hit: String) -> void:
+	for r in ride.get("free_rules", []) + Story.generic_free():
+		if Filters.has_any(text, r.k):
+			_say(r.line, [], true)
+			_gain_talk(int(r.get("mood", 0)), repeat)
+			if r.has("clue"):
+				_trigger_clue(r.clue)
+			elif clue_hit != "":
+				_trigger_clue(clue_hit)
+			return
+	var tp: float = ride.get("talk_pref", 0.0)
+	var pool: Array = ride.get("deflect", [])
+	if pool.is_empty():
+		pool = ["Ừ…", "Thế à em.", "Ừ, em nói cũng phải.", "Chắc thế.", "Để anh nghĩ đã." if tp < 0 else "Ừ, mà Tết năm nay lạnh nhỉ."]
+	_say(pool[randi() % pool.size()], [], true)
+	_gain_talk(1 if tp >= 0.0 else -2, repeat)
+	if clue_hit != "":
+		_trigger_clue(clue_hit)
+
+func _trigger_clue(id: String) -> void:
+	for cl in ride.get("clues", []):
+		if cl.id == id and not ride.flags_this.has("clue_" + id):
+			ride.flags_this["clue_" + id] = true
+			if cl.has("then"):
+				_stack.append([cl.then, 0])
+			if cl.has("fx"):
+				_apply(cl.fx)
+			return
+
+func _outcome(o: String) -> void:
+	match o:
+		"tip_small":
+			ride.tip_bonus = ride.get("tip_bonus", 0) + 10000
+		"go_quiet":
+			ride.talk_pref = -1.0
+		"talk_more":
+			ride.stats.talk += 1
+
+func hud_history() -> Array:
+	return ride.get("chat_log", [])
+
+# ------------------------------------------------------------------ điểm hài lòng
+func components() -> Dictionary:
+	if ride.is_empty() or not ride.has("stats"):
+		return {}
+	var st: Dictionary = ride.stats
+	var smooth: float = clamp(100.0 - st.bumps * 9.0 - st.hard * 6.0 - st.crash * 35.0 - st.speeding * 1.5, 0.0, 100.0)
+	var late := 0.0
+	if ride.has("deadline"):
+		late = max(0.0, Game.s.clock - ride.deadline)
+	var ontime: float = clamp(100.0 - late * 3.5, 0.0, 100.0)
+	var safe: float = clamp(100.0 - st.red * 30.0 - st.wrong * 4.0, 0.0, 100.0)
+	var tp: float = ride.get("talk_pref", 0.0)
+	var talk: float = clamp(55.0 + st.talk * 3.0 + (8.0 if tp < 0.0 and st.answers == 0 and st.silences > 0 else 0.0), 0.0, 100.0)
+	var kind: float = clamp(55.0 + st.kind * 3.0, 0.0, 100.0)
+	return {"smooth": smooth, "ontime": ontime, "safe": safe, "talk": talk, "kind": kind}
+
+func score_now() -> float:
+	var c := components()
+	if c.is_empty():
+		return 60.0
+	var w: Dictionary = ride.get("weights", {"smooth": 0.25, "ontime": 0.25, "safe": 0.15, "talk": 0.25, "kind": 0.1})
+	var tot := 0.0
+	var ws := 0.0
+	for k in w:
+		tot += c[k] * w[k]
+		ws += w[k]
+	return tot / max(0.001, ws)
+
+func _finish(kicked: bool = false) -> void:
+	if state == "idle" or state == "done":
+		return
+	hud.cancel_choices()
+	hud.close_chat()
+	Engine.time_scale = 1.0
+	bike.forced_assist = false
+	var sc := score_now()
+	if kicked:
+		sc = 0.0
+	var stars := 1
+	if sc >= 86.0:
+		stars = 5
+	elif sc >= 71.0:
+		stars = 4
+	elif sc >= 52.0:
+		stars = 3
+	elif sc >= 32.0:
+		stars = 2
+	var fare: int = 0 if (ride.get("free_ride", false) or kicked) else int(ride.fare)
+	var regular_direct: bool = ride.get("direct", false)
+	var fee: int = 0 if regular_direct else int(fare * Game.APP_FEE)
+	var tip: int = 0
+	if not kicked:
+		tip = int(fare * clamp((sc - 62.0) / 70.0, 0.0, 0.5) / 1000.0) * 1000 + int(ride.get("tip_bonus", 0))
+		if sc >= 80.0:
+			tip += int(ride.get("big_tip", 0))
+	var comment := ""
+	var cm: Dictionary = ride.get("comments", {})
+	if sc >= 75.0:
+		comment = cm.get("high", "Cảm ơn em, đi êm lắm.")
+	elif sc >= 50.0:
+		comment = cm.get("mid", "Ừ, cảm ơn em.")
+	else:
+		comment = cm.get("low", "Lần sau đi cẩn thận hơn nhé.")
+	if kicked:
+		comment = "Khách xuống giữa đường và báo cáo tài khoản của bạn."
+	Game.add_money(fare - fee + tip, "Cuốc xe")
+	Game.add_rating(stars)
+	Game.s.rides += 1
+	var became_regular := false
+	var key: String = ride.get("char", "guest")
+	if not kicked and (sc >= 80.0 or ride.get("make_regular", false)) and key != "guest" and not Game.s.regulars.has(key):
+		Game.s.regulars[key] = true
+		became_regular = true
+	if sc < 35.0 and key != "guest":
+		Game.set_flag("angry_" + key)
+	if ride.get("free_ride", false):
+		Game.s.free_rides += 1
+	Game.add_rep(1 if sc >= 70.0 else (-1 if sc < 40.0 else 0))
+	var res := {"ride": ride, "score": sc, "stars": stars, "fare": fare, "fee": fee, "tip": tip, "comment": Story.fill(comment),
+		"regular": became_regular, "components": components(), "kicked": kicked}
+	if ride.has("after"):
+		_apply(ride.after)
+	if key != "guest":
+		Game.s.encounters[key] = int(Game.s.encounters.get(key, 0)) + 1
+	gps.clear()
+	hud.minimap.markers = []
+	bike.set_passenger(false)
+	hud.mirror.visible = false
+	state = "done"
+	state_changed.emit(state)
+	ride_finished.emit(res)
+	state = "idle"
+	ride = {}
+	Game.save()

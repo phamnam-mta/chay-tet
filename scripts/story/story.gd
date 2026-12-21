@@ -1,0 +1,194 @@
+extends Node
+## Lớp nội dung: tạo cuốc xe (khách chính theo lịch, khách vãng lai), thay chỗ trống trong câu,
+## điều kiện cốt truyện, tin nhắn, lời mời, cảnh phòng trọ và phần kết.
+## Dữ liệu truyện nằm ở các tệp content_*.gd.
+
+signal crisis_support
+signal story_event(name: String, data: Dictionary)
+
+var map: CityMap
+var rng := RandomNumberGenerator.new()
+var _guest_n := 0
+
+const GUEST_NAMES_M := ["anh Tuấn", "anh Hải", "chú Bình", "anh Dũng", "cậu Phong", "bác Tư", "anh Quang", "chú Lâm", "anh Việt", "cậu Nam"]
+const GUEST_NAMES_F := ["chị Thu", "cô Hoa", "chị Lan", "em Trang", "chị Ngọc", "bà Sáu", "chị Hằng", "em Vy", "cô Liên", "chị Thảo"]
+const SHIRTS := [Color("#c0392b"), Color("#2c6fbb"), Color("#f1c40f"), Color("#e67e22"), Color("#7f8c8d"), Color("#16a085"), Color("#8e44ad"), Color("#ecf0f1"), Color("#34495e"), Color("#d35400")]
+
+func _ready() -> void:
+	rng.randomize()
+
+func fill(t: String) -> String:
+	if not t.contains("{"):
+		return t
+	return t.replace("{ten}", Game.s.get("name", "Tùng")).replace("{me}", Game.s.get("mom", "mẹ")).replace("{bo}", Game.s.get("dad", "bố")).replace("{Me}", Game.s.get("mom", "mẹ").capitalize()).replace("{Bo}", Game.s.get("dad", "bố").capitalize()).replace("{que}", home_name())
+
+func fill_list(a: Array) -> Array:
+	return a.map(func(x): return fill(x))
+
+func home_name() -> String:
+	return {"bac": "Nam Định", "trung": "Quảng Bình", "nam": "Cần Thơ"}.get(Game.s.get("home", "bac"), "quê")
+
+func cond(expr: String) -> bool:
+	## Dùng chung với RideDirector cho điều kiện không gắn với cuốc xe.
+	var rd := RideDirector.new()
+	rd.ride = {}
+	var r := rd.cond(expr)
+	rd.free()
+	return r
+
+# ------------------------------------------------------------------ cuốc xe
+func _curb(p: Vector3) -> Vector3:
+	return map.curb_point(p).road
+
+func _pos_of(where) -> Vector3:
+	if where is String and CityMap.LANDMARKS.has(where):
+		return _curb(map.landmark_pos(where))
+	if where is Vector2:
+		return _curb(Vector3(where.x, 0, where.y))
+	return Vector3.ZERO
+
+func _label_of(where, fallback: String = "") -> String:
+	if where is String and CityMap.LANDMARKS.has(where):
+		return CityMap.LANDMARKS[where].name
+	if fallback != "":
+		return fallback
+	if where is Vector2:
+		var ne := map.nearest_edge(Vector3(where.x, 0, where.y), false)
+		if ne.edge >= 0:
+			return map.edges[ne.edge].name
+	return "điểm hẹn"
+
+func fare_for(a: Vector3, b: Vector3) -> int:
+	var d := a.distance_to(b) * 1.3
+	var vkm := d * 2.2 / 1000.0
+	return int(round((11000.0 + vkm * 9500.0) * Game.surge() / 1000.0)) * 1000
+
+func available_encounters() -> Array:
+	var out: Array = []
+	for e in Content.ENCOUNTERS:
+		if Game.flag("done_" + e.id):
+			continue
+		var w: Dictionary = e.get("when", {})
+		if w.has("days") and not (Game.s.day in w.days):
+			continue
+		if w.has("phases") and not (Game.s.phase in w.phases):
+			continue
+		var ok := true
+		for c in w.get("req", []):
+			if not cond(c):
+				ok = false
+				break
+		if ok:
+			out.append(e)
+	return out
+
+func make_offers(from: Vector3, n: int = 3) -> Array:
+	var offers: Array = []
+	for e in available_encounters():
+		if offers.size() >= 1:
+			break
+		offers.append(_offer_from_encounter(e))
+	while offers.size() < n:
+		offers.append(make_guest(from))
+	return offers
+
+func _offer_from_encounter(e: Dictionary) -> Dictionary:
+	var ch: Dictionary = Content.CHARS.get(e.char, {})
+	var o := {
+		"id": e.id, "char": e.char, "name": ch.get("name", "Khách"), "shirt": ch.get("shirt", Color("#c0392b")),
+		"hat": ch.get("hat", "helmet"), "older": ch.get("older", false),
+		"weights": e.get("weights", ch.get("weights", {})), "talk_pref": e.get("talk_pref", ch.get("talk_pref", 0.0)),
+		"suggest": e.get("suggest", ch.get("suggest", [])), "free_ride": e.get("free_ride", false),
+		"beats": e.beats, "comments": e.get("comments", ch.get("comments", {})), "clues": e.get("clues", []),
+		"after": e.get("after", {}), "big_tip": e.get("big_tip", 0), "message": fill(e.get("message", "")),
+		"deflect": ch.get("deflect", []), "slack": e.get("slack", 1.45),
+		"line_bump": ch.get("line_bump", "Ối! Đi chậm thôi em, xóc quá."), "line_lock": ch.get("line_lock", "Để qua đoạn này đã em."),
+		"line_harass": ch.get("line_harass", "Thôi, cho tôi xuống đây."),
+		"line_red": ch.get("line_red", "Ơ, đèn đỏ mà…"), "line_crash": ch.get("line_crash", "Trời ơi! Cẩn thận chứ!"), "outcomes": e.get("outcomes", ["none", "tip_small", "talk_more", "go_quiet"]),
+	}
+	var fr: Array = ch.get("free", []).duplicate()
+	fr.append_array(e.get("free", []))
+	o["free_rules"] = fr
+	o.pickup_pos = _pos_of(e.pickup)
+	o.pickup_label = _label_of(e.pickup, e.get("pickup_label", ""))
+	o.drop_pos = _pos_of(e.drop)
+	o.drop_label = _label_of(e.drop, e.get("drop_label", ""))
+	o.fare = 0 if e.get("free_ride", false) else int(fare_for(o.pickup_pos, o.drop_pos) * e.get("fare_mult", 1.0))
+	o.story = true
+	o.direct = Game.s.regulars.has(e.char) and e.get("direct_if_regular", true)
+	o.after = e.get("after", {}).duplicate()
+	if not o.after.has("flag"):
+		o.after.flag = []
+	var fl = o.after.flag
+	if fl is String:
+		fl = [fl]
+	fl = fl.duplicate()
+	fl.append("done_" + e.id)
+	o.after.flag = fl
+	return o
+
+func make_guest(from: Vector3) -> Dictionary:
+	_guest_n += 1
+	var arch: Dictionary = Content.GUESTS[rng.randi() % Content.GUESTS.size()]
+	for i in 6:
+		var a: Dictionary = Content.GUESTS[rng.randi() % Content.GUESTS.size()]
+		var h: float = fmod(Game.s.clock / 60.0, 24.0)
+		if a.get("hours", [0, 24])[0] <= h and h <= a.get("hours", [0, 24])[1]:
+			arch = a
+			break
+	var female: bool = arch.get("female", rng.randf() < 0.5)
+	var names: Array = GUEST_NAMES_F if female else GUEST_NAMES_M
+	var name: String = arch.get("name", names[rng.randi() % names.size()])
+	# điểm đón gần, điểm trả theo kiểu khách
+	var pk := _random_curb_near(from, 120.0, 520.0)
+	var drop: Vector3
+	var drop_label := ""
+	if arch.has("drops"):
+		var id: String = arch.drops[rng.randi() % arch.drops.size()]
+		drop = _pos_of(id)
+		drop_label = CityMap.LANDMARKS[id].name
+	else:
+		drop = _random_curb_near(pk, 500.0, 1300.0)
+		var ne := map.nearest_edge(drop, false)
+		drop_label = map.edges[ne.edge].name if ne.edge >= 0 else "điểm trả"
+	var pne := map.nearest_edge(pk, false)
+	var beats: Array = arch.beats.duplicate(true)
+	return {
+		"id": "guest_%d" % _guest_n, "char": "guest", "archetype": arch.id, "name": name,
+		"shirt": SHIRTS[rng.randi() % SHIRTS.size()], "hat": arch.get("hat", "helmet"), "older": arch.get("older", false),
+		"weights": arch.get("weights", {}), "talk_pref": arch.get("talk_pref", 0.0), "suggest": arch.get("suggest", []),
+		"beats": beats, "comments": arch.get("comments", {}), "clues": [], "after": arch.get("after", {}),
+		"free_rules": arch.get("free", []), "deflect": arch.get("deflect", []), "big_tip": arch.get("big_tip", 0),
+		"message": fill(arch.messages[rng.randi() % arch.messages.size()]),
+		"pickup_pos": pk, "pickup_label": map.edges[pne.edge].name if pne.edge >= 0 else "điểm đón",
+		"drop_pos": drop, "drop_label": drop_label,
+		"fare": int(fare_for(pk, drop) * arch.get("fare_mult", 1.0)),
+		"line_bump": arch.get("line_bump", "Ối, xóc quá!"), "line_red": arch.get("line_red", "Ơ, đèn đỏ mà…"), "slack": arch.get("slack", 1.5),
+		"outcomes": ["none", "tip_small", "talk_more", "go_quiet"],
+	}
+
+func _random_curb_near(p: Vector3, rmin: float, rmax: float) -> Vector3:
+	for i in 20:
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(rmin, rmax)
+		var q := p + Vector3(cos(a) * d, 0, sin(a) * d)
+		var ne := map.nearest_edge(q, false)
+		if ne.edge >= 0 and map.edges[ne.edge].kind != CityMap.Kind.BRIDGE and ne.dist < 60.0:
+			return _curb(ne.point)
+	return _curb(p + Vector3(150, 0, 0))
+
+# ------------------------------------------------------------------ chat
+func generic_free() -> Array:
+	return Content.GENERIC_FREE
+
+func secrets_allowed(ride: Dictionary) -> Array:
+	## Bí mật nhân vật được phép nói trong lượt này (theo cờ đã mở).
+	var out: Array = []
+	var ch: Dictionary = Content.CHARS.get(ride.get("char", ""), {})
+	for sct in ch.get("secrets", []):
+		if cond(sct.when):
+			out.append(sct.id)
+	return out
+
+func on_ride_effect(name: String, ride: Dictionary) -> void:
+	story_event.emit(name, ride)

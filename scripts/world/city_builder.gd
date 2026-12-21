@@ -1,0 +1,621 @@
+class_name CityBuilder
+extends Node3D
+## Dựng thành phố: nền, sông hồ, mặt đường, cầu (dựng một lần),
+## và các khu nhà ống dựng dần theo ô 140 m quanh người chơi.
+
+const CHUNK := 140.0
+const LOAD_R := 470.0
+const UNLOAD_R := 640.0
+
+var map: CityMap
+var mat_city: ShaderMaterial
+var mat_road: ShaderMaterial
+var mat_sign: ShaderMaterial
+var mat_water: StandardMaterial3D
+var mat_lake: StandardMaterial3D
+
+var chunks := {}            # Vector2i -> Node3D
+var queue: Array[Vector2i] = []
+var sides_by_chunk := {}    # Vector2i -> [[edge, side], ...]
+var landmarks_by_chunk := {}
+var reserved: Array[Rect2] = []
+var potholes: Array[Vector3] = []
+var lamps: Array[Vector3] = []
+var lights_nodes: Array[int] = []      # nút có đèn giao thông
+var stats := {"chunks_built": 0, "last_build_ms": 0.0}
+var _focus := Vector3.ZERO
+signal chunk_built(key: Vector2i)
+
+const PALETTE := {
+	"phoco": [Color("#e8c170"), Color("#d9a65b"), Color("#efe0b9"), Color("#c98d58"), Color("#e7d3a0"), Color("#b9a78d")],
+	"dongda": [Color("#e9d8b4"), Color("#f2e6c9"), Color("#c9d7d6"), Color("#e6c3b4"), Color("#d8d3c4"), Color("#f0c987"), Color("#bfcfb8")],
+	"badinh": [Color("#efe3c2"), Color("#f3d79a"), Color("#d7dcd3"), Color("#e9ccb8"), Color("#cdd6c2")],
+	"caugiay": [Color("#dde3e8"), Color("#e8e2d6"), Color("#c7d3dc"), Color("#f0e1c8"), Color("#d4d0cb")],
+	"thanhxuan": [Color("#f1d6a8"), Color("#e8eef0"), Color("#f2c6c2"), Color("#c8e0d6"), Color("#ffe9a8"), Color("#d6d0f0"), Color("#e7e1d1")],
+	"giaiphong": [Color("#e6d6b5"), Color("#dcdcd2"), Color("#efd1b0"), Color("#c9d9e3"), Color("#ead9a6")],
+	"tayho": [Color("#f2ead8"), Color("#e9d2b0"), Color("#d6e2cf"), Color("#f4dfc6")],
+	"donganh": [Color("#d9d4c7"), Color("#cfc6b2"), Color("#e6dccb"), Color("#b8c4c8")],
+	"longbien": [Color("#e8d9b8"), Color("#d8d0c2"), Color("#f0dcc0"), Color("#c9d5d0")],
+}
+
+func setup(m: CityMap) -> void:
+	map = m
+	_make_materials()
+	_reserve_landmarks()
+	_index_frontages()
+	_pick_lights()
+	_make_potholes()
+	_build_ground_and_water()
+	_build_roads()
+	_build_bridges()
+
+# ------------------------------------------------------------------ vật liệu
+func _make_materials() -> void:
+	mat_city = ShaderMaterial.new()
+	mat_city.shader = load("res://shaders/city.gdshader")
+	mat_city.set_shader_parameter("wall_tex", load("res://assets/textures/beige_wall_001_diff_1k.jpg"))
+	mat_road = ShaderMaterial.new()
+	mat_road.shader = load("res://shaders/road.gdshader")
+	mat_road.set_shader_parameter("asphalt", load("res://assets/textures/asphalt_01_diff_1k.jpg"))
+	mat_sign = ShaderMaterial.new()
+	mat_sign.shader = load("res://shaders/sign.gdshader")
+	mat_water = StandardMaterial3D.new()
+	mat_water.albedo_color = Color("#8a6a4a")
+	mat_water.roughness = 0.18
+	mat_water.metallic_specular = 0.7
+	mat_lake = StandardMaterial3D.new()
+	mat_lake.albedo_color = Color("#4f6f63")
+	mat_lake.roughness = 0.12
+	mat_lake.metallic_specular = 0.7
+
+func set_sign_texture(t: Texture2D) -> void:
+	mat_sign.set_shader_parameter("atlas", t)
+
+func set_night(f: float, wet: float) -> void:
+	mat_city.set_shader_parameter("night", f)
+	mat_city.set_shader_parameter("wet", wet)
+	mat_road.set_shader_parameter("night", f)
+	mat_road.set_shader_parameter("wet", wet)
+	mat_sign.set_shader_parameter("night", f)
+
+# ------------------------------------------------------------------ chuẩn bị
+func _reserve_landmarks() -> void:
+	var sizes := {"busstation": Vector2(90, 70), "station": Vector2(100, 34), "market": Vector2(70, 50),
+		"flowers": Vector2(60, 40), "hospital": Vector2(70, 50), "offices": Vector2(50, 40), "tower": Vector2(34, 30),
+		"factory": Vector2(110, 70)}
+	for id in CityMap.LANDMARKS:
+		var lm: Dictionary = CityMap.LANDMARKS[id]
+		var key := _chunk_key(Vector3(lm.pos.x, 0, lm.pos.y))
+		if not landmarks_by_chunk.has(key):
+			landmarks_by_chunk[key] = []
+		landmarks_by_chunk[key].append(id)
+		if sizes.has(lm.kind):
+			var s: Vector2 = sizes[lm.kind]
+			var p := _landmark_lot_center(id)
+			reserved.append(Rect2(Vector2(p.x, p.z) - s * 0.5, s))
+
+func _landmark_lot_center(id: String) -> Vector3:
+	## Đặt khuôn viên công trình lùi vào sau lề đường gần nhất.
+	var p := map.landmark_pos(id)
+	var ne := map.nearest_edge(p, false)
+	if ne.edge < 0:
+		return p
+	var e: int = ne.edge
+	var off: Vector3 = p - ne.point
+	off.y = 0
+	if off.length() < 1.0:
+		off = map.edge_dir(e).cross(Vector3.UP)
+	var kind: String = CityMap.LANDMARKS[id].kind
+	var depth := {"busstation": 35.0, "station": 17.0, "market": 25.0, "flowers": 20.0, "hospital": 25.0,
+		"offices": 20.0, "tower": 15.0, "factory": 35.0}.get(kind, 0.0)
+	return ne.point + off.normalized() * (map.half_corridor(e) + 1.0 + depth)
+
+func _chunk_key(p: Vector3) -> Vector2i:
+	return Vector2i(floor(p.x / CHUNK), floor(p.z / CHUNK))
+
+func chunk_center(k: Vector2i) -> Vector3:
+	return Vector3((k.x + 0.5) * CHUNK, 0, (k.y + 0.5) * CHUNK)
+
+func _index_frontages() -> void:
+	for e in map.edges.size():
+		var ed: Dictionary = map.edges[e]
+		if ed.kind == CityMap.Kind.BRIDGE:
+			continue
+		var mid: Vector3 = (map.nodes[ed.a] + map.nodes[ed.b]) * 0.5
+		var key := _chunk_key(mid)
+		if not sides_by_chunk.has(key):
+			sides_by_chunk[key] = []
+		sides_by_chunk[key].append(e)
+
+func _pick_lights() -> void:
+	for n in map.nodes.size():
+		if map.node_land[n] == 1 and map.degree(n) >= 3 and map.node_has_main(n):
+			var has_alley := false
+			for e in map.adj[n]:
+				if map.edges[e].kind == CityMap.Kind.ALLEY:
+					has_alley = true
+			if not has_alley:
+				lights_nodes.append(n)
+
+func _make_potholes() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2027
+	for e in map.edges.size():
+		var ed: Dictionary = map.edges[e]
+		var chance := 0.25 if ed.kind == CityMap.Kind.STREET else (0.55 if ed.kind == CityMap.Kind.ALLEY else 0.08)
+		if ed.kind == CityMap.Kind.BRIDGE:
+			continue
+		var count := 0
+		while rng.randf() < chance and count < 3:
+			count += 1
+			var t := rng.randf_range(0.2, 0.8)
+			var p: Vector3 = map.nodes[ed.a].lerp(map.nodes[ed.b], t)
+			var right := map.edge_dir(e).cross(Vector3.UP)
+			p += right * rng.randf_range(-0.35, 0.35) * CityMap.WIDTH[ed.kind]
+			potholes.append(p)
+
+# ------------------------------------------------------------------ nền, sông, hồ
+func _build_ground_and_water() -> void:
+	var kit := MeshKit.new()
+	var cell := 20.0
+	var x0 := -1000.0
+	var z0 := -1560.0
+	var nx := 140
+	var nz := 125
+	var water := PackedByteArray()
+	water.resize(nx * nz)
+	for j in nz:
+		for i in nx:
+			var p := Vector2(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell)
+			water[j * nx + i] = 1 if CityMap.is_water(p, -4.0) else 0
+	for j in nz:
+		for i in nx:
+			if water[j * nx + i] == 1:
+				continue
+			var px := x0 + i * cell
+			var pz := z0 + j * cell
+			var p2 := Vector2(px + cell * 0.5, pz + cell * 0.5)
+			var col := _ground_color(p2)
+			kit.quad(Vector3(px, 0, pz + cell), Vector3(px + cell, 0, pz + cell), Vector3(px + cell, 0, pz), Vector3(px, 0, pz), col)
+			# kè bờ: tường thẳng xuống nước
+			var stone := Color("#8d8a80")
+			if i + 1 < nx and water[j * nx + i + 1] == 1:
+				kit.quad_to(Vector3(px + cell, -1.4, pz + cell), Vector3(px + cell, -1.4, pz), Vector3(px + cell, 0, pz), Vector3(px + cell, 0, pz + cell), Vector3.RIGHT, stone)
+			if i > 0 and water[j * nx + i - 1] == 1:
+				kit.quad_to(Vector3(px, -1.4, pz), Vector3(px, -1.4, pz + cell), Vector3(px, 0, pz + cell), Vector3(px, 0, pz), Vector3.LEFT, stone)
+			if j + 1 < nz and water[(j + 1) * nx + i] == 1:
+				kit.quad_to(Vector3(px, -1.4, pz + cell), Vector3(px + cell, -1.4, pz + cell), Vector3(px + cell, 0, pz + cell), Vector3(px, 0, pz + cell), Vector3.BACK, stone)
+			if j > 0 and water[(j - 1) * nx + i] == 1:
+				kit.quad_to(Vector3(px + cell, -1.4, pz), Vector3(px, -1.4, pz), Vector3(px, 0, pz), Vector3(px + cell, 0, pz), Vector3.FORWARD, stone)
+	var ground := MeshInstance3D.new()
+	ground.name = "Ground"
+	ground.mesh = kit.to_mesh()
+	ground.material_override = mat_city
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground)
+	# mặt nước sông (nâu đỏ phù sa) nằm thấp hơn nền
+	var river := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(3200, 3000)
+	river.mesh = pm
+	river.position = Vector3(100, -1.0, -400)
+	river.material_override = mat_water
+	river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(river)
+	# hồ: mặt nước xanh hơn
+	for l in CityMap.LAKES:
+		var lk := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.0
+		cm.bottom_radius = 1.0
+		cm.height = 0.1
+		cm.radial_segments = 40
+		lk.mesh = cm
+		lk.scale = Vector3(l.r.x + 6, 1, l.r.y + 6)
+		lk.position = Vector3(l.c.x, -0.85, l.c.y)
+		lk.material_override = mat_lake
+		lk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(lk)
+	_build_lake_decor()
+
+func _ground_color(p: Vector2) -> Color:
+	var d := map.district_at(p)
+	var dr := CityMap.dist_to_river(p)
+	if dr < CityMap.RIVER_W * 0.5 + 40.0:
+		return Color("#9e9a78") # bãi bờ sông
+	match d:
+		"tayho":
+			return Color("#7f9a5c")
+		"donganh":
+			return Color("#8aa060") if CityMap.hash01(int(p.x / 60), int(p.y / 60), 3) > 0.4 else Color("#a6a07a")
+		"longbien":
+			return Color("#8f9a6a")
+	return Color("#8e8a80")
+
+func _build_lake_decor() -> void:
+	# Hồ Gươm: tháp nhỏ trên đảo và cầu gỗ đỏ, dựng cách điệu
+	var kit := MeshKit.new()
+	var c: Vector2 = CityMap.LAKES[1].c
+	var isl := Vector3(c.x + 6, -0.8, c.y + 12)
+	kit.cylinder(isl, 6.0, 1.0, Color("#6f8f4f"), 10)
+	kit.boxp(isl + Vector3(0, 2.6, 0), Vector3(3.6, 3.2, 3.6), Color("#cfc8b4"))
+	kit.boxp(isl + Vector3(0, 4.9, 0), Vector3(2.8, 1.6, 2.8), Color("#cfc8b4"))
+	kit.boxp(isl + Vector3(0, 6.1, 0), Vector3(2.0, 1.0, 2.0), Color("#cfc8b4"))
+	kit.blob(isl + Vector3(3, 2.2, 2), 2.2, Color("#4f7a3f"))
+	# cầu đỏ cong nối ra đền phía bắc hồ
+	var b0 := Vector3(c.x - 30, 0.0, c.y - 60)
+	for k in 8:
+		var t := k / 7.0
+		var p := b0 + Vector3(t * 24.0, 1.2 * sin(t * PI), 10.0 * t)
+		kit.boxp(p, Vector3(3.6, 0.3, 2.4), Color("#c2272d"), atan2(24.0, 10.0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = kit.to_mesh()
+	mi.material_override = mat_city
+	add_child(mi)
+
+# ------------------------------------------------------------------ mặt đường
+func node_radius(n: int) -> float:
+	var r := 0.0
+	for e in map.adj[n]:
+		r = max(r, map.half_corridor(e))
+	return r
+
+func _build_roads() -> void:
+	var kit := MeshKit.new()
+	var walk := MeshKit.new()
+	var tile := Color("#b9b2a3")
+	var curb := Color("#d8d4c8")
+	for e in map.edges.size():
+		var ed: Dictionary = map.edges[e]
+		var a: Vector3 = map.nodes[ed.a]
+		var b: Vector3 = map.nodes[ed.b]
+		var dir := (b - a).normalized()
+		var right := dir.cross(Vector3.UP)
+		var w: float = CityMap.WIDTH[ed.kind] * 0.5
+		var sw: float = CityMap.SIDEWALK[ed.kind]
+		var ra := node_radius(ed.a) if map.degree(ed.a) > 1 else 0.0
+		var rb := node_radius(ed.b) if map.degree(ed.b) > 1 else 0.0
+		var len: float = a.distance_to(b)
+		var pa = a + dir * min(ra, len * 0.45)
+		var pb = b - dir * min(rb, len * 0.45)
+		var kcode = [0.0, 0.33, 0.66, 1.0][ed.kind]
+		var col := Color(kcode, 0, 0)
+		var y := Vector3.UP * 0.03
+		var v0 := a.distance_to(pa)
+		var v1 := a.distance_to(pb)
+		_road_quad(kit, pa - right * w + y, pb - right * w + y, pb + right * w + y, pa + right * w + y, col, v0, v1)
+		if ed.kind != CityMap.Kind.ALLEY and ed.kind != CityMap.Kind.BRIDGE:
+			for s in [-1.0, 1.0]:
+				var i0: Vector3 = pa + right * s * w
+				var i1: Vector3 = pb + right * s * w
+				var o0: Vector3 = pa + right * s * (w + sw)
+				var o1: Vector3 = pb + right * s * (w + sw)
+				var h := Vector3.UP * 0.16
+				walk.quad_to(i0 + h, i1 + h, o1 + h, o0 + h, Vector3.UP, tile)
+				walk.quad_to(i0, i1, i1 + h, i0 + h, -right * s, curb)
+	# nút giao: một mảng vuông nhựa đường
+	for n in map.nodes.size():
+		if map.node_land[n] == 0 or map.degree(n) < 2:
+			continue
+		var r := node_radius(n)
+		var c: Vector3 = map.nodes[n] + Vector3.UP * 0.031
+		var col := Color(1.0, 0, 0)
+		_road_quad(kit, c + Vector3(-r, 0, r), c + Vector3(r, 0, r), c + Vector3(r, 0, -r), c + Vector3(-r, 0, -r), col, 0, 0, true)
+	# ổ gà: mảng tối trên mặt đường
+	for p in potholes:
+		var q := p + Vector3.UP * 0.036
+		var s := 0.55
+		walk.quad_to(q + Vector3(-s, 0, s * 0.7), q + Vector3(s, 0, s * 0.7), q + Vector3(s * 0.8, 0, -s * 0.6), q + Vector3(-s * 0.9, 0, -s * 0.7), Vector3.UP, Color("#2a2622"))
+	var road := MeshInstance3D.new()
+	road.name = "Roads"
+	road.mesh = kit.to_mesh()
+	road.material_override = mat_road
+	road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(road)
+	var wm := MeshInstance3D.new()
+	wm.name = "Sidewalks"
+	wm.mesh = walk.to_mesh()
+	wm.material_override = mat_city
+	wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wm)
+
+func _road_quad(kit: MeshKit, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, v0: float, v1: float, plain: bool = false) -> void:
+	# a: đầu-trái, b: cuối-trái, c: cuối-phải, d: đầu-phải (nhìn từ trên xuống)
+	var nn := Vector3.UP
+	var uvs := [Vector2(-1, v0), Vector2(-1, v1), Vector2(1, v1), Vector2(1, v0)]
+	if plain:
+		uvs = [Vector2(0.5, 0), Vector2(0.5, 0), Vector2(0.5, 0), Vector2(0.5, 0)]
+	var pts := [a, b, c, d]
+	for t in [[0, 1, 2], [0, 2, 3]]:
+		var p0: Vector3 = pts[t[0]]
+		var cr = (pts[t[1]] - p0).cross(pts[t[2]] - p0).y
+		# mặt trước của Godot: chiều kim đồng hồ nhìn từ trên xuống
+		var order: Array = [t[0], t[2], t[1]] if cr > 0.0 else t
+		for k in order:
+			kit.v.append(pts[k]); kit.n.append(nn); kit.c.append(col); kit.uv.append(uvs[k])
+
+# ------------------------------------------------------------------ cầu
+func _build_bridges() -> void:
+	var kit := MeshKit.new()
+	for e in map.edges.size():
+		var ed: Dictionary = map.edges[e]
+		if ed.kind != CityMap.Kind.BRIDGE:
+			continue
+		var a: Vector3 = map.nodes[ed.a]
+		var b: Vector3 = map.nodes[ed.b]
+		var dir := (b - a).normalized()
+		var right := dir.cross(Vector3.UP)
+		var len := a.distance_to(b)
+		var w: float = CityMap.WIDTH[ed.kind] * 0.5 + CityMap.SIDEWALK[ed.kind]
+		var yaw := atan2(dir.x, dir.z)
+		var mid := (a + b) * 0.5
+		# mặt cầu và lan can
+		kit.box(Transform3D(Basis(Vector3.UP, yaw), mid + Vector3.DOWN * 0.5), Vector3(w * 2.0, 0.9, len), Color("#77736a"))
+		for s in [-1.0, 1.0]:
+			kit.box(Transform3D(Basis(Vector3.UP, yaw), mid + right * s * w + Vector3.UP * 0.5), Vector3(0.25, 1.0, len), Color("#9a958a"))
+		var steps := int(len / 30.0)
+		var style: String = ed.name
+		for k in steps + 1:
+			var p = a + dir * (len * k / max(1, steps))
+			# trụ cầu
+			kit.box(Transform3D(Basis(Vector3.UP, yaw), p + Vector3.DOWN * 3.0), Vector3(w * 1.6, 5.0, 3.0), Color("#8b857a"))
+			if style == "Cầu Long Biên":
+				# dàn thép cổ màu gỉ, các nhịp vòm lặp lại
+				var rust := Color("#7b4a35")
+				for s in [-1.0, 1.0]:
+					kit.box(Transform3D(Basis(Vector3.UP, yaw), p + right * s * (w + 0.4) + Vector3.UP * 4.5), Vector3(0.5, 9.0, 0.5), rust)
+					if k < steps:
+						var q = p + dir * (len / steps) * 0.5
+						kit.box(Transform3D(Basis(Vector3.UP, yaw), q + right * s * (w + 0.4) + Vector3.UP * 8.8), Vector3(0.5, 0.5, len / steps), rust)
+						for diag in [-1.0, 1.0]:
+							var bas := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, diag * 0.75)
+							kit.box(Transform3D(bas, q + right * s * (w + 0.4) + Vector3.UP * 4.5), Vector3(0.35, 11.0, 0.35), rust)
+				if k < steps:
+					kit.box(Transform3D(Basis(Vector3.UP, yaw), p + dir * (len / steps) * 0.5 + Vector3.UP * 9.1), Vector3(w * 2.0 + 1.2, 0.3, 0.4), rust)
+			elif style == "Cầu Nhật Tân" and (k == steps / 3 or k == 2 * steps / 3):
+				# trụ tháp dây văng sơn trắng
+				var white := Color("#e9e6de")
+				kit.box(Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 22.0), Vector3(2.0, 44.0, 2.0), white)
+				for s in [-1.0, 1.0]:
+					for c in 6:
+						var far = p + dir * (8.0 + c * 9.0) * s + right * (w - 0.5)
+						var far2 = p + dir * (8.0 + c * 9.0) * s - right * (w - 0.5)
+						kit.wire(p + Vector3.UP * (42.0 - c * 3.0), far + Vector3.UP * 1.0, 0.0, white, 0.08, 1)
+						kit.wire(p + Vector3.UP * (42.0 - c * 3.0), far2 + Vector3.UP * 1.0, 0.0, white, 0.08, 1)
+			else:
+				for s in [-1.0, 1.0]:
+					var lp = p + right * s * w
+					kit.box(Transform3D.IDENTITY.translated(lp + Vector3.UP * 3.5), Vector3(0.18, 7.0, 0.18), Color("#5e5e5e"))
+					kit.boxp(lp + Vector3.UP * 7.0 - right * s * 0.8, Vector3(1.6, 0.2, 0.4), Color("#ffe8b0"), yaw, 1.0)
+					lamps.append(lp + Vector3.UP * 7.0)
+	var mi := MeshInstance3D.new()
+	mi.name = "Bridges"
+	mi.mesh = kit.to_mesh()
+	mi.material_override = mat_city
+	add_child(mi)
+
+# ------------------------------------------------------------------ nạp dần theo ô
+func update_stream(focus: Vector3) -> void:
+	_focus = focus
+	var kc := _chunk_key(focus)
+	var r := int(ceil(LOAD_R / CHUNK))
+	for dz in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var k := kc + Vector2i(dx, dz)
+			if chunks.has(k) or queue.has(k):
+				continue
+			if chunk_center(k).distance_to(Vector3(focus.x, 0, focus.z)) < LOAD_R:
+				queue.append(k)
+	queue.sort_custom(func(a, b): return chunk_center(a).distance_squared_to(_focus) < chunk_center(b).distance_squared_to(_focus))
+	for k in chunks.keys():
+		if chunk_center(k).distance_to(Vector3(focus.x, 0, focus.z)) > UNLOAD_R:
+			chunks[k].queue_free()
+			chunks.erase(k)
+
+func pending_count() -> int:
+	return queue.size()
+
+func build_next(budget_ms: float = 6.0) -> void:
+	var t0 := Time.get_ticks_usec()
+	while not queue.is_empty():
+		var k: Vector2i = queue.pop_front()
+		if chunks.has(k):
+			continue
+		_build_chunk(k)
+		if (Time.get_ticks_usec() - t0) / 1000.0 > budget_ms:
+			break
+	stats.last_build_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+func build_all_near(focus: Vector3) -> void:
+	update_stream(focus)
+	while not queue.is_empty():
+		build_next(1000.0)
+
+func _build_chunk(k: Vector2i) -> void:
+	var kit := MeshKit.new()
+	var signs := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(k)
+	for e in sides_by_chunk.get(k, []):
+		for side in [-1.0, 1.0]:
+			_build_frontage(kit, signs, e, side, rng)
+		_build_street_props(kit, e, rng)
+	_build_block_fill(kit, k, rng)
+	for id in landmarks_by_chunk.get(k, []):
+		Landmarks.build(self, kit, signs, id, rng)
+	var root := Node3D.new()
+	root.name = "Chunk_%d_%d" % [k.x, k.y]
+	if not kit.is_empty():
+		var mi := MeshInstance3D.new()
+		mi.mesh = kit.to_mesh()
+		mi.material_override = mat_city
+		root.add_child(mi)
+	if not signs.is_empty():
+		var si := MeshInstance3D.new()
+		si.mesh = signs.to_mesh()
+		si.material_override = mat_sign
+		si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(si)
+	add_child(root)
+	chunks[k] = root
+	stats.chunks_built += 1
+	chunk_built.emit(k)
+
+# ------------------------------------------------------------------ dãy nhà ống
+func _footprint_ok(xf: Transform3D, w: float, depth: float) -> bool:
+	for p in [Vector3(-w * 0.4, 0, 1.0), Vector3(w * 0.4, 0, 1.0), Vector3(0, 0, depth * 0.5), Vector3(-w * 0.4, 0, depth - 0.5), Vector3(w * 0.4, 0, depth - 0.5)]:
+		var q: Vector3 = xf * p
+		var q2 := Vector2(q.x, q.z)
+		if CityMap.is_water(q2, 4.0):
+			return false
+		if map.is_drivable(q, -0.2):
+			return false
+		for r in reserved:
+			if r.has_point(q2):
+				return false
+	return true
+
+func _build_frontage(kit: MeshKit, signs: MeshKit, e: int, side: float, rng: RandomNumberGenerator) -> void:
+	var ed: Dictionary = map.edges[e]
+	var a: Vector3 = map.nodes[ed.a]
+	var b: Vector3 = map.nodes[ed.b]
+	var len := a.distance_to(b)
+	var dir := (b - a).normalized()
+	var out := dir.cross(Vector3.UP) * side
+	var xaxis := Vector3.UP.cross(out)
+	var basis := Basis(xaxis, Vector3.UP, out)
+	var half := map.half_corridor(e)
+	var dist := map.district_at(Vector2(a.x, a.z).lerp(Vector2(b.x, b.z), 0.5))
+	var start := node_radius(ed.a) + 0.5
+	var stop := len - node_radius(ed.b) - 0.5
+	var pos := start
+	var guard := 0
+	while pos < stop - 3.0 and guard < 80:
+		guard += 1
+		var w := rng.randf_range(3.6, 5.6)
+		if dist == "phoco":
+			w = rng.randf_range(3.2, 4.6)
+		elif dist == "caugiay" and rng.randf() < 0.15:
+			w = rng.randf_range(10.0, 16.0)
+		elif dist == "donganh" and rng.randf() < 0.3:
+			w = rng.randf_range(14.0, 26.0)
+		if pos + w > stop:
+			w = stop - pos
+		if w < 3.0:
+			break
+		var center := a + dir * (pos + w * 0.5) + out * half
+		var xf := Transform3D(basis, center)
+		var depth := rng.randf_range(11.0, 17.0)
+		if _footprint_ok(xf, w, depth):
+			Houses.build(kit, signs, xf, w, depth, dist, rng, ed.kind, PALETTE.get(dist, PALETTE.dongda))
+		pos += w + (0.0 if rng.randf() < 0.85 else rng.randf_range(0.5, 2.0))
+
+func _build_block_fill(kit: MeshKit, k: Vector2i, rng: RandomNumberGenerator) -> void:
+	## Khối mái phía sau dãy nhà mặt phố, để nhìn xa không thấy lòng khối trống.
+	var c := chunk_center(k)
+	var dist := map.district_at(Vector2(c.x, c.z))
+	var pal: Array = PALETTE.get(dist, PALETTE.dongda)
+	for t in 10:
+		var p := c + Vector3(rng.randf_range(-CHUNK * 0.5, CHUNK * 0.5), 0, rng.randf_range(-CHUNK * 0.5, CHUNK * 0.5))
+		var ne := map.nearest_edge(p)
+		var clear := 26.0
+		if ne.edge >= 0 and ne.dist < map.half_corridor(ne.edge) + clear:
+			continue
+		if CityMap.is_water(Vector2(p.x, p.z), 12.0):
+			continue
+		var bad := false
+		for r in reserved:
+			if r.grow(6).has_point(Vector2(p.x, p.z)):
+				bad = true
+		if bad:
+			continue
+		var h := rng.randf_range(8.0, 20.0)
+		if dist == "donganh" or dist == "tayho":
+			h = rng.randf_range(4.0, 9.0)
+		var s := Vector3(rng.randf_range(10, 22), h, rng.randf_range(10, 22))
+		var col: Color = pal[rng.randi() % pal.size()].darkened(0.08)
+		kit.boxp(p + Vector3.UP * h * 0.5, s, col, 0.0)
+		if rng.randf() < 0.5:
+			kit.cylinder(p + Vector3(2, h, 1), 0.7, 1.6, Color("#c9ccd0"), 6)
+
+# ------------------------------------------------------------------ đồ vật dọc phố
+func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator) -> void:
+	var ed: Dictionary = map.edges[e]
+	var a: Vector3 = map.nodes[ed.a]
+	var b: Vector3 = map.nodes[ed.b]
+	var len := a.distance_to(b)
+	var dir := (b - a).normalized()
+	var right := dir.cross(Vector3.UP)
+	var w: float = CityMap.WIDTH[ed.kind] * 0.5
+	var sw: float = CityMap.SIDEWALK[ed.kind]
+	var dist := map.district_at(Vector2(a.x, a.z))
+	var start := node_radius(ed.a) + 2.0
+	var stop := len - node_radius(ed.b) - 2.0
+	var pole_col := Color("#7d7a74")
+	for side in [-1.0, 1.0]:
+		var curb_off: float = w + 0.45 if ed.kind != CityMap.Kind.ALLEY else w + 0.3
+		var prev := Vector3.INF
+		var s := start + rng.randf_range(0.0, 6.0)
+		while s < stop:
+			var p: Vector3 = a + dir * s + right * side * curb_off
+			# cột điện bê tông với chùm dây
+			var h := 8.5
+			kit.boxp(p + Vector3.UP * h * 0.5, Vector3(0.28, h, 0.28), pole_col)
+			kit.boxp(p + Vector3.UP * (h - 1.0), Vector3(1.4, 0.15, 0.15), pole_col, atan2(dir.x, dir.z) + PI * 0.5)
+			if rng.randf() < 0.35:
+				kit.cylinder(p + Vector3.UP * 5.8 + right * side * 0.3, 0.35, 0.9, Color("#3b3b3b"), 5) # cuộn dây
+			if prev != Vector3.INF:
+				for wi in 5:
+					var off = Vector3.UP * (h - 1.2 - wi * 0.35) + right * side * (wi - 2) * 0.12
+					kit.wire(prev + off, p + off, 0.4 + wi * 0.12, Color("#1d1d1d"), 0.025, 4)
+			prev = p
+			# đèn đường trên đường chính
+			if ed.kind == CityMap.Kind.MAIN and rng.randf() < 0.5:
+				var lp = p + Vector3.UP * 7.2 - right * side * 1.5
+				kit.boxp(lp, Vector3(0.5, 0.18, 1.0), Color("#ffe3a6"), atan2(dir.x, dir.z), 1.0)
+				lamps.append(lp)
+			s += rng.randf_range(22.0, 30.0)
+		# cây xanh vỉa hè
+		if ed.kind != CityMap.Kind.ALLEY and dist in ["dongda", "badinh", "tayho", "giaiphong", "caugiay", "longbien"]:
+			var t := start + rng.randf_range(4, 12)
+			while t < stop:
+				var p: Vector3 = a + dir * t + right * side * (w + sw * 0.55)
+				var th := rng.randf_range(4.5, 7.5)
+				kit.boxp(p + Vector3.UP * th * 0.5, Vector3(0.35, th, 0.35), Color("#5b4636"))
+				var leaf := Color("#4c7a3a").lerp(Color("#6f9a44"), rng.randf())
+				kit.blob(p + Vector3.UP * (th + 1.0), rng.randf_range(2.2, 3.4), leaf)
+				kit.blob(p + Vector3.UP * (th + 0.3) + dir * 1.2, rng.randf_range(1.6, 2.4), leaf.darkened(0.1))
+				t += rng.randf_range(14.0, 24.0)
+		# xe máy dựng trên vỉa hè, ghế nhựa quán trà đá, hàng rong, đồ Tết
+		if ed.kind != CityMap.Kind.BRIDGE:
+			var t2 := start + rng.randf_range(0, 8)
+			while t2 < stop - 2.0:
+				var base: Vector3 = a + dir * t2 + right * side * (w + sw * 0.6 if ed.kind != CityMap.Kind.ALLEY else w - 0.6)
+				var roll := rng.randf()
+				if roll < 0.45:
+					var n := rng.randi_range(2, 6)
+					for i in n:
+						Props.parked_bike(kit, base + dir * i * 0.8 + Vector3.UP * (0.16 if ed.kind != CityMap.Kind.ALLEY else 0.03), atan2(right.x, right.z) * side, rng)
+					t2 += n * 0.8
+				elif roll < 0.6:
+					Props.tea_stall(kit, base + Vector3.UP * 0.16, rng)
+				elif roll < 0.7:
+					Props.vendor(kit, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
+				elif roll < 0.8:
+					Props.tet_plant(kit, base + Vector3.UP * 0.16, rng)
+				elif roll < 0.86 and dist in ["phoco", "dongda"]:
+					Props.flower_bike(kit, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
+				t2 += rng.randf_range(6.0, 14.0)
+	# dây đèn lồng giăng ngang phố cổ ngày Tết
+	if dist == "phoco" and ed.kind == CityMap.Kind.STREET:
+		var t3 := start + 6.0
+		while t3 < stop - 4.0:
+			var p0: Vector3 = a + dir * t3 + right * (w + sw) + Vector3.UP * 6.5
+			var p1: Vector3 = a + dir * t3 - right * (w + sw) + Vector3.UP * 6.5
+			kit.wire(p0, p1, 0.8, Color("#3a2a20"), 0.02, 6)
+			for i in 6:
+				var tt := (i + 0.5) / 6.0
+				var q := p0.lerp(p1, tt) - Vector3.UP * (0.8 * 4.0 * tt * (1.0 - tt) + 0.35)
+				var lc := Color("#e0262b") if i % 2 == 0 else Color("#f2b41c")
+				kit.blob(q, 0.32, lc, 0.9)
+			t3 += 9.0

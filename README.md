@@ -1,0 +1,43 @@
+# Chạy Tết
+
+Trò chơi lái xe ôm và trò chuyện, bảy ngày cuối năm ở Hà Nội. Godot 4.8, renderer Compatibility (WebGL2), GDScript.
+Dành cho người từ 18 tuổi. Mọi tên doanh nghiệp, ứng dụng, bệnh viện trong game đều là tên bịa.
+
+## Chạy thử
+- Mở thư mục bằng Godot 4.8 rồi bấm Chạy (F5).
+- Bản web: `tools/build_web.sh`, rồi phục vụ thư mục `build/web` bằng một máy chủ tĩnh bất kỳ.
+- Bản máy tính: Project → Export → Linux / Windows (đã có sẵn cấu hình trong `export_presets.cfg`).
+
+## Điều khiển
+| Việc | Bàn phím | Tay cầm |
+|---|---|---|
+| Ga / phanh | W / S | RT / LT |
+| Lái | A / D | Cần trái |
+| Chọn câu trả lời | ↑ ↓, Space (hoặc chuột) | D-pad, A |
+| Trò chuyện tự do | T | Y |
+| Điện thoại (nhận cuốc, tin nhắn) | P | Back |
+| Bản đồ lớn | M | |
+| Sổ tay / ghi câu vừa nghe | J / N | X |
+| Hỗ trợ giữ làn | G | |
+| Đổi góc máy quay | C | |
+| Tạm dừng | Esc | Start |
+| Đánh dấu câu thoại lỗi | F9 | |
+
+## Hội thoại với AI
+Có ba chế độ, tự chọn khi chạy:
+1. **artifact**: khi game chạy trong trang Claude, lời khách do Claude viết qua khả năng `sample` của trang (người chơi dùng hạn mức Claude của chính họ).
+2. **proxy**: game gọi máy chủ trung gian trong `server/` (xem `server/README.md`). Địa chỉ máy chủ đặt ở `config/ai.cfg` (`proxy_url`) hoặc biến `window.CT_PROXY_URL` trong trang web.
+3. **offline**: không có AI, khách trả lời bằng câu viết sẵn theo từ khóa.
+
+**Khóa API không bao giờ nằm trong game hay trong kho này.** Chỉ máy chủ trung gian đọc nó từ biến môi trường.
+
+## Cấu trúc
+- `scripts/world`: bản đồ (đồ thị đường, hồ, sông, cầu, ngõ ẩn), dựng thành phố theo khối, giao thông, GPS, ngày đêm.
+- `scripts/vehicle`: xe máy, máy quay.
+- `scripts/story`: kịch bản (`content.gd`), tạo cuốc xe (`story.gd`), điều khiển một cuốc (`ride_director.gd`), bộ lọc nội dung.
+- `scripts/ui`: HUD, bản đồ nhỏ, gương chiếu hậu, các màn hình.
+- `data/cards.json`: thẻ nhân vật cho AI. `web/`: vỏ trang web và bộ dựng lời nhắc dùng chung.
+- `server/`: máy chủ trung gian AI (Node).
+
+## Tài sản
+Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC0 từ Poly Haven; phông Be Vietnam Pro (OFL).
