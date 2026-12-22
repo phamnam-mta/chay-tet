@@ -372,6 +372,9 @@ static func memory(char_id: String) -> String:
 	if WildDirector.level() >= 1 and ContentWild.MEM.has(char_id) and int(Game.s.encounters.get(char_id, 0)) > 0 and not Game.flag("w_mem_" + char_id):
 		Game.set_flag("w_mem_" + char_id)
 		return ContentWild.MEM[char_id]
+	var again := ContentLink.dejavu(char_id)
+	if again != "":
+		return again
 	var last: Dictionary = Game.s.get("last", {}).get(char_id, {})
 	if last.is_empty() or not MEM.has(char_id):
 		return ""
@@ -419,7 +422,7 @@ const ROOM_TALK := [
 
 static func room_line() -> String:
 	var told: Array = Game.s.get("room_told", [])
-	for x in ContentMore.ROOM_TALK + ROOM_TALK:
+	for x in ContentLink.ROOM_TALK + ContentMore.ROOM_TALK + ROOM_TALK:
 		if not x[0] in told and Story.cond(x[0]):
 			told.append(x[0])
 			Game.s.room_told = told
@@ -442,7 +445,7 @@ const NEWS := [
 static func news() -> Array:
 	var sent: Array = Game.s.get("news", [])
 	var out: Array = []
-	for x in ContentMore.NEWS + NEWS:
+	for x in ContentLink.NEWS + ContentMore.NEWS + NEWS:
 		var key: String = x[0] + "/" + x[1]
 		if out.size() < 2 and not key in sent and Story.cond(x[0]):
 			sent.append(key)

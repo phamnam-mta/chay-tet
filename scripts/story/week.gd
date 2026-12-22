@@ -281,7 +281,7 @@ static func ending() -> Dictionary:
 		epi.append("%s gửi tiền về nhà, rồi gọi điện nói thật với bố mẹ. Không ai mắng cả." % L)
 	elif f.call("liar_truth"):
 		epi.append("%s vẫn đi tìm việc. Ít nhất trong phòng 204 không còn ai phải giả vờ." % L)
-	for x in ContentDeep.EPI + ContentMore.EPI + ContentWild.EPI:
+	for x in ContentDeep.EPI + ContentMore.EPI + ContentLink.EPI + ContentWild.EPI:
 		if Story.cond(x[0]):
 			epi.append(x[1])
 	var summary := "Bảy ngày: %d cuốc, kiếm %s, giúp %d người, %d khách quen, sao trung bình %.2f." % [

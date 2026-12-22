@@ -41,7 +41,7 @@ func build() -> void:
 	add_child(vp)
 	var font: Font = load("res://assets/fonts/BeVietnamPro-Bold.ttf")
 	for k in TEXTS.size():
-		var sch: Array = SCHEMES[k % SCHEMES.size()]
+		var sch: Array = SCHEMES[k % SCHEMES.size()] if TEXTS[k] != "CHÚC MỪNG NĂM MỚI" else SCHEMES[0]
 		var bg := ColorRect.new()
 		bg.color = sch[0]
 		bg.position = Vector2((k % COLS) * CW, (k / COLS) * CH)

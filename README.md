@@ -6,7 +6,7 @@ Dành cho người từ 18 tuổi. Mọi tên doanh nghiệp, ứng dụng, bệ
 ## Chạy thử
 - Mở thư mục bằng Godot 4.8 rồi bấm Chạy (F5).
 - Bản web: `tools/build_web.sh`, rồi phục vụ thư mục `build/web` bằng một máy chủ tĩnh bất kỳ.
-- Truyện: `content.gd` (khởi đầu), `content_week.gd` (cả tuần), `content_deep.gd` (mạch nối tiếp, mẹ Đạt, Sơn, Khoa, các kết riêng). `content_wild.gd` + `wild_director.gd` (thành phố phản ứng với người lái, gặp dọc đường, việc chở hàng), `content_more.gd` (năm khách truyện ngắn). Xem cảnh: `-- --deep-show=<thư mục>`; máy tự chơi đúng tốc độ người: `-- --autoweek=1 --human "--pick=câu;câu"`.
+- Truyện: `content.gd` (khởi đầu), `content_week.gd` (cả tuần), `content_deep.gd` (mạch nối tiếp, mẹ Đạt, Sơn, Khoa, các kết riêng). `content_wild.gd` + `wild_director.gd` (thành phố phản ứng với người lái, gặp dọc đường, việc chở hàng), `content_more.gd` (năm khách truyện ngắn). `content_link.gd` (ba cuốc nối các khách với nhau, lượt chơi thứ hai, danh sách kết). Xem cảnh: `-- --deep-show=<thư mục>`; máy tự chơi đúng tốc độ người: `-- --autoweek=1 --human "--pick=câu;câu"`.
 - Bản máy tính: Project → Export → Linux / Windows (đã có sẵn cấu hình trong `export_presets.cfg`).
 
 ## Điều khiển
@@ -64,6 +64,9 @@ Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC
 - `-- --view-show=<thư mục> --part=0|1|2`: chụp phố ở nhiều khu, nhiều giờ, kèm thời gian dựng ô phố và số tam giác.
 - `-- --street-show=<thư mục>`: chụp hình các loại xe, người và bảng va chạm. Lời thoại đường phố nằm trong `scripts/story/content_street.gd`.
 - `godot --headless --fixed-fps 60 -- --drive-test`: đo cảm giác lái bằng phím mũi tên.
+
+## Phố Tết
+`scripts/world/tet_decor.gd` bày đào, quất, mai, cờ, phướn, dây cờ, cổng chào; dày dần theo ngày, chạy tự do thì đủ cả. Mẫu cây ở `tet_plants.gd`. Xem hình: `-- --view-show=<thư mục> --part=3 --market --tet-day=7` (`--kind=0..2`: phố, đường lớn, ngõ).
 
 ## Bản cài và mức đồ họa
 `sh tools/build_desktop.sh` ra `build/ChayTet-Windows.zip` và `build/ChayTet-Ubuntu.tar.gz`. Bốn mức đồ họa ở `scripts/core/gfx.gd`: 0-2 dùng OpenGL, 3 dùng Forward+ (Vulkan). Thử một mức: `-- --gfx=0..3`, riêng mức 3 thêm `--rendering-method forward_plus` trước dấu `--`. So độ nặng các mức: `-- --bench --gfx=N`. Trong game: F3 xem số hình mỗi giây, F11 toàn màn hình.

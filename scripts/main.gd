@@ -447,6 +447,7 @@ func _debug_ride(id: String) -> void:
 # ------------------------------------------------------------------ vào game
 func _on_new_game(name: String, home: String, call_idx: int = -1) -> void:
 	Game.new_game(name, home, call_idx)
+	ContentLink.start_again()
 	_place_at("phongtro")
 	_build_near()
 	cam.snap()
@@ -921,6 +922,7 @@ func _on_pulled_over(reason: String, fine: int, lines: Array) -> void:
 func _show_ending() -> void:
 	playing = false
 	var e := Week.ending()
+	ContentLink.remember(e.title)
 	screens.cues = e.scenes.map(func(q): return null if q == null else func(): stage.open(q[0], q[1]))
 	screens.show_ending(e, func():
 		Game.clear_save()
@@ -956,6 +958,7 @@ func _process(delta: float) -> void:
 	if not _bot:
 		city.update_stream(bike.position)
 		city.build_next(5.0)
+		city.tet.tick(2.0)
 	_apply_time()
 	lamps.tick(delta, sky.night)
 	if Gfx.note != "" and playing:

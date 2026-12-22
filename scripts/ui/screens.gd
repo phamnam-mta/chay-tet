@@ -353,6 +353,15 @@ func _sheet(title: String, width: float = 900.0, bg: Color = UIKit.BG) -> VBoxCo
 	return v
 
 # ------------------------------------------------------------------ màn tựa
+var _adult_ok := false
+
+func _adult() -> bool:
+	if not _adult_ok:
+		var c := ConfigFile.new()
+		if c.load(Gfx.CFG) == OK:
+			_adult_ok = bool(c.get_value("game", "adult", false))
+	return _adult_ok
+
 func show_title(has_save: bool) -> void:
 	current = "title"
 	var v := _sheet("", 860, Color(0.08, 0.05, 0.055, 0.62))
@@ -365,14 +374,28 @@ func show_title(has_save: bool) -> void:
 	var warn := UIKit.panel(Color(0.3, 0.05, 0.07, 0.8), 12, 16)
 	warn.add_child(UIKit.label("Trò chơi dành cho người từ 18 tuổi. Có nói về rượu bia, nợ nần, bệnh tật, bạo lực gia đình và mất mát. Không có nội dung tình dục.\nMọi tên doanh nghiệp, ứng dụng, bệnh viện trong game đều là tên bịa.", 17, UIKit.INK))
 	v.add_child(warn)
+	if not _adult():
+		# hỏi một lần cho mọi chế độ: chạy tự do cũng có tai nạn, công an và lời thoại người lớn
+		v.add_child(UIKit.button("Tôi đã đủ 18 tuổi", func():
+			var c := ConfigFile.new()
+			c.load(Gfx.CFG)
+			c.set_value("game", "adult", true)
+			c.save(Gfx.CFG)
+			_adult_ok = true
+			show_title(has_save), 26))
+		v.add_child(UIKit.button("Tôi chưa đủ 18 tuổi", func():
+			warn.get_child(0).text = "Cảm ơn bạn đã nói thật. Hẹn bạn vài cái Tết nữa nhé.", 20))
+		return
 	if has_save:
 		v.add_child(UIKit.button("Chơi tiếp   (%s)" % Game.save_label(), func():
 			close()
 			continue_requested.emit(), 26))
-	v.add_child(UIKit.button("Tôi đã đủ 18 tuổi, vào game mới" + (" (thay lượt đang chơi)" if has_save else ""), func(): show_intro(), 26))
+	v.add_child(UIKit.button("Vào game mới" + (" (thay lượt đang chơi)" if has_save else ""), func(): show_intro(), 26))
 	v.add_child(UIKit.button("Chạy tự do   (không cốt truyện, không tính ngày, chỉ có xe và phố)", func():
 		close()
 		free_requested.emit(), 22))
+	if ContentLink.runs() > 0:
+		v.add_child(UIKit.label("Những cái Tết đã qua: %d/%d kết · %s" % [ContentLink.seen().size(), ContentLink.ENDINGS.size(), ", ".join(ContentLink.seen())], 17, UIKit.GOLD))
 	v.add_child(gfx_row())
 	if Gfx.desktop():
 		v.add_child(UIKit.button("Thoát game", func(): get_tree().quit(), 20))
@@ -902,6 +925,9 @@ func show_ending(e: Dictionary, cb: Callable) -> void:
 	var sm := UIKit.label(e.summary, 18, UIKit.MUTED)
 	lv.add_child(sm)
 	told.append(sm)
+	var nx := UIKit.label("Bạn đã đi tới %d trong %d kết. Lượt sau, bí mật trong phòng 204 sẽ nằm ở người khác, và có vài người khách cứ thấy bạn quen quen." % [ContentLink.seen().size(), ContentLink.ENDINGS.size()], 18, UIKit.GOLD)
+	lv.add_child(nx)
+	told.append(nx)
 	var eb := UIKit.button("Chúc mừng năm mới. Về màn chính", func():
 		close()
 		cb.call(), 23)

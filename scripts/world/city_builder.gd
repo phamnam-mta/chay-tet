@@ -23,6 +23,7 @@ var lamps: Array[Vector3] = []
 var lights_nodes: Array[int] = []      # nút có đèn giao thông
 var stats := {"chunks_built": 0, "last_build_ms": 0.0}
 var _focus := Vector3.ZERO
+var tet: TetDecor
 signal chunk_built(key: Vector2i)
 
 const PALETTE := {
@@ -47,6 +48,9 @@ func setup(m: CityMap) -> void:
 	_build_ground_and_water()
 	_build_roads()
 	_build_bridges()
+	tet = TetDecor.new()
+	add_child(tet)
+	tet.setup(self)
 
 # ------------------------------------------------------------------ vật liệu
 func _make_materials() -> void:
@@ -478,6 +482,7 @@ func build_all_near(focus: Vector3) -> void:
 	update_stream(focus)
 	while not queue.is_empty():
 		build_next(1000.0)
+	tet.flush()
 
 func _build_chunk(k: Vector2i) -> void:
 	var job := _start_chunk(k)

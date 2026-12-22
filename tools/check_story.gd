@@ -38,6 +38,7 @@ func run() -> void:
 			for x in ContentStreet.PASS_CRASH: _line(key, x)
 	for l in ["Rẽ trái.", "Rẽ phải.", "Sắp tới, rẽ trái.", "Sắp tới, rẽ phải.", "Đang tìm đường mới.", "Sắp đến nơi.", "Quay đầu xe."]:
 		_line("nav", l)
+	for c in ContentLink.PAST: _line(c, ContentLink.PAST[c])
 	for c in ContentWild.MEM: _line(c, ContentWild.MEM[c])
 	for g in ContentWild.JOBS + ContentWild.RIDES.values(): _beats(g.id, "", g.beats, flags_set, flags_read)
 	for c in ContentWild.LADDER + ContentWild.ROAM:
@@ -72,11 +73,13 @@ func run() -> void:
 				for x in Story.fill_list(e.lines) + [Story.fill(e.title)]:
 					if x.contains("{"): fail("chưa thay chỗ trống: " + x)
 	for f in ["ve_bought", "hung_phone", "linh_t", "hung_busstop", "linh_saw_man"]: flags_set[f] = true
+	for e in Story.encounters(): flags_set["done_" + e.id] = true
 	for f in flags_read:
 		if not flags_set.has(f): fail("cờ được đọc mà không nơi nào bật: " + f)
 	for pr in [{"ve": true}, {}]:
 		Game.new_game("Tùng", "trung")
 		Game.s.promises.merge(pr, true)
+		if not Week.ending().title in ContentLink.ENDINGS: fail("kết chưa có trong danh sách: " + Week.ending().title)
 		print("KẾT: ", Week.ending().title, " | ", Week.ending().summary)
 		for f in flags_set: Game.set_flag(f)
 		var en: Dictionary = Week.ending()
@@ -88,7 +91,7 @@ func run() -> void:
 		print("%s · %s-%s · %s · vé %d" % [home, Game.s.mom, Game.s.dad, Hometowns.arrival(home), Game.ticket_price()])
 		for x in Week.ending().lines + [Story.fill("{xaque} {noitet}")]:
 			if x.contains("{"): fail("chưa thay chỗ trống: " + x)
-	for tb in [ContentDeep.ROOM_TALK, ContentDeep.NEWS, ContentDeep.EPI, ContentDeep.MORE, ContentWild.EPI, ContentWild.MORE, ContentMore.NEWS, ContentMore.EPI, ContentMore.ROOM_TALK] + ContentDeep.FACTS.values():
+	for tb in [ContentDeep.ROOM_TALK, ContentDeep.NEWS, ContentDeep.EPI, ContentDeep.MORE, ContentWild.EPI, ContentWild.MORE, ContentMore.NEWS, ContentMore.EPI, ContentMore.ROOM_TALK, ContentLink.NEWS, ContentLink.EPI, ContentLink.ROOM_TALK] + ContentDeep.FACTS.values():
 		for x in tb:
 			for part in str(x[0]).replace("||", "&&").split("&&"):
 				var fk := part.strip_edges().trim_prefix("!")
@@ -159,6 +162,7 @@ func _narr_all(flags: Dictionary) -> void:
 					for f in ["bo_kham", "son_cat_ca"]:
 						if r.randf() < 0.5: Game.s.flags[f] = true
 					var en: Dictionary = Week.ending()
+					if not en.title in ContentLink.ENDINGS: fail("kết chưa có trong danh sách: " + en.title)
 					for x in en.lines + en.epilogue: _narr(x)
 
 func _extra(key: String, d: Dictionary) -> void:

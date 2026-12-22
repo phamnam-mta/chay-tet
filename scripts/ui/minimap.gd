@@ -57,7 +57,11 @@ func _draw() -> void:
 		var lc := _to_screen(Vector3(l.c.x, 0, l.c.y))
 		var lr: float = (_to_screen(Vector3(l.c.x + l.r.x, 0, l.c.y)) - lc).length()
 		if big or lc.distance_to(c) < r + lr:
-			draw_circle(lc, lr, Color("#3c5a50"))
+			if big or lc.distance_to(c) + lr < r:
+				draw_circle(lc, lr, Color("#3c5a50"))
+			else:                  # cắt phần hồ tràn ra ngoài vòng bản đồ
+				for poly in Geometry2D.intersect_polygons(_disc(lc, lr), _disc(c, r - 1.0)):
+					draw_colored_polygon(poly, Color("#3c5a50"))
 	# đường
 	for e in map.edges.size():
 		var ed: Dictionary = map.edges[e]
@@ -115,6 +119,12 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([pp + fs * 13, pp - fs * 9 + ps * 8, pp - fs * 4, pp - fs * 9 - ps * 8]), UIKit.GOLD)
 	if not big:
 		draw_arc(c, r - 1, 0, TAU, 64, Color(1, 1, 1, 0.5), 2.0, true)
+
+func _disc(o: Vector2, rad: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 40:
+		out.append(o + Vector2.from_angle(TAU * i / 40.0) * rad)
+	return out
 
 func _line_clip(a: Vector2, b: Vector2, col: Color, w: float, c: Vector2, r: float) -> void:
 	if big:

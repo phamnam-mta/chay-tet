@@ -24,7 +24,7 @@ func _ready() -> void:
 	_chars.merge(ContentWeek.CHARS)
 	_chars.merge(ContentDeep.CHARS)
 	_chars.merge(ContentMore.CHARS)
-	_encounters = Content.ENCOUNTERS + ContentWeek.ENCOUNTERS + ContentDeep.ENCOUNTERS + ContentMore.ENCOUNTERS
+	_encounters = Content.ENCOUNTERS + ContentWeek.ENCOUNTERS + ContentDeep.ENCOUNTERS + ContentMore.ENCOUNTERS + ContentLink.ENCOUNTERS
 	_guests = Content.GUESTS + ContentWeek.GUESTS + ContentWild.GUESTS
 
 func chars() -> Dictionary:

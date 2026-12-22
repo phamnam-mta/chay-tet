@@ -24,13 +24,27 @@ func run() -> void:
 	m.city.build_all_near(m.bike.position)
 	Game.s.phase = "sang"
 	Game.s.clock = 600.0
+	for d in [1, 7]:       # đổi chặng Tết: dựng lại đồ trang trí, xem bước lâu nhất
+		Game.s.day = d
+		m.city.tet.stage = m.city.tet._want()
+		m.city.tet._queue.assign(m.city.chunks.keys())
+		var worst := 0.0
+		var sum := 0.0
+		while not (m.city.tet._queue.is_empty() and m.city.tet._job.is_empty()):
+			var t1 := Time.get_ticks_usec()
+			m.city.tet._step()
+			var ms := (Time.get_ticks_usec() - t1) / 1000.0
+			if ms > 15.0: print("ĐO chậm ", snappedf(ms, 0.1), " còn ", m.city.tet._job.get("todo", []).size(), " ", m.city.tet._job.get("parts", []).size(), " kit ", m.city.tet._job.kit.v.size() if m.city.tet._job.has("kit") else -1)
+			worst = maxf(worst, ms)
+			sum += ms
+		print("ĐO phố Tết ngày %d: %d ô, cả thảy %.0f ms, bước lâu nhất %.1f ms" % [d, m.city.chunks.size(), sum, worst])
 	await get_tree().create_timer(2.0).timeout
 	await measure("đủ cả, sáng")
 	if "--detail" in OS.get_cmdline_user_args():
 		var tot := {}
 		for c in m.city.chunks.values():
 			var i := 0
-			for x in c.get_children():
+			for x in c.get_children().filter(func(q): return q is MeshInstance3D):
 				var key: String = "đồ nhỏ" if x.is_in_group("fine") else ("biển" if x.material_override == m.city.mat_sign else "nhà, cây")
 				tot[key] = tot.get(key, 0) + x.mesh.surface_get_array_len(0) / 3
 				i += 1

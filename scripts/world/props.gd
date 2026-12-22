@@ -77,20 +77,7 @@ static func vendor(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenera
 		kit.blob(q + Vector3.UP * 0.75, 0.26, goods)
 
 static func tet_plant(kit: MeshKit, p: Vector3, rng: RandomNumberGenerator) -> void:
-	kit.cylinder(p, 0.28, 0.45, Color("#7a3e22"), 7)
-	if rng.randf() < 0.5:
-		# cành đào: thân nâu, hoa hồng
-		kit.boxp(p + Vector3.UP * 1.0, Vector3(0.08, 1.2, 0.08), Color("#4b3426"))
-		for k in 5:
-			var q := p + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(1.2, 1.9), rng.randf_range(-0.5, 0.5))
-			kit.blob(q, rng.randf_range(0.22, 0.34), Color("#f28fb0").lerp(Color("#e85d8f"), rng.randf()))
-	else:
-		# cây quất: tán xanh tròn, quả cam
-		kit.blob(p + Vector3.UP * 1.05, 0.6, Color("#3e7d3a"))
-		for k in 7:
-			var a := rng.randf() * TAU
-			kit.blob(p + Vector3(cos(a) * 0.5, 0.9 + rng.randf() * 0.5, sin(a) * 0.5), 0.07, Color("#f39c12"))
-		kit.boxp(p + Vector3.UP * 1.0 + Vector3(0.3, 0.2, 0.1), Vector3(0.12, 0.2, 0.02), Color("#d1202a"))
+	TetPlants.put(kit, ["dao", "quat", "dao", "quat", "cuc", "mai"][rng.randi() % 6], p, rng)
 
 static func flower_bike(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator) -> void:
 	var b := Basis(Vector3.UP, yaw)
