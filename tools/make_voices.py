@@ -68,6 +68,9 @@ def make(x):
             return "ok"
         except urllib.error.HTTPError as e:
             msg = e.read()[:300]
+            if e.code == 402:
+                print("DỪNG: tài khoản Gemini hết tiền trả trước, nạp thêm ở https://aistudio.google.com/billing", flush=True)
+                os._exit(2)
             if e.code in (401, 403) or (e.code == 400 and k > 1): return f"HTTP {e.code} {msg}"
             time.sleep(min(60, 5 * 2 ** k))
         except (KeyError, IndexError, urllib.error.URLError, TimeoutError): time.sleep(3)
