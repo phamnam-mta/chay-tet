@@ -13,19 +13,31 @@ var head: Node3D
 var arm := {}
 var fore := {}
 var blanket: MeshInstance3D
+var _eyes: Array[Node3D] = []
+var _blink := 2.0
 var legs: Array[Node3D] = []
 var _t := randf() * 6.0
 
 static var _mats := {}
+static var tex := ""            # chất liệu đang dùng khi dựng: vai, gach, vua, go
+const TEX_SCALE := {"vai": 4.5, "gach": 0.55, "vua": 0.5, "go": 0.9}
 
 static func mat(c: Color, glow: float = 0.0) -> StandardMaterial3D:
-	var k := "%s|%.2f" % [c.to_html(), glow]
+	var k := "%s|%.2f|%s" % [c.to_html(), glow, tex]
 	if not _mats.has(k):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
 		m.roughness = 0.85
 		if c.a < 1.0:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if tex != "":
+			m.albedo_texture = load("res://assets/textures/nha_%s.jpg" % tex)
+			m.normal_enabled = true
+			m.normal_texture = load("res://assets/textures/nha_%s_n.jpg" % tex)
+			m.normal_scale = 0.3 if tex == "vai" else 0.7
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3.ONE * TEX_SCALE[tex]
+			m.roughness = {"gach": 0.45, "go": 0.6}.get(tex, 0.95)
 		if glow > 0.0:
 			m.emission_enabled = true
 			m.emission = c
@@ -74,6 +86,7 @@ func build(o: Dictionary) -> StageActor:
 	anim = o.get("anim", "sleep" if pose == "sleep" else "idle")
 	body = Node3D.new()
 	add_child(body)
+	tex = "vai"
 	# chân: hông -> gối -> bàn chân
 	var joints: Array = {
 		"stand": [Vector3(0.10, 0.44, 0.02), Vector3(0.11, 0.07, 0.0)],
@@ -91,17 +104,23 @@ func build(o: Dictionary) -> StageActor:
 		var k := Vector3(joints[0].x * sx, joints[0].y - hip, joints[0].z)
 		var f := Vector3(joints[1].x * sx, joints[1].y - hip, joints[1].z)
 		limb(lg, h, k, 0.085, pants)
+		if o.get("shorts", false): tex = ""
 		limb(lg, k, f, 0.065, skin if o.get("shorts", false) else pants)
 		ball(lg, 0.07, o.get("shoes", skin), f + Vector3(0, -0.02, 0.06), Vector3(0.8, 0.6, 1.5))
+		tex = "vai"
 	torso = Node3D.new()
 	torso.position.y = hip
 	body.add_child(torso)
-	limb(torso, Vector3(0, 0.03, 0), Vector3(0, 0.36, 0), 0.165, shirt).scale = Vector3(1.12, 1.0, 0.82)
+	limb(torso, Vector3(0, 0.05, 0), Vector3(0, 0.33, 0), 0.155, shirt).scale = Vector3(1.08, 1.0, 0.8)
+	limb(torso, Vector3(-0.125, 0.385, -0.005), Vector3(0.125, 0.385, -0.005), 0.085, shirt)
+	limb(torso, Vector3(-0.03, 0.465, 0.03), Vector3(0.03, 0.465, 0.03), 0.042, shirt.lightened(0.12))
 	ball(torso, 0.17, pants, Vector3(0, 0.0, 0), Vector3(1.08, 0.7, 0.9))
-	limb(torso, Vector3(0, 0.46, 0), Vector3(0, 0.56, 0.01), 0.055, skin)
+	tex = ""
+	limb(torso, Vector3(0, 0.46, 0), Vector3(0, 0.58, 0.01), 0.052, skin)
 	# đầu
 	head = Node3D.new()
-	head.position = Vector3(0, 0.56, 0.01)
+	head.position = Vector3(0, 0.555, 0.01)
+	head.scale = Vector3.ONE * (0.86 if o.get("size", 1.0) > 0.9 else 1.0)
 	torso.add_child(head)
 	ball(head, 0.155, skin, Vector3(0, 0.14, 0), Vector3(0.94, 1.08, 0.96))
 	if not o.get("bald", false):
@@ -119,7 +138,13 @@ func build(o: Dictionary) -> StageActor:
 		if anim == "sleep":
 			limb(head, Vector3(0.04 * sx, 0.135, 0.145), Vector3(0.075 * sx, 0.135, 0.135), 0.006, Color("#2a1c17"))
 		else:
-			ball(head, 0.019, Color("#1b1412"), Vector3(0.057 * sx, 0.145, 0.137), Vector3(0.85, 1.25, 0.5))
+			var ey := Node3D.new()
+			ey.position = Vector3(0.056 * sx, 0.145, 0.134)
+			head.add_child(ey)
+			_eyes.append(ey)
+			ball(ey, 0.026, Color("#f7f3ec"), Vector3.ZERO, Vector3(1.0, 0.72, 0.45))
+			ball(ey, 0.0165, Color("#2a1a12"), Vector3(-0.002 * sx, 0, 0.0075), Vector3(1.0, 1.0, 0.45))
+			ball(ey, 0.005, Color.WHITE, Vector3(0.005, 0.006, 0.0145))
 		limb(head, Vector3(0.036 * sx, 0.195, 0.142), Vector3(0.082 * sx, 0.192, 0.128), 0.007, hair if not o.get("bald", false) else Color("#8d8a84"))
 	ball(head, 0.02, skin.darkened(0.06), Vector3(0, 0.108, 0.152))
 	var sm: float = 0.013 if o.get("smile", false) else 0.003
@@ -139,12 +164,17 @@ func build(o: Dictionary) -> StageActor:
 		var a := Node3D.new()
 		a.position = Vector3(0.215 * sx, 0.38, 0)
 		torso.add_child(a)
+		tex = "vai"
 		limb(a, Vector3.ZERO, Vector3(0, -0.24, 0), 0.058, shirt)
 		var fr := Node3D.new()
 		fr.position = Vector3(0, -0.24, 0)
 		a.add_child(fr)
+		if not o.get("long_sleeve", true): tex = ""
 		limb(fr, Vector3.ZERO, Vector3(0, -0.2, 0), 0.047, shirt if o.get("long_sleeve", true) else skin)
-		ball(fr, 0.052, skin, Vector3(0, -0.25, 0))
+		tex = ""
+		ball(fr, 0.045, skin, Vector3(0, -0.245, 0), Vector3(0.75, 1.0, 1.0))
+		limb(fr, Vector3(0, -0.27, 0.005), Vector3(-0.008 * sx, -0.31, 0.02), 0.026, skin)
+		limb(fr, Vector3(-0.012 * sx, -0.235, 0.03), Vector3(-0.02 * sx, -0.27, 0.052), 0.014, skin)
 		arm[sx] = a
 		fore[sx] = fr
 	if pose == "sleep":
@@ -220,6 +250,11 @@ func _rest() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_blink -= delta
+	if _blink < 0.0:
+		_blink = randf_range(1.8, 5.0)
+	for e in _eyes:
+		e.scale.y = 0.12 if _blink < 0.13 else 1.0
 	var br := sin(_t * (1.4 if anim == "sleep" else 2.0))
 	torso.scale = Vector3(1.0 + br * 0.008, 1.0 + br * 0.01, 1.0 + br * 0.022)
 	if blanket:
@@ -272,6 +307,29 @@ func _process(delta: float) -> void:
 			var up := smoothstep(0.5, 1.2, c) * (1.0 - smoothstep(2.0, 2.8, c))
 			_set_arm(1.0, 25.0 + 30.0 * up, -8.0 * up, 60.0 + 70.0 * up)
 			head.rotation = Vector3(0.12 - 0.1 * up, sin(_t * 0.4) * 0.15, 0)
+		"walk":
+			for i in 2:
+				legs[i].rotation.x = sin(_t * 8.0 + PI * i) * 0.45
+			_set_arm(1.0, sin(_t * 8.0) * 24.0, 6.0, 22.0)
+			_set_arm(-1.0, -sin(_t * 8.0) * 24.0, 6.0, 22.0)
+			head.rotation = Vector3.ZERO
+			body.position.y = absf(cos(_t * 8.0)) * 0.025
+		"stand":
+			for i in 2:
+				legs[i].rotation.x = 0.0
+			body.position.y = 0.0
+			_set_arm(1.0, 6.0 + sin(_t) * 2.0, 5.0, 14.0)
+			_set_arm(-1.0, 6.0 - sin(_t) * 2.0, 5.0, 14.0)
+			head.rotation = Vector3(0.04, sin(_t * 0.5) * 0.2, 0)
+		"shake":     # lay người khác dậy
+			_set_arm(1.0, 62.0 + sin(_t * 10.0) * 9.0, -6.0, 24.0)
+			_set_arm(-1.0, 62.0 + sin(_t * 10.0) * 9.0, -6.0, 24.0)
+			head.rotation = Vector3(0.35, 0, 0)
+		"stretch":   # vươn vai ngáp
+			var up := 0.5 - 0.5 * cos(minf(_t, 4.0) * PI * 0.5)
+			_set_arm(1.0, 20.0, 20.0 + 135.0 * up, 20.0)
+			_set_arm(-1.0, 20.0, 20.0 + 135.0 * up, 20.0)
+			head.rotation = Vector3(0.1 - 0.35 * up, 0, 0)
 		"run":
 			for i in 2:
 				legs[i].rotation.x = sin(_t * 9.0 + PI * i) * 0.6

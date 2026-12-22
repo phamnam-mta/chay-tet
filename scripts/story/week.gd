@@ -199,7 +199,8 @@ static func ending() -> Dictionary:
 		lines.append("Bạn không về được. Đêm ba mươi, bạn vẫn bật app. Phố vắng, khách toàn người đi xem pháo hoa.")
 		lines.append("Mười hai giờ, bạn dừng xe trên một con phố gần Hồ Gươm. Pháo hoa nổ, ai cũng ngẩng lên. Bạn gọi video về nhà, nói to hơn tiếng pháo.")
 	if Game.s.rent_debt > 0:
-		lines.append("Bạn còn nợ chủ trọ %s. Cô nhắn: “Ra Giêng trả cũng được, ăn Tết đi đã.”" % Game.fmt_money(Game.s.rent_debt))
+		var chu: String = "Ra Giêng trả cũng được, ăn Tết đi đã." if int(Game.s.rel.get("chu", 10)) >= 0 else "Mùng sáu cô lên thu. Cô không muốn phải nhắc nữa đâu."
+		lines.append("Bạn còn nợ chủ trọ %s. Cô nhắn: “%s”" % [Game.fmt_money(Game.s.rent_debt), chu])
 	else:
 		lines.append("Tiền nhà đã trả đủ.")
 	if Game.s.money < 0:
@@ -252,6 +253,12 @@ static func ending() -> Dictionary:
 		epi.append("Anh Bảo vẫn livestream mỗi tối. Hôm nào có mười người xem, anh lại hét lên “kỷ lục mới”.")
 	if f.call("tamnga_done"):
 		epi.append("Bé Ôm khỏe mạnh. Ảnh đầy tháng của bé có một góc chụp cái xe máy của bạn.")
+	if f.call("bo_kham"):
+		epi.append("{Bo} uống thuốc được hai tuần thì đỡ ho. {Me} kể với cả họ là nhờ con trai giục.")
+	if int(Game.s.get("son_woken", 0)) >= 5 and _liar() != "son":
+		epi.append("Sơn không trễ ca buổi nào nữa. Kho hàng giữ nó lại làm chính thức. Trong máy nó, bạn được lưu tên là “Báo thức”.")
+	elif f.call("son_cat_ca") and _liar() != "son":
+		epi.append("Sơn mất việc giáp Tết vì đi trễ. Ra Giêng nó xin chỗ mới, lần này đặt liền bốn cái báo thức.")
 	var L := _liar_name()
 	if f.call("liar_job_ok"):
 		epi.append("%s đi làm ở kho công ty ông Hưng từ mùng 8. Lần này đi làm thật, về giày dính đầy bụi." % L)

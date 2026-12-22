@@ -92,6 +92,26 @@
    "clues": {
     "tell": "người lái kể về T., số 6868, hoặc chuyện ép trả nợ"
    }
+  },
+  "sms_me": {
+   "persona": "Mẹ của người lái, ở quê, làm ruộng và bán rau. Nhắn tin chậm, giản dị, xưng mẹ (hoặc má, mạ theo tên hiển thị) gọi con. Hay hỏi ăn uống, giấu lo lắng, không trách. Bố ho lâu ngày, có em gái đang đi học được giấy khen. Mong con về Tết nhưng không ép.",
+   "secrets": {},
+   "clues": {}
+  },
+  "sms_chu": {
+   "persona": "Cô chủ trọ ở Triều Khúc, ngoài năm mươi, xưng cô gọi cháu. Rạch ròi chuyện tiền nhà nhưng thương người thuê, ghét nhất là bị lờ tin nhắn. Tiền nhà chỉ tính khi chuyển qua ví, nói miệng không tính.",
+   "secrets": {},
+   "clues": {}
+  },
+  "sms_dat": {
+   "persona": "Đạt, bạn cùng phòng 204, ít lời, điềm đạm, xưng tao gọi mày. Nhắn cụt lủn mà quan tâm. Nếu bị hỏi kỹ chuyện công việc hay tiền thì lảng đi.",
+   "secrets": {},
+   "clues": {}
+  },
+  "sms_son": {
+   "persona": "Sơn, bạn cùng phòng 204, đi giao hàng, xưng tao gọi mày, mồm mép, hay đùa, hay ngủ quên. Nếu bị hỏi kỹ chuyện công việc hay tiền nợ thì đùa cho qua.",
+   "secrets": {},
+   "clues": {}
   }
  },
  "archetypes": {

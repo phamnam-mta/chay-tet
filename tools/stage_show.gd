@@ -5,6 +5,7 @@ var out := ""
 func run() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	m.hud.visible = false
+	m.homelife.set_process(false)
 	get_tree().paused = true
 	for q in [["phong", {"time": "sang"}, 0], ["phong", {"time": "sang"}, 1], ["phong", {"time": "sang"}, 2], ["phong", {"time": "sang"}, 3], ["phong", {"act": "mi"}, 0], ["phong", {"time": "dem", "act": "xem"}, 0],
 		["phong", {"act": "tet", "dao": true}, 0], ["com", {"act": "menu"}, 0], ["com", {"act": "com"}, 0], ["pho", {"act": "menu"}, 0], ["pho", {"act": "pho"}, 0], ["lau", {}, 0], ["tra_da", {}, 0], ["ban_cong", {}, 0],

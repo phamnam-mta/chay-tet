@@ -8,6 +8,8 @@ var v := PackedVector3Array()
 var n := PackedVector3Array()
 var c := PackedColorArray()
 var uv := PackedVector2Array()
+var tag := 0.0            # loại bề mặt cho city.gdshader (0.2 tường, 0.4 kính, 0.5 cửa hàng…)
+var detail := 1.0        # nhỏ hơn 1: ít mặt hơn, cho xe cộ đông
 
 func clear() -> void:
 	v.clear(); n.clear(); c.clear(); uv.clear()
@@ -18,7 +20,7 @@ func is_empty() -> bool:
 func tri(a: Vector3, b: Vector3, d: Vector3, col: Color, glow: float = 0.0) -> void:
 	# Godot coi mặt trước là chiều kim đồng hồ: phát (a, d, b) với pháp tuyến (b-a)x(d-a).
 	var nn := (b - a).cross(d - a).normalized()
-	var u := Vector2(2.0, glow) if glow > 0.0 else Vector2.ZERO
+	var u := Vector2(2.0 + tag, glow) if glow > 0.0 else Vector2(tag, 0.0)
 	v.append(a); v.append(d); v.append(b)
 	n.append(nn); n.append(nn); n.append(nn)
 	c.append(col); c.append(col); c.append(col)
@@ -79,18 +81,36 @@ func cone(base: Vector3, radius: float, height: float, col: Color, seg: int = 7)
 		tri(p1, p0, tip, col)
 
 func blob(center: Vector3, r: float, col: Color, glow: float = 0.0) -> void:
-	## Khối bát diện bo tròn thô: tán cây, chùm hoa, đèn lồng.
-	var t := center + Vector3.UP * r
-	var bt := center - Vector3.UP * r
-	var ring := []
-	for k in 6:
-		var a := TAU * k / 6.0
-		ring.append(center + Vector3(cos(a) * r, 0, sin(a) * r))
-	for k in 6:
-		var p0: Vector3 = ring[k]
-		var p1: Vector3 = ring[(k + 1) % 6]
-		tri(p1, p0, t, col, glow)
-		tri(p0, p1, bt, col.darkened(0.15), glow)
+	## Khối tròn: chùm hoa, quả, đèn lồng, bụi lá. Nhỏ thì ít mặt.
+	var fine := r > 0.2
+	sq(Transform3D(Basis(), center), Vector3(r, r, r), 1.0, col, 9 if fine else 6, 6 if fine else 4, glow)
+
+static var _trees: Array = []
+
+func tree(p: Vector3, h: float, r: float, rng: RandomNumberGenerator) -> void:
+	## Cây vỉa hè: thân cong, cành, năm sáu tán lá. Sáu mẫu dựng sẵn rồi chép.
+	if _trees.is_empty():
+		for i in 6:
+			var g := RandomNumberGenerator.new()
+			g.seed = 31 + i
+			var k := MeshKit.new()
+			var bark := Color("#6a5443")
+			var t := Transform3D()
+			var bend := Vector3(g.randf_range(-0.05, 0.05), 0.55, g.randf_range(-0.05, 0.05))
+			k.limb(t, Vector3.ZERO, bend, 0.03, 0.022, bark, 7)
+			k.limb(t, bend, Vector3(bend.x * 0.5, 0.92, bend.z * 0.5), 0.022, 0.014, bark, 6)
+			var leaf := Color("#48733a").lerp(Color("#6d9642"), g.randf())
+			k.tag = 0.9
+			for j in 7:
+				var a := TAU * j / 6.0 + g.randf_range(-0.3, 0.3)
+				var o := Vector3(cos(a) * 0.24, g.randf_range(0.74, 0.96), sin(a) * 0.24) if j < 6 else Vector3(0, 1.08, 0)
+				k.tag = 0.0
+				if j < 4:
+					k.limb(t, bend, o * 0.9, 0.014, 0.007, bark, 5)
+				k.tag = 0.9
+				k.sq(Transform3D(Basis(Vector3(1, 0.3, 0.2).normalized(), g.randf() * 3.0), o), Vector3(g.randf_range(0.15, 0.22), g.randf_range(0.12, 0.17), g.randf_range(0.15, 0.22)), 1.0, leaf.lightened(g.randf_range(-0.08, 0.1)), 9, 6)
+			_trees.append(k.to_mesh())
+	add_arrays(_trees[rng.randi() % 6], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(r, h, r)), p))
 
 func wire(a: Vector3, b: Vector3, sag: float, col: Color, thick: float = 0.04, seg: int = 5) -> void:
 	## Dây điện võng giữa hai cột.
@@ -134,3 +154,97 @@ func quad_to(a: Vector3, b: Vector3, cc: Vector3, d: Vector3, want: Vector3, col
 		quad(a, b, cc, d, col, glow)
 	else:
 		quad(d, cc, b, a, col, glow)
+
+# ------------------------------------------------------------------ khối tròn, pháp tuyến mượt
+func _smooth(p0: Vector3, p1: Vector3, p2: Vector3, n0: Vector3, n1: Vector3, n2: Vector3, col: Color, glow: float) -> void:
+	var f := (p1 - p0).cross(p2 - p0)
+	if f.length_squared() < 1e-12:
+		return
+	if f.dot(n0 + n1 + n2) < 0.0:
+		var tp := p1
+		p1 = p2
+		p2 = tp
+		var tn := n1
+		n1 = n2
+		n2 = tn
+	var u := Vector2(2.0 + tag, glow) if glow > 0.0 else Vector2(tag, 0.0)
+	v.append(p0); v.append(p2); v.append(p1)
+	n.append(n0); n.append(n2); n.append(n1)
+	for k in 3:
+		c.append(col)
+		uv.append(u)
+
+func sq(xf: Transform3D, r: Vector3, e: float, col: Color, seg: int = 10, rings: int = 6, glow: float = 0.0) -> void:
+	## Khối bầu: e = 1 là hình bầu dục, e càng nhỏ càng giống hộp bo góc.
+	seg = maxi(5, roundi(seg * detail))
+	rings = maxi(3, roundi(rings * detail))
+	var pt: Array[PackedVector3Array] = []
+	var nm: Array[PackedVector3Array] = []
+	var ni := xf.basis.inverse().transposed()
+	for j in rings + 1:
+		var a := -PI * 0.5 + PI * j / rings
+		var ca := _pw(cos(a), e)
+		var sa := _pw(sin(a), e)
+		var pr := PackedVector3Array()
+		var nr := PackedVector3Array()
+		for i in seg + 1:
+			var b := TAU * i / seg
+			pr.append(xf * Vector3(r.x * ca * _pw(cos(b), e), r.y * sa, r.z * ca * _pw(sin(b), e)))
+			var w := Vector3(_pw(cos(a), 2.0 - e) * _pw(cos(b), 2.0 - e) / r.x, _pw(sin(a), 2.0 - e) / r.y, _pw(cos(a), 2.0 - e) * _pw(sin(b), 2.0 - e) / r.z)
+			nr.append((ni * w).normalized())
+		pt.append(pr)
+		nm.append(nr)
+	for j in rings:
+		for i in seg:
+			_smooth(pt[j][i], pt[j][i + 1], pt[j + 1][i + 1], nm[j][i], nm[j][i + 1], nm[j + 1][i + 1], col, glow)
+			_smooth(pt[j][i], pt[j + 1][i + 1], pt[j + 1][i], nm[j][i], nm[j + 1][i + 1], nm[j + 1][i], col, glow)
+
+static func _pw(x: float, e: float) -> float:
+	return signf(x) * pow(absf(x), e) if absf(x) > 1e-6 else 0.0
+
+func limb(xf: Transform3D, a: Vector3, b: Vector3, ra: float, rb: float, col: Color, seg: int = 7) -> void:
+	## Đoạn tay chân thuôn, hai đầu tròn.
+	seg = maxi(4, roundi(seg * detail))
+	a = xf * a
+	b = xf * b
+	var d := (b - a).normalized()
+	var sx := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
+	var sz := d.cross(sx)
+	var prof := [[a - d * ra, 0.0, -1.0], [a - d * ra * 0.6, ra * 0.8, -0.6], [a, ra, 0.0], [b, rb, 0.0], [b + d * rb * 0.6, rb * 0.8, 0.6], [b + d * rb, 0.0, 1.0]]
+	for j in prof.size() - 1:
+		for i in seg:
+			var q := []
+			for w in [[j, i], [j, i + 1], [j + 1, i + 1], [j + 1, i]]:
+				var an: float = TAU * w[1] / seg
+				var o: Vector3 = sx * cos(an) + sz * sin(an)
+				var pf: Array = prof[w[0]]
+				q.append([pf[0] + o * pf[1], (o * sqrt(maxf(0.0, 1.0 - pf[2] * pf[2])) + d * pf[2]).normalized()])
+			_smooth(q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1], col, 0.0)
+			_smooth(q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1], col, 0.0)
+
+func wheel(xf: Transform3D, o: Vector3, r: float, w: float, col: Color, seg: int = 14, hub: Color = Color("#b9bcc0")) -> void:
+	## Bánh xe, trục nằm theo X.
+	seg = maxi(8, roundi(seg * detail))
+	for k in seg:
+		var a0 := TAU * k / seg
+		var a1 := TAU * (k + 1) / seg
+		var d0 := Vector3(0, cos(a0), sin(a0))
+		var d1 := Vector3(0, cos(a1), sin(a1))
+		var h := Vector3(w * 0.5, 0, 0)
+		var n0 := xf.basis * d0
+		var n1 := xf.basis * d1
+		_smooth(xf * (o + d0 * r - h), xf * (o + d1 * r - h), xf * (o + d1 * r + h), n0, n1, n1, col, 0.0)
+		_smooth(xf * (o + d0 * r - h), xf * (o + d1 * r + h), xf * (o + d0 * r + h), n0, n1, n0, col, 0.0)
+		for s in [-1.0, 1.0]:
+			var nx: Vector3 = xf.basis * Vector3(s, 0, 0)
+			var q: Vector3 = o + h * s
+			_smooth(xf * (q + d0 * r), xf * (q + d1 * r), xf * (q + d1 * r * 0.62), nx, nx, nx, col, 0.0)
+			_smooth(xf * (q + d0 * r), xf * (q + d1 * r * 0.62), xf * (q + d0 * r * 0.62), nx, nx, nx, col, 0.0)
+			_smooth(xf * q, xf * (q + d0 * r * 0.62), xf * (q + d1 * r * 0.62), nx, nx, nx, hub, 0.0)
+
+func add_arrays(m: ArrayMesh, xf: Transform3D = Transform3D()) -> void:
+	var a := m.surface_get_arrays(0)
+	v.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+	n.append_array(Transform3D(xf.basis, Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+	c.append_array(a[Mesh.ARRAY_COLOR])
+	uv.append_array(a[Mesh.ARRAY_TEX_UV])

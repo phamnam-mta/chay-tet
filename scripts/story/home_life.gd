@@ -13,6 +13,17 @@ const MORNING := [
 	"Ba mươi Tết. Ngoài ngõ có nhà đã treo cờ. Sơn vẫn ngủ, như mọi sáng của cả năm nay.",
 ]
 const SON_WAKE := "“Năm phút nữa.” Sơn kéo chăn trùm lên đầu. Hai bàn chân thò ra dài hơn."
+const SON_LET := "Bạn kéo lại góc chăn cho nó. Dậy kịp ca hay không, hôm nay tùy nó."
+const SON_UP := [
+	"Bạn giật phăng cái chăn. Sơn ngồi bật dậy, tóc dựng ngược: “Mấy giờ rồi? Chết, muộn!”",
+	"Lần này Sơn dậy ngay. Nó gấp chăn, việc mà cả năm nay chưa ai thấy.",
+	"Sơn dậy, khoác áo giao hàng, đeo cả túi. Nhưng điện thoại nó im thin thít, không có đơn nào.",
+	"Sơn mở mắt trước khi bạn kịp chạm vào. “Tao dậy rồi. Mày như mẹ tao ấy.”",
+]
+const HUNGRY := "Bụng sôi ùng ục. Bếp ga mini còn nửa bình."
+const SHARE := "Hai đứa ngồi quanh cái nồi, húp xì xụp. Sơn kể đêm qua nó mơ trúng số."
+const BANH := "Bánh chưng cô chủ cho, rán vàng hai mặt. Ăn một góc là no tới trưa."
+const COLD := "Bình nóng lạnh đã bị tắt. Nước buốt tận xương, rửa cái mặt mà run cả người."
 const CALENDAR := "Tờ lịch bloc trên tường: hai mươi ba tháng Chạp. Còn đúng bảy tờ là hết năm."
 const NOODLE := "Bạn đun nước, pha gói mì. Hơi nóng làm mờ một mảng cửa sổ."
 const SLEEP := [
@@ -84,7 +95,7 @@ static func scene(ev: Dictionary) -> Dictionary:
 
 static func narration() -> Array:
 	## Mọi câu dẫn ở đây, để thu giọng và kiểm tra.
-	var out: Array = [SON_WAKE, CALENDAR, NOODLE] + SLEEP + MORNING.slice(1)
+	var out: Array = [SON_WAKE, SON_LET, HUNGRY, SHARE, BANH, COLD, CALENDAR, NOODLE] + SON_UP + SLEEP + MORNING.slice(1)
 	for k in MEALS:
 		out.append(MEALS[k].ask)
 		for o in MEALS[k].opts:

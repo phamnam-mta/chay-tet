@@ -64,12 +64,11 @@ func _build(pos: Vector3, dir: Vector3) -> MeshInstance3D:
 	kit.cone(pos + b * Vector3(0.5, 2.1, 0), 1.3, 0.5, Color("#d8c86a"), 8)
 	for k in 2:
 		var pp: Vector3 = pos + b * Vector3(-0.9 - k * 0.8, 0, 0.6)
-		kit.box(Transform3D(b, pp + Vector3.UP * 0.42), Vector3(0.32, 0.84, 0.2), Color("#2f3a2e"))
-		kit.box(Transform3D(b, pp + Vector3.UP * 1.17), Vector3(0.44, 0.64, 0.26), khaki, 0.0)
-		kit.box(Transform3D(b, pp + Vector3.UP * 1.62), Vector3(0.22, 0.26, 0.22), Color("#d39f78"))
-		kit.box(Transform3D(b, pp + Vector3.UP * 1.8), Vector3(0.3, 0.1, 0.3), Color("#e9e3c8"))
+		Figure.add(kit, Transform3D(b, pp), {"shirt": khaki, "pants": Color("#8f7f3f"), "shoes": Color("#181818"), "q": 9})
+		kit.sq(Transform3D(b, pp + Vector3.UP * 1.63), Vector3(0.15, 0.045, 0.16), 0.9, Color("#e9e3c8"), 12, 5)
+		kit.sq(Transform3D(b, pp + b * Vector3(0, 1.6, 0.13)), Vector3(0.1, 0.012, 0.07), 0.8, Color("#1c1c1c"), 9, 4)
 		# gậy chỉ huy phát sáng
-		kit.box(Transform3D(b, pp + b * Vector3(0.28, 1.1, 0.1)), Vector3(0.05, 0.45, 0.05), Color("#ff5a2a"), 1.0)
+		kit.box(Transform3D(b, pp + b * Vector3(0.28, 0.78, 0.16)), Vector3(0.04, 0.45, 0.04), Color("#ff5a2a"), 1.0)
 	for k in 4:
 		var cp: Vector3 = pos + b * Vector3(-1.5, 0, -2.0 - k * 1.6)
 		kit.cone(cp, 0.22, 0.6, Color("#ff6a1a"), 6)

@@ -49,6 +49,7 @@ func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
 		[Color("#6d6f73"), Color("#16a085"), Color("#c0392b")],
 		[Color("#8a1f3c"), Color("#f1c40f"), Color("#3b5998")],
 	]
+	Models.detail = 0.62
 	for c2 in bike_combos:
 		_add_kind(Models.scooter(c2[0], true, c2[1], c2[2], rng.randf() < 0.35, Color("#8e44ad")), 24, 1.8, 0.55, 11.5, 6.0, true)
 	for col in [Color("#f4f4f2"), Color("#1f1f22"), Color("#a7adb3"), Color("#8b1e24")]:
@@ -64,6 +65,7 @@ func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
 	kinds[-1].tag = "quat"
 	_add_kind(Models.tricycle(), 3, 3.2, 0.95, 6.5, 0.4, false)
 	kinds[-1].tag = "bagac"
+	Models.detail = 1.0
 	for i in 2:
 		var fm := MeshInstance3D.new()
 		var sm := SphereMesh.new()

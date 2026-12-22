@@ -20,6 +20,10 @@ var _plan: Array = []             # [giây, số góc máy]
 var tilt := 0.0                   # độ cúi máy, để chừa chỗ cho khung lời phía dưới
 var _ticks: Array[Callable] = []  # cử động nhỏ của cảnh
 var _phone: Node3D
+var me: StageActor               # nhân vật của mình trong phòng
+var son: StageActor
+var _me_o := {}
+var walking := false              # vừa di chuyển ở khung hình này
 var _buzz := 0.0
 var _prev_cam: Camera3D
 var rng := RandomNumberGenerator.new()
@@ -68,6 +72,9 @@ func open(name: String, o: Dictionary = {}) -> void:
 	_ticks.clear()
 	_shots.clear()
 	_phone = null
+	_tmp.clear()
+	me = null
+	son = null
 	cam.h_offset = 0.0
 	rng.seed = hash(name)
 	call("_" + name, o)
@@ -130,6 +137,16 @@ func _box(p: Vector3, s: Vector3, c: Color, glow: float = 0.0, par: Node3D = nul
 	m.size = s
 	return StageActor.mesh(par if par else _set, m, c, p, glow)
 
+static var _soft_cache := {}
+
+func _soft(p: Vector3, size: Vector3, c: Color) -> MeshInstance3D:
+	## Hộp bo góc: đệm, gối, áo phơi, giỏ hàng.
+	if not _soft_cache.has(size):
+		var k := MeshKit.new()
+		k.sq(Transform3D(), size * 0.5, 0.28, Color.WHITE, 28, 12)
+		_soft_cache[size] = k.to_mesh()
+	return StageActor.mesh(_set, _soft_cache[size], c, p)
+
 func _cyl(p: Vector3, r: float, h: float, c: Color, glow: float = 0.0, r2: float = -1.0) -> MeshInstance3D:
 	var m := CylinderMesh.new()
 	m.bottom_radius = r
@@ -148,6 +165,90 @@ func _actor(o: Dictionary) -> StageActor:
 
 func _me(o: Dictionary) -> StageActor:
 	return _actor({"shirt": ME, "pants": Color("#2f3a4c")}.merged(o, true))
+
+func set_me(o: Dictionary) -> void:
+	## Đổi tư thế của mình (đứng, ngồi, xổm…), giữ chỗ đang đứng nếu không nói khác.
+	if me:
+		if not o.has("at"): o.at = Vector3(me.position.x, _floor_y(me.position), me.position.z)
+		if not o.has("yaw"): o.yaw = me.rotation.y
+		me.queue_free()
+	me = _me({"shirt": Color("#efe9da"), "shorts": true, "long_sleeve": false}.merged(o, true))
+	me.set_meta("pose", o.get("pose", "stand"))
+
+func set_son(o: Dictionary) -> void:
+	if son:
+		son.queue_free()
+	son = _actor({"shirt": SON, "hair": Color("#5b3a22"), "shorts": true}.merged(o, true))
+
+func sitting() -> bool:
+	return me.get_meta("pose", "stand") != "stand"
+
+var _tmp: Array = []             # đồ chỉ có lúc nấu, lúc ăn
+
+func cook(on: bool) -> void:
+	_clear_tmp()
+	if not on:
+		return
+	set_me({"pose": "crouch", "anim": "cook", "at": Vector3(1.55, 0, 0.2), "yaw": PI * 0.5})
+	me.hold(1.0, "sticks")
+	var n := _set.get_child_count()
+	for k in 7:      # lửa xanh quanh kiềng
+		var a := TAU * k / 7.0
+		_ball(Vector3(2.12 + cos(a) * 0.075, 0.525, 0.2 + sin(a) * 0.075), 0.018, Color("#5aa8ff"), Vector3(0.8, 1.6, 0.8), 3.0)
+	_omni(Vector3(2.0, 0.75, 0.2), Color("#8ec5ff"), 0.6, 1.2)
+	_steam(Vector3(2.12, 0.78, 0.2), 1.3)
+	_tmp = _set.get_children().slice(n)
+
+func eat(together: bool, banh: bool) -> void:
+	_clear_tmp()
+	set_me({"pose": "floor", "anim": "eat", "at": Vector3(0.55, 0, 0.35), "yaw": 0.9})
+	me.hold(-1.0, "bowl")
+	me.hold(1.0, "sticks")
+	var n := _set.get_child_count()
+	_cyl(Vector3(1.05, 0.07, 0.75), 0.15, 0.14, Color("#b9bec2"))
+	_ball(Vector3(1.05, 0.135, 0.75), 0.135, Color("#4f7f3c") if banh else Color("#e8c35a"), Vector3(1, 0.22, 1))
+	_steam(Vector3(1.05, 0.22, 0.75), 0.9)
+	_tmp = _set.get_children().slice(n)
+	if together:
+		set_son({"pose": "floor", "anim": "eat", "at": Vector3(1.5, 0, 0.35), "yaw": -0.75})
+		son.hold(-1.0, "bowl")
+		son.hold(1.0, "sticks")
+
+func done_eating() -> void:
+	_clear_tmp()
+	set_me({"pose": "stand", "anim": "stand"})
+	if son and son.position.x > 1.0:
+		set_son({"pose": "stand", "anim": "stand", "at": Vector3(0.05, 0, -1.25), "yaw": 0.5})
+
+func _clear_tmp() -> void:
+	for q in _tmp:
+		if is_instance_valid(q):
+			q.queue_free()
+	_tmp.clear()
+
+func hide_phone(on: bool) -> void:
+	if _phone:
+		_phone.visible = not on
+
+func _floor_y(p: Vector3) -> float:
+	# đứng trên đệm thì cao hơn sàn
+	return 0.14 if absf(p.x) > 0.48 and p.z < (0.38 if p.x < 0.0 else -0.75) else 0.0
+
+func move_me(dir: Vector3, delta: float) -> void:
+	## dir theo hướng nhìn của máy quay: x phải, z về phía máy.
+	walking = dir.length() > 0.1
+	me.anim = "walk" if walking else "stand"
+	if not walking:
+		return
+	var p := me.position + dir.limit_length(1.0) * 1.9 * delta
+	p.x = clampf(p.x, -2.0, 1.55 if p.z > -0.6 else 2.0)
+	p.z = clampf(p.z, -1.45, 1.75)
+	p.y = lerpf(me.position.y, _floor_y(p), minf(1.0, delta * 14.0))
+	me.position = p
+	me.rotation.y = lerp_angle(me.rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 11.0))
+
+func screen_pos(p: Vector3) -> Vector2:
+	return cam.unproject_position(position + p)
 
 func _omni(p: Vector3, c: Color, e: float, r: float) -> OmniLight3D:
 	var l := OmniLight3D.new()
@@ -283,7 +384,9 @@ func _houses(z: float, night: bool, w: float = 22.0) -> void:
 		var hw := rng.randf_range(2.2, 3.2)
 		var hh := rng.randf_range(5.5, 10.0)
 		var c: Color = [Color("#e3cf9d"), Color("#c9d3cf"), Color("#d8a98a"), Color("#b9c7a4"), Color("#d9d4c6")][rng.randi() % 5]
+		StageActor.tex = "vua"
 		_box(Vector3(x + hw * 0.5, hh * 0.5, z), Vector3(hw - 0.05, hh, 1.0), c.darkened(0.55 if night else 0.05))
+		StageActor.tex = ""
 		var y := 1.6
 		_box(Vector3(x + hw * 0.5, 1.2, z + 0.52), Vector3(hw * 0.8, 2.2, 0.05), Color("#7a4a2c") if rng.randf() < 0.6 else Color("#54616b"))
 		_box(Vector3(x + hw * 0.5, 2.6, z + 0.6), Vector3(hw * 0.86, 0.42, 0.08), [Color("#c4242c"), Color("#1f5fae"), Color("#e0a21c"), Color("#1f7f52")][rng.randi() % 4], 0.7 if night else 0.0)
@@ -295,7 +398,9 @@ func _houses(z: float, night: bool, w: float = 22.0) -> void:
 		x += hw
 
 func _ground(c: Color, s: float = 40.0) -> void:
+	StageActor.tex = "vua"
 	_box(Vector3(0, -0.05, 0), Vector3(s, 0.1, s), c)
+	StageActor.tex = ""
 
 # ------------------------------------------------------------------ phòng 204
 func _phong(o: Dictionary) -> void:
@@ -306,16 +411,38 @@ func _phong(o: Dictionary) -> void:
 	var wall := Color("#cfd8c6")
 	var W := 2.5
 	var D := 1.8
-	_box(Vector3(0, -0.05, 0.6), Vector3(W * 2, 0.1, D * 2 + 1.4), Color("#a9563f"))
-	for gx in 9:      # mạch gạch
-		_box(Vector3(-W + gx * 0.62, 0.002, 0.6), Vector3(0.012, 0.004, D * 2 + 1.4), Color("#7c3b2b"))
-	for gz in 8:
-		_box(Vector3(0, 0.002, -D + gz * 0.62), Vector3(W * 2, 0.004, 0.012), Color("#7c3b2b"))
+	StageActor.tex = "gach"
+	_box(Vector3(0, -0.05, 0.6), Vector3(W * 2, 0.1, D * 2 + 1.4), Color("#c9785c"))
+	StageActor.tex = "vua"
 	_box(Vector3(0, 1.4, -D - 0.05), Vector3(W * 2, 2.8, 0.1), wall)
 	_box(Vector3(-W - 0.05, 1.4, 0.6), Vector3(0.1, 2.8, D * 2 + 1.4), wall.darkened(0.06))
 	_box(Vector3(W + 0.05, 1.4, 0.6), Vector3(0.1, 2.8, D * 2 + 1.4), wall.darkened(0.06))
 	_box(Vector3(0, 2.85, 0.6), Vector3(W * 2, 0.1, D * 2 + 1.4), Color("#dcdcd2"))
-	_box(Vector3(0, 0.45, -D + 0.005), Vector3(W * 2, 0.9, 0.012), Color("#7fa394"))     # sơn chân tường
+	_box(Vector3(0, 0.45, -D + 0.005), Vector3(W * 2, 0.9, 0.012), Color("#8fb3a3"))     # sơn chân tường
+	for sx in [-1.0, 1.0]:
+		_box(Vector3((W - 0.005) * sx, 0.45, 0.6), Vector3(0.012, 0.9, D * 2 + 1.4), Color("#86a898"))
+	StageActor.tex = ""
+	for x in [-1.0, 1.0]:      # len chân tường
+		_box(Vector3((W - 0.02) * x, 0.05, 0.6), Vector3(0.03, 0.1, D * 2 + 1.4), Color("#7a4636"))
+	_box(Vector3(0, 0.05, -D + 0.02), Vector3(W * 2, 0.1, 0.03), Color("#7a4636"))
+	# cửa ra vào ở vách phải, công tắc, ổ điện, bình nước, nồi cơm, sách, áo mưa
+	StageActor.tex = "go"
+	_box(Vector3(W - 0.01, 1.03, 1.5), Vector3(0.05, 2.06, 0.98), Color("#5e4a38"))
+	_box(Vector3(W - 0.045, 1.0, 1.5), Vector3(0.04, 1.96, 0.84), Color("#8fa7a0"))
+	StageActor.tex = ""
+	_ball(Vector3(W - 0.09, 0.98, 1.17), 0.032, Color("#c9b26a"))
+	_box(Vector3(W - 0.01, 1.28, 0.86), Vector3(0.02, 0.12, 0.08), Color("#f1f0ea"))
+	_box(Vector3(W - 0.01, 0.62, 0.62), Vector3(0.02, 0.09, 0.14), Color("#f1f0ea"))
+	StageActor.limb(_set, Vector3(W - 0.03, 0.6, 0.6), Vector3(W - 0.06, 0.1, 0.5), 0.007, Color("#22201f"))
+	_cyl(Vector3(2.24, 0.17, -0.78), 0.14, 0.34, Color(0.55, 0.75, 0.92, 0.75))
+	_cyl(Vector3(2.24, 0.38, -0.78), 0.05, 0.08, Color("#3f86c9"))
+	_cyl(Vector3(0.52, 0.11, -1.62), 0.15, 0.2, Color("#e9e4da"))
+	_ball(Vector3(0.52, 0.21, -1.62), 0.15, Color("#d9d2c4"), Vector3(1, 0.35, 1))
+	for k in 5:
+		_box(Vector3(-0.2 + (k % 2) * 0.015, 0.02 + k * 0.035, -1.62), Vector3(0.2, 0.032, 0.27), [Color("#b5532a"), Color("#2c6fbb"), Color("#e9e4d6"), Color("#3f7d52"), Color("#c43a2e")][k]).rotation.y = 0.12 * (k % 3)
+	_box(Vector3(-1.75, 1.72, -D + 0.012), Vector3(0.52, 0.72, 0.012), Color("#e9ddc0"))      # áp phích đội bóng
+	_box(Vector3(-1.75, 1.77, -D + 0.02), Vector3(0.46, 0.5, 0.008), Color("#c4242c"))
+	_ball(Vector3(-1.75, 1.77, -D + 0.026), 0.13, Color("#f2c21c"), Vector3(1, 1, 0.06))
 	# vết ẩm
 	_ball(Vector3(1.9, 2.4, -D), 0.42, Color("#b3bda6"), Vector3(1.3, 0.8, 0.02))
 	# cửa sổ
@@ -339,22 +466,42 @@ func _phong(o: Dictionary) -> void:
 	var cols := [ME, Color("#e9e4d6"), SON, Color("#454f5c")]
 	for k in 4:
 		var cx := 1.2 + k * 0.33
-		_box(Vector3(cx, 2.02, -D + 0.22), Vector3(0.27, 0.5, 0.05), cols[k])
-		_box(Vector3(cx, 2.17, -D + 0.22), Vector3(0.4, 0.17, 0.045), cols[k])
+		StageActor.tex = "vai"
+		_soft(Vector3(cx, 2.02, -D + 0.22), Vector3(0.27, 0.54, 0.05), cols[k])
+		for sx in [-1.0, 1.0]:
+			_soft(Vector3(cx + 0.15 * sx, 2.12, -D + 0.22), Vector3(0.11, 0.3, 0.045), cols[k]).rotation.z = 0.25 * sx
+		StageActor.tex = ""
 	# đệm
 	var mats := [[Vector3(-1.45, 0.07, -1.18), Color("#6f86a8")], [Vector3(-1.45, 0.07, -0.05), Color("#a8705f")], [Vector3(1.4, 0.07, -1.18), Color("#6d8f73")]]
 	for q in mats:
-		_box(q[0], Vector3(1.95, 0.13, 0.86), q[1])
-		_box(q[0] + Vector3(-0.78 if q[0].x < 0.0 else 0.78, 0.12, 0), Vector3(0.3, 0.12, 0.52), Color("#efe9da"))
+		StageActor.tex = "vai"
+		_soft(q[0], Vector3(1.95, 0.15, 0.88), q[1])
+		_soft(q[0] + Vector3(-0.76 if q[0].x < 0.0 else 0.76, 0.12, 0), Vector3(0.34, 0.14, 0.56), Color("#efe9da"))
+		StageActor.tex = ""
 	# bếp ga mini, nồi, bát, chai nước mắm
-	_box(Vector3(2.12, 0.2, 0.05), Vector3(0.62, 0.4, 0.9), Color("#8a6a4a"))
-	_box(Vector3(2.12, 0.45, 0.2), Vector3(0.36, 0.1, 0.3), Color("#c43a2e"))
+	StageActor.tex = "go"
+	_box(Vector3(2.12, 0.385, 0.05), Vector3(0.64, 0.03, 0.92), Color("#b98a5c"))
+	for q in [Vector3(1.85, 0.18, -0.36), Vector3(1.85, 0.18, 0.46), Vector3(2.38, 0.18, -0.36), Vector3(2.38, 0.18, 0.46)]:
+		_box(q, Vector3(0.045, 0.37, 0.045), Color("#a0744a"))
+	_box(Vector3(2.12, 0.12, 0.05), Vector3(0.58, 0.02, 0.86), Color("#a0744a"))
+	StageActor.tex = ""
+	_box(Vector3(2.12, 0.21, 0.24), Vector3(0.34, 0.16, 0.26), Color("#d9b25a"))      # thùng mì
+	_cyl(Vector3(2.15, 0.22, -0.2), 0.1, 0.2, Color("#3f86c9"))
+	_soft(Vector3(2.12, 0.45, 0.2), Vector3(0.38, 0.1, 0.32), Color("#c43a2e"))
+	_cyl(Vector3(1.925, 0.45, 0.26), 0.022, 0.03, Color("#22201f")).rotation.z = PI * 0.5
+	for k in 4:
+		_box(Vector3(2.12, 0.51, 0.2), Vector3(0.24, 0.012, 0.012), Color("#2a2a2c")).rotation.y = k * PI / 4.0
+	_cyl(Vector3(2.12, 0.7, 0.2), 0.155, 0.012, Color("#cfd3d6"))
+	_ball(Vector3(2.12, 0.715, 0.2), 0.02, Color("#22201f"))
+	for sz in [-1.0, 1.0]:
+		StageActor.limb(_set, Vector3(2.07, 0.645, 0.2 + 0.17 * sz), Vector3(2.17, 0.645, 0.2 + 0.17 * sz), 0.012, Color("#22201f"))
 	_cyl(Vector3(2.12, 0.6, 0.2), 0.15, 0.17, Color("#b9bec2"))
 	_cyl(Vector3(2.1, 0.5, -0.16), 0.035, 0.2, Color("#7a3a18"))
 	for k in 3:
 		_cyl(Vector3(2.28, 0.43 + k * 0.035, -0.24), 0.05, 0.035, Color("#f3efe6"), 0.0, 0.09)
 	# giỏ giao hàng của Sơn, mũ bảo hiểm, giày
-	_box(Vector3(-2.18, 0.2, 0.85), Vector3(0.44, 0.4, 0.44), Color("#1f8a5a"))
+	_soft(Vector3(-2.18, 0.21, 0.85), Vector3(0.46, 0.42, 0.46), Color("#1f8a5a"))
+	_box(Vector3(-2.18, 0.3, 1.083), Vector3(0.36, 0.05, 0.01), Color("#e9e6da"))
 	_ball(Vector3(0.55, 0.13, -1.45), 0.15, Color("#ff8a1d"), Vector3(1, 0.85, 1.1))
 	for k in [0.0, 0.17]:
 		_ball(Vector3(1.72 + k, 0.05, 1.25), 0.075, Color("#6b5a48"), Vector3(0.75, 0.6, 1.6))
@@ -378,7 +525,7 @@ func _phong(o: Dictionary) -> void:
 			_air(Color("#0a0b12"), Color("#56628f"), 0.42)
 			_spot(Vector3(0.7, 2.6, -1.4), Vector3(-0.8, 0.0, 0.4), Color("#7f9be0"), 3.2, 6.0, 40.0)
 	# người
-	var wide := [Vector3(0.75, 1.75, 3.35), Vector3(-0.15, 0.62, -0.6), 52.0]
+	var wide := [Vector3(0.6, 1.75, 3.6), Vector3(0.12, 0.72, -0.6), 57.0] if time == "sang" else [Vector3(0.75, 1.75, 3.35), Vector3(-0.15, 0.62, -0.6), 52.0]
 	if time == "dem":
 		_sleeper(Vector3(-1.45, 0.13, -0.05), ME, Color("#8c4a4a"))
 		if o.get("son", true):
@@ -393,15 +540,17 @@ func _phong(o: Dictionary) -> void:
 			_shots.reverse()
 		return
 	if time == "sang":
-		_me({"pose": "floor", "anim": "doze" if act == "nghi" else "idle", "at": Vector3(-1.25, 0.13, -0.02), "yaw": 0.75, "shirt": Color("#efe9da"), "shorts": true, "long_sleeve": false})
+		set_me({"pose": "floor", "anim": "idle", "at": Vector3(-1.25, 0.14, -0.02), "yaw": 0.75})
 		_handset(Vector3(-0.38, 0.02, 0.35))
 		if o.get("son", true):
-			_sleeper(Vector3(-1.45, 0.13, -1.18), SON, Color("#4f6b9c"))
+			son = _sleeper(Vector3(-1.45, 0.14, -1.18), SON, Color("#4f6b9c"))
 		_shots = [wide,
 			[Vector3(0.5, 0.75, 1.35), Vector3(-0.75, 0.32, 0.05), 42.0],      # 1: mình và điện thoại
 			[Vector3(0.55, 0.62, -0.55), Vector3(-0.9, 0.14, -1.18), 40.0],     # 2: chân Sơn
 			[Vector3(-0.75, 1.62, -0.25), Vector3(-1.12, 1.68, -1.8), 42.0],     # 3: tờ lịch
-			[Vector3(1.0, 1.35, 1.3), Vector3(2.1, 0.5, 0.0), 46.0]]            # 4: bếp
+			[Vector3(0.55, 1.45, 1.75), Vector3(1.8, 0.5, 0.1), 46.0],           # 4: bếp
+			[Vector3(1.75, 0.95, 2.35), Vector3(0.95, 0.42, 0.35), 44.0],        # 5: ngồi ăn
+			[Vector3(0.55, 1.5, 1.45), Vector3(-1.3, 0.55, -0.95), 46.0]]       # 6: gọi Sơn
 		return
 	# buổi tối: ba đứa ngồi quanh giữa phòng
 	var eat := act == "mi" or act == "tet"
@@ -432,13 +581,18 @@ func _phong(o: Dictionary) -> void:
 			_box(Vector3(0.45 + k * 0.17, 0.05, 0.42), Vector3(0.155, 0.072, 0.02), Color("#e6d9a4"))
 		_omni(Vector3(0.6, 0.9, -0.9), Color("#ffb0a0"), 0.7, 2.0)
 
-func _sleeper(p: Vector3, shirt: Color, blanket: Color, flip: bool = false) -> void:
+func _sleeper(p: Vector3, shirt: Color, blanket: Color, flip: bool = false) -> StageActor:
 	## Nằm trên đệm, chân thò khỏi chăn.
-	var a := _actor({"shirt": shirt, "pants": blanket, "pose": "sleep", "shorts": true, "at": p, "size": 0.98})
+	var a := _actor({"hair": Color("#5b3a22") if shirt == SON else Color("#1d1917"), "shirt": shirt, "pants": blanket, "pose": "sleep", "shorts": true, "at": p, "size": 0.98})
 	# đầu ở phía gối: xoay để thân nằm dọc theo trục X
 	a.rotation.y = -PI * 0.5 if flip else PI * 0.5
 	a.position.x += -0.86 * (1.0 if flip else -1.0)
-	a.blanket = StageActor.ball(a, 0.5, blanket, Vector3(0, 0.15, -0.66), Vector3(0.84, 0.32, 1.02))
+	StageActor.tex = "vai"
+	a.blanket = _soft(Vector3.ZERO, Vector3(0.84, 0.4, 1.16), blanket)
+	a.blanket.reparent(a, false)
+	a.blanket.position = Vector3(0, 0.17, -0.68)
+	StageActor.tex = ""
+	return a
 
 func _handset(p: Vector3) -> void:
 	_phone = Node3D.new()

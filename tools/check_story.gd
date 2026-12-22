@@ -129,6 +129,10 @@ func _narr_all(flags: Dictionary) -> void:
 					Game.s.rent_debt = r.randi_range(0, 1) * 200000
 					Game.s.money = 100000 - r.randi_range(0, 1) * 300000
 					for c in ["hung", "linh", "hanh", "bao"]: Game.s.encounters[c] = r.randi_range(0, 3)
+					Game.s.son_woken = r.randi_range(0, 1) * 6
+					Game.s.rel.chu = r.randi_range(-1, 1) * 10
+					for f in ["bo_kham", "son_cat_ca"]:
+						if r.randf() < 0.5: Game.s.flags[f] = true
 					var en: Dictionary = Week.ending()
 					for x in en.lines + en.epilogue: _narr(x)
 

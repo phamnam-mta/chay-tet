@@ -12,7 +12,7 @@ Dành cho người từ 18 tuổi. Mọi tên doanh nghiệp, ứng dụng, bệ
 | Việc | Bàn phím | Tay cầm |
 |---|---|---|
 | Ga / phanh | W / S | RT / LT |
-| Lái | A / D | Cần trái |
+| Lái | A / D hoặc ← → (ga, phanh: ↑ ↓) | Cần trái |
 | Chọn câu trả lời | ↑ ↓, Space (hoặc chuột) | D-pad, A |
 | Trò chuyện tự do | T | Y |
 | Điện thoại (nhận cuốc, tin nhắn) | P | Back |
@@ -22,6 +22,12 @@ Dành cho người từ 18 tuổi. Mọi tên doanh nghiệp, ứng dụng, bệ
 | Đổi góc máy quay | C | |
 | Tạm dừng | Esc | Start |
 | Đánh dấu câu thoại lỗi | F9 | |
+| Trong phòng trọ | WASD / mũi tên đi lại, E hoặc Space để làm (hoặc bấm vào nhãn) | |
+
+### Buổi sáng ở phòng có tác dụng gì
+- Ăn sáng: thêm sức (mì 5.000đ +14, chia cho Sơn 10.000đ, bánh chưng +20). Bỏ bữa thì mau mệt hơn. Sức dưới 30 bị khách chấm thấp, dưới 20 tay lái chao.
+- Gọi Sơn dậy: Sơn đi làm đúng ca, đủ ba lần thì góp thêm 100.000đ tiền nhà. Bỏ mặc ba lần thì Sơn mất ca, mình phải bù. Cả hai đều vào đoạn kết.
+- Nhắn tin hai chiều với mẹ, chủ trọ, Đạt, Sơn (bấm câu gợi ý hoặc tự gõ): `scripts/story/chats.gd`.
 
 ## Hội thoại với AI
 Có ba chế độ, tự chọn khi chạy:
@@ -47,7 +53,9 @@ Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC
 - `godot --headless --fixed-fps 10 -- --autoweek=1 [keen]`: người chơi máy đi hết 7 ngày.
 - `godot --headless --fixed-fps 60 -- --street-test --log`: thử chuyện ngoài đường (nhường người đi bộ, va chạm, còi, lấn làn, vỉa hè, tốc độ, cảnh sát, đèn đếm giây).
 - `-- --stage-show=<thư mục>`: chụp mọi cảnh ngoài cuốc xe (phòng 204, quán ăn, bếp ở quê, giao thừa…). Cảnh dựng trong `scripts/world/stage.gd`, nhân vật nhìn gần trong `stage_actor.gd`.
-- `-- --home-show=<thư mục> --part=1|2|3`: đi qua luồng phòng trọ, điện thoại, bữa ăn, gọi video, kết và chụp. Lời nằm trong `scripts/story/home_life.gd`, điều khiển ở `home_director.gd`.
+- `-- --home-show=<thư mục> --part=1..5`: đi qua luồng phòng trọ, điện thoại, bữa ăn, gọi video, kết và chụp. Lời nằm trong `scripts/story/home_life.gd`, điều khiển ở `home_director.gd`.
+- `godot --headless -- --life-test`: thử nhắn tin, ăn sáng, gọi Sơn, tiền nhà.
+- `-- --view-show=<thư mục> --part=0|1|2`: chụp phố ở nhiều khu, nhiều giờ, kèm thời gian dựng ô phố và số tam giác.
 - `-- --street-show=<thư mục>`: chụp hình các loại xe, người và bảng va chạm. Lời thoại đường phố nằm trong `scripts/story/content_street.gd`.
 - `godot --headless --fixed-fps 60 -- --drive-test`: đo cảm giác lái bằng phím mũi tên.
 

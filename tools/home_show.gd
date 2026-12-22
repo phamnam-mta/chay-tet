@@ -27,6 +27,10 @@ func run() -> void:
 	m._on_new_game("Tùng", "Nam Định")
 	if part == 1:
 		await _one()
+	elif part == 5:
+		await _five()
+	elif part == 4:
+		await _four()
 	elif part == 2:
 		await _two()
 	else:
@@ -34,7 +38,7 @@ func run() -> void:
 	print("[ảnh] ", n)
 	get_tree().quit()
 
-func _one() -> void:
+func _one_old() -> void:
 	await _shot("mo_man", 24)
 	m.homelife.flush()
 	await _shot("rung", 20)
@@ -97,3 +101,71 @@ func _three() -> void:
 	await _shot("ket1", 24)
 	m.screens.finish_telling()
 	await _shot("ket2", 24)
+
+func _room(text: String) -> void:
+	for i in m.homelife.ui.spots.size():
+		if m.homelife.ui.spots[i].text.contains(text):
+			m.homelife.ui._go(i)
+
+func _wait_free() -> void:
+	while m.screens.current == "room" and m.homelife.ui.busy: await get_tree().process_frame
+
+func _skip() -> void:
+	m.homelife.ui._skip = true
+
+func _one() -> void:
+	m.stage._fade.modulate.a = 0.0
+	await _shot("sang", 20)
+	_skip()
+	await _wait_free()
+	m.stage._fade.modulate.a = 0.0
+	await _shot("tu_do", 25)
+	_room("Sơn")
+	await _shot("di", 12)
+	await _shot("lay_son", 45)
+	while m.homelife.ui._opts.get_child_count() == 0:
+		_skip()
+		await get_tree().process_frame
+	await _shot("hoi")
+	_press(0)
+	await _shot("son_day", 40)
+	_skip()
+	await _wait_free()
+
+func _four() -> void:
+	n = 60
+	m.homelife._woke = true
+	_skip()
+	await _wait_free()
+	m.stage.set_son({"pose": "floor", "anim": "phone", "at": Vector3(-1.3, 0.14, -1.1), "yaw": 0.35})
+	_room("Nấu")
+	for i in 40: await get_tree().process_frame
+	while m.homelife.ui._opts.get_child_count() == 0:
+		_skip()
+		await get_tree().process_frame
+	_press(1)
+	await _shot("nau", 5)
+	_skip()
+	await _shot("an", 50)
+	while m.homelife.ui.busy:
+		_skip()
+		await get_tree().process_frame
+	await _shot("suc", 8)
+
+func _five() -> void:
+	n = 70
+	_skip()
+	await _wait_free()
+	_room("Điện thoại")
+	while m.screens.current != "phone": await get_tree().process_frame
+	await _shot("dt")
+	for w in ["Chủ trọ", Game.s.mom.capitalize()]:
+		m.screens._thread = w
+		m.screens.show_phone([], false, 1)
+		await _shot("chat")
+		var k: String = Chats.key(w)
+		m.homelife.reply(k, Chats.options(k)[0])
+		m.screens.refresh_thread(w)
+		await _shot("chat_go")
+		m.homelife.flush()
+		await _shot("chat_dap")

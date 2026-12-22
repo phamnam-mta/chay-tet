@@ -53,7 +53,7 @@ func setup(m: CityMap) -> void:
 func _make_materials() -> void:
 	mat_city = ShaderMaterial.new()
 	mat_city.shader = load("res://shaders/city.gdshader")
-	mat_city.set_shader_parameter("wall_tex", load("res://assets/textures/beige_wall_001_diff_1k.jpg"))
+	mat_city.set_shader_parameter("wall_tex", load("res://assets/textures/nha_vua.jpg"))
 	mat_road = ShaderMaterial.new()
 	mat_road.shader = load("res://shaders/road.gdshader")
 	mat_road.set_shader_parameter("asphalt", load("res://assets/textures/asphalt_01_diff_1k.jpg"))
@@ -330,7 +330,9 @@ func _build_roads() -> void:
 				var o0: Vector3 = pa + right * s * (w + sw)
 				var o1: Vector3 = pb + right * s * (w + sw)
 				var h := Vector3.UP * 0.16
+				walk.tag = 0.7
 				walk.quad_to(i0 + h, i1 + h, o1 + h, o0 + h, Vector3.UP, tile)
+				walk.tag = 0.0
 				walk.quad_to(i0, i1, i1 + h, i0 + h, -right * s, curb)
 	# nút giao: một mảng vuông nhựa đường
 	for n in map.nodes.size():
@@ -454,16 +456,24 @@ func update_stream(focus: Vector3) -> void:
 func pending_count() -> int:
 	return queue.size()
 
+var _job := {}       # ô phố đang dựng dở: chia thành nhiều bước nhỏ để không khựng hình
+
 func build_next(budget_ms: float = 6.0) -> void:
 	var t0 := Time.get_ticks_usec()
-	while not queue.is_empty():
-		var k: Vector2i = queue.pop_front()
-		if chunks.has(k):
-			continue
-		_build_chunk(k)
+	while true:
+		if _job.is_empty():
+			if queue.is_empty():
+				break
+			var k: Vector2i = queue.pop_front()
+			if chunks.has(k):
+				continue
+			_job = _start_chunk(k)
+		if _step_chunk(_job):
+			_job = {}
 		if (Time.get_ticks_usec() - t0) / 1000.0 > budget_ms:
 			break
 	stats.last_build_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	stats.worst_ms = maxf(stats.get("worst_ms", 0.0), stats.last_build_ms)
 
 func build_all_near(focus: Vector3) -> void:
 	update_stream(focus)
@@ -471,36 +481,66 @@ func build_all_near(focus: Vector3) -> void:
 		build_next(1000.0)
 
 func _build_chunk(k: Vector2i) -> void:
-	var kit := MeshKit.new()
-	var signs := MeshKit.new()
+	var job := _start_chunk(k)
+	while not _step_chunk(job):
+		pass
+
+func _start_chunk(k: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(k)
+	var job := {"k": k, "kit": MeshKit.new(), "fine": MeshKit.new(), "signs": MeshKit.new(), "rng": rng, "steps": []}
+	var st: Array = job.steps
 	for e in sides_by_chunk.get(k, []):
 		for side in [-1.0, 1.0]:
-			_build_frontage(kit, signs, e, side, rng)
-		_build_street_props(kit, e, rng)
-	_build_block_fill(kit, k, rng)
+			var pos := {"at": -1.0}
+			st.append(func(): return _build_frontage(job.kit, job.signs, e, side, rng, job.fine, pos))
+		for side in [-1.0, 1.0]:
+			st.append(func():
+				_build_street_props(job.kit, e, rng, side, job.fine)
+				return true)
+		st.append(func():
+			_build_lanterns(job.kit, e)
+			return true)
+	st.append(func():
+		_build_block_fill(job.kit, k, rng)
+		return true)
 	for id in landmarks_by_chunk.get(k, []):
-		Landmarks.build(self, kit, signs, id, rng)
-	var root := Node3D.new()
-	root.name = "Chunk_%d_%d" % [k.x, k.y]
-	if not kit.is_empty():
-		var mi := MeshInstance3D.new()
-		mi.mesh = kit.to_mesh()
-		mi.material_override = mat_city
-		root.add_child(mi)
-	if not signs.is_empty():
-		var si := MeshInstance3D.new()
-		si.mesh = signs.to_mesh()
-		si.material_override = mat_sign
-		si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(si)
-	add_child(root)
-	chunks[k] = root
-	stats.chunks_built += 1
-	chunk_built.emit(k)
+		st.append(func():
+			Landmarks.build(self, job.kit, job.signs, id, rng)
+			return true)
+	job.root = Node3D.new()
+	job.root.name = "Chunk_%d_%d" % [k.x, k.y]
+	for w in [["kit", mat_city], ["fine", mat_city], ["signs", mat_sign]]:
+		st.append(func():
+			var part: MeshKit = job[w[0]]
+			if not part.is_empty():
+				var mi := MeshInstance3D.new()
+				mi.mesh = part.to_mesh()
+				mi.material_override = w[1]
+				if w[0] == "fine":         # xe dựng, người ngồi, song sắt: xa thì khỏi vẽ
+					mi.visibility_range_end = 150.0
+				elif w[0] == "signs":
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				job.root.add_child(mi)
+			return true)
+	return job
 
-# ------------------------------------------------------------------ dãy nhà ống
+func _step_chunk(job: Dictionary) -> bool:
+	## Làm một bước; trả về true khi ô đã xong và đã hiện ra.
+	if job.steps[0].call():
+		job.steps.pop_front()
+	if not job.steps.is_empty():
+		return false
+	if chunks.has(job.k):
+		job.root.free()
+		return true
+	add_child(job.root)
+	chunks[job.k] = job.root
+	stats.chunks_built += 1
+	chunk_built.emit(job.k)
+	job.steps = []
+	return true
+
 func _footprint_ok(xf: Transform3D, w: float, depth: float) -> bool:
 	for p in [Vector3(-w * 0.4, 0, 1.0), Vector3(w * 0.4, 0, 1.0), Vector3(0, 0, depth * 0.5), Vector3(-w * 0.4, 0, depth - 0.5), Vector3(w * 0.4, 0, depth - 0.5)]:
 		var q: Vector3 = xf * p
@@ -514,7 +554,8 @@ func _footprint_ok(xf: Transform3D, w: float, depth: float) -> bool:
 				return false
 	return true
 
-func _build_frontage(kit: MeshKit, signs: MeshKit, e: int, side: float, rng: RandomNumberGenerator) -> void:
+func _build_frontage(kit: MeshKit, signs: MeshKit, e: int, side: float, rng: RandomNumberGenerator, fine: MeshKit, state: Dictionary) -> bool:
+	## Mỗi lần gọi dựng ba căn; trả về true khi hết dãy.
 	var ed: Dictionary = map.edges[e]
 	var a: Vector3 = map.nodes[ed.a]
 	var b: Vector3 = map.nodes[ed.b]
@@ -527,10 +568,13 @@ func _build_frontage(kit: MeshKit, signs: MeshKit, e: int, side: float, rng: Ran
 	var dist := map.district_at(Vector2(a.x, a.z).lerp(Vector2(b.x, b.z), 0.5))
 	var start := node_radius(ed.a) + 0.5
 	var stop := len - node_radius(ed.b) - 0.5
-	var pos := start
+	var pos: float = start if state.at < 0.0 else state.at
 	var guard := 0
-	while pos < stop - 3.0 and guard < 80:
+	while pos < stop - 3.0:
 		guard += 1
+		if guard > 3:
+			state.at = pos
+			return false
 		var w := rng.randf_range(3.6, 5.6)
 		if dist == "phoco":
 			w = rng.randf_range(3.2, 4.6)
@@ -546,8 +590,9 @@ func _build_frontage(kit: MeshKit, signs: MeshKit, e: int, side: float, rng: Ran
 		var xf := Transform3D(basis, center)
 		var depth := rng.randf_range(11.0, 17.0)
 		if _footprint_ok(xf, w, depth):
-			Houses.build(kit, signs, xf, w, depth, dist, rng, ed.kind, PALETTE.get(dist, PALETTE.dongda))
+			Houses.build(kit, signs, xf, w, depth, dist, rng, ed.kind, PALETTE.get(dist, PALETTE.dongda), fine)
 		pos += w + (0.0 if rng.randf() < 0.85 else rng.randf_range(0.5, 2.0))
+	return true
 
 func _build_block_fill(kit: MeshKit, k: Vector2i, rng: RandomNumberGenerator) -> void:
 	## Khối mái phía sau dãy nhà mặt phố, để nhìn xa không thấy lòng khối trống.
@@ -573,12 +618,14 @@ func _build_block_fill(kit: MeshKit, k: Vector2i, rng: RandomNumberGenerator) ->
 			h = rng.randf_range(4.0, 9.0)
 		var s := Vector3(rng.randf_range(10, 22), h, rng.randf_range(10, 22))
 		var col: Color = pal[rng.randi() % pal.size()].darkened(0.08)
+		kit.tag = 0.3
 		kit.boxp(p + Vector3.UP * h * 0.5, s, col, 0.0)
+		kit.tag = 0.0
 		if rng.randf() < 0.5:
 			kit.cylinder(p + Vector3(2, h, 1), 0.7, 1.6, Color("#c9ccd0"), 6)
 
 # ------------------------------------------------------------------ đồ vật dọc phố
-func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator) -> void:
+func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side: float, fine: MeshKit) -> void:
 	var ed: Dictionary = map.edges[e]
 	var a: Vector3 = map.nodes[ed.a]
 	var b: Vector3 = map.nodes[ed.b]
@@ -591,61 +638,70 @@ func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator) -> vo
 	var start := node_radius(ed.a) + 2.0
 	var stop := len - node_radius(ed.b) - 2.0
 	var pole_col := Color("#7d7a74")
-	for side in [-1.0, 1.0]:
-		var curb_off: float = w + 0.45 if ed.kind != CityMap.Kind.ALLEY else w + 0.3
-		var prev := Vector3.INF
-		var s := start + rng.randf_range(0.0, 6.0)
-		while s < stop:
-			var p: Vector3 = a + dir * s + right * side * curb_off
-			# cột điện bê tông với chùm dây
-			var h := 8.5
-			kit.boxp(p + Vector3.UP * h * 0.5, Vector3(0.28, h, 0.28), pole_col)
-			kit.boxp(p + Vector3.UP * (h - 1.0), Vector3(1.4, 0.15, 0.15), pole_col, atan2(dir.x, dir.z) + PI * 0.5)
-			if rng.randf() < 0.35:
-				kit.cylinder(p + Vector3.UP * 5.8 + right * side * 0.3, 0.35, 0.9, Color("#3b3b3b"), 5) # cuộn dây
-			if prev != Vector3.INF:
-				for wi in 5:
-					var off = Vector3.UP * (h - 1.2 - wi * 0.35) + right * side * (wi - 2) * 0.12
-					kit.wire(prev + off, p + off, 0.4 + wi * 0.12, Color("#1d1d1d"), 0.025, 4)
-			prev = p
-			# đèn đường trên đường chính
-			if ed.kind == CityMap.Kind.MAIN and rng.randf() < 0.5:
-				var lp = p + Vector3.UP * 7.2 - right * side * 1.5
-				kit.boxp(lp, Vector3(0.5, 0.18, 1.0), Color("#ffe3a6"), atan2(dir.x, dir.z), 1.0)
-				lamps.append(lp)
-			s += rng.randf_range(22.0, 30.0)
-		# cây xanh vỉa hè
-		if ed.kind != CityMap.Kind.ALLEY and dist in ["dongda", "badinh", "tayho", "giaiphong", "caugiay", "longbien"]:
-			var t := start + rng.randf_range(4, 12)
-			while t < stop:
-				var p: Vector3 = a + dir * t + right * side * (w + sw * 0.55)
-				var th := rng.randf_range(4.5, 7.5)
-				kit.boxp(p + Vector3.UP * th * 0.5, Vector3(0.35, th, 0.35), Color("#5b4636"))
-				var leaf := Color("#4c7a3a").lerp(Color("#6f9a44"), rng.randf())
-				kit.blob(p + Vector3.UP * (th + 1.0), rng.randf_range(2.2, 3.4), leaf)
-				kit.blob(p + Vector3.UP * (th + 0.3) + dir * 1.2, rng.randf_range(1.6, 2.4), leaf.darkened(0.1))
-				t += rng.randf_range(14.0, 24.0)
-		# xe máy dựng trên vỉa hè, ghế nhựa quán trà đá, hàng rong, đồ Tết
-		if ed.kind != CityMap.Kind.BRIDGE:
-			var t2 := start + rng.randf_range(0, 8)
-			while t2 < stop - 2.0:
-				var base: Vector3 = a + dir * t2 + right * side * (w + sw * 0.6 if ed.kind != CityMap.Kind.ALLEY else w - 0.6)
-				var roll := rng.randf()
-				if roll < 0.45:
-					var n := rng.randi_range(2, 6)
-					for i in n:
-						Props.parked_bike(kit, base + dir * i * 0.8 + Vector3.UP * (0.16 if ed.kind != CityMap.Kind.ALLEY else 0.03), atan2(right.x, right.z) * side, rng)
-					t2 += n * 0.8
-				elif roll < 0.6:
-					Props.tea_stall(kit, base + Vector3.UP * 0.16, rng)
-				elif roll < 0.7:
-					Props.vendor(kit, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
-				elif roll < 0.8:
-					Props.tet_plant(kit, base + Vector3.UP * 0.16, rng)
-				elif roll < 0.86 and dist in ["phoco", "dongda"]:
-					Props.flower_bike(kit, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
-				t2 += rng.randf_range(6.0, 14.0)
-	# dây đèn lồng giăng ngang phố cổ ngày Tết
+	var curb_off: float = w + 0.45 if ed.kind != CityMap.Kind.ALLEY else w + 0.3
+	var prev := Vector3.INF
+	var s := start + rng.randf_range(0.0, 6.0)
+	while s < stop:
+		var p: Vector3 = a + dir * s + right * side * curb_off
+		# cột điện bê tông với chùm dây
+		var h := 8.5
+		kit.cylinder(p, 0.15, h, pole_col, 7)
+		kit.boxp(p + Vector3.UP * (h - 1.0), Vector3(1.4, 0.15, 0.15), pole_col, atan2(dir.x, dir.z) + PI * 0.5)
+		if rng.randf() < 0.35:
+			kit.cylinder(p + Vector3.UP * 5.8 + right * side * 0.3, 0.35, 0.9, Color("#3b3b3b"), 5) # cuộn dây
+		if prev != Vector3.INF:
+			for wi in 5:
+				var off = Vector3.UP * (h - 1.2 - wi * 0.35) + right * side * (wi - 2) * 0.12
+				fine.wire(prev + off, p + off, 0.4 + wi * 0.12, Color("#1d1d1d"), 0.025, 4)
+		prev = p
+		# đèn đường trên đường chính
+		if ed.kind == CityMap.Kind.MAIN and rng.randf() < 0.5:
+			var lp = p + Vector3.UP * 7.2 - right * side * 1.5
+			kit.boxp(lp, Vector3(0.5, 0.18, 1.0), Color("#ffe3a6"), atan2(dir.x, dir.z), 1.0)
+			lamps.append(lp)
+		s += rng.randf_range(22.0, 30.0)
+	# cây xanh vỉa hè
+	if ed.kind != CityMap.Kind.ALLEY and dist in ["dongda", "badinh", "tayho", "giaiphong", "caugiay", "longbien"]:
+		var t := start + rng.randf_range(4, 12)
+		while t < stop:
+			var p: Vector3 = a + dir * t + right * side * (w + sw * 0.55)
+			var th := rng.randf_range(4.5, 7.5)
+			kit.tree(p, th + 1.2, rng.randf_range(6.0, 8.5), rng)
+			kit.box(Transform3D(Basis(), p + Vector3.UP * 0.18), Vector3(1.0, 0.06, 1.0), Color("#5a4a3a"))
+			t += rng.randf_range(14.0, 24.0)
+	# xe máy dựng trên vỉa hè, ghế nhựa quán trà đá, hàng rong, đồ Tết
+	if ed.kind != CityMap.Kind.BRIDGE:
+		var t2 := start + rng.randf_range(0, 8)
+		while t2 < stop - 2.0:
+			var base: Vector3 = a + dir * t2 + right * side * (w + sw * 0.6 if ed.kind != CityMap.Kind.ALLEY else w - 0.6)
+			var roll := rng.randf()
+			if roll < 0.45:
+				var n := rng.randi_range(2, 6)
+				for i in n:
+					Props.parked_bike(fine, base + dir * i * 0.8 + Vector3.UP * (0.16 if ed.kind != CityMap.Kind.ALLEY else 0.03), atan2(right.x, right.z) * side, rng)
+				t2 += n * 0.8
+			elif roll < 0.6:
+				Props.tea_stall(fine, base + Vector3.UP * 0.16, rng)
+			elif roll < 0.7:
+				Props.vendor(fine, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
+			elif roll < 0.8:
+				Props.tet_plant(fine, base + Vector3.UP * 0.16, rng)
+			elif roll < 0.86 and dist in ["phoco", "dongda"]:
+				Props.flower_bike(fine, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
+			t2 += rng.randf_range(6.0, 14.0)
+
+func _build_lanterns(kit: MeshKit, e: int) -> void:
+	## Dây đèn lồng giăng ngang phố cổ ngày Tết.
+	var ed: Dictionary = map.edges[e]
+	var a: Vector3 = map.nodes[ed.a]
+	var b: Vector3 = map.nodes[ed.b]
+	var dir := (b - a).normalized()
+	var right := dir.cross(Vector3.UP)
+	var w: float = CityMap.WIDTH[ed.kind] * 0.5
+	var sw: float = CityMap.SIDEWALK[ed.kind]
+	var dist := map.district_at(Vector2(a.x, a.z))
+	var start := node_radius(ed.a) + 2.0
+	var stop := a.distance_to(b) - node_radius(ed.b) - 2.0
 	if dist == "phoco" and ed.kind == CityMap.Kind.STREET:
 		var t3 := start + 6.0
 		while t3 < stop - 4.0:

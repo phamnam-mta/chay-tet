@@ -18,6 +18,7 @@ var info_clock: Label
 var info_money: Label
 var info_stars: Label
 var energy_bar: ProgressBar
+var energy_word: Label
 var turn_panel: PanelContainer
 var turn_arrow: Label
 var turn_text: Label
@@ -119,6 +120,9 @@ func _build_info() -> void:
 	energy_bar.add_theme_stylebox_override("fill", UIKit.box(UIKit.GREEN, 5, Color(0, 0, 0, 0), 0, 0))
 	energy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	eh.add_child(energy_bar)
+	energy_word = UIKit.label("", 15, UIKit.MUTED)
+	energy_word.autowrap_mode = TextServer.AUTOWRAP_OFF
+	eh.add_child(energy_word)
 	v.add_child(eh)
 	status_label = UIKit.label("", 14, UIKit.MUTED)
 	status_label.custom_minimum_size = Vector2(250, 0)
@@ -304,7 +308,8 @@ func _process(delta: float) -> void:
 	info_money.text = Game.fmt_money(s.money)
 	info_stars.text = "★ %.2f · %d cuốc" % [Game.stars(), s.rides]
 	energy_bar.value = s.energy
-	(energy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = UIKit.GREEN if s.energy > 35 else (UIKit.GOLD if s.energy > 15 else UIKit.RED)
+	(energy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Game.energy_color()
+	energy_word.text = Game.energy_word()
 	speed_label.text = str(int(abs(bike.kmh())))
 	speed_label.modulate = Color("#ff6a5a") if bike.kmh() > 50.0 else Color.WHITE
 	_update_bubble(delta)

@@ -9,8 +9,11 @@
     const arch = p.archetype ? (cards.archetypes[p.archetype] || "") : "";
     const hist = (p.history || []).slice(-10).map(h => (h.who === "player" ? "Người lái: " : "Bạn: ") + String(h.text).slice(0, 300)).join("\n");
     const mood = p.mood >= 75 ? "đang khá hài lòng" : p.mood >= 50 ? "bình thường" : "đang khó chịu";
+    const sms = p.channel === "sms";
+    const rules = cards.rules.slice();
+    if (sms) rules[0] = "Bạn đóng vai MỘT người quen đang NHẮN TIN điện thoại với người lái (không ngồi trên xe). Chỉ viết đúng tin nhắn của nhân vật, ngắn, tự nhiên như người Việt nhắn tin. Không hứa cho tiền, không tự đổi số tiền nợ, không báo tin lớn (ốm nặng, qua đời, mất việc).";
     const system = [
-      cards.world, "", "LUẬT:", ...cards.rules.map(r => "- " + r), "",
+      cards.world, "", "LUẬT:", ...rules.map(r => "- " + r), "",
       "NHÂN VẬT: " + ch.persona + (arch ? " Kiểu khách: " + arch : ""),
       "Tên hiển thị: " + p.name + ". Người lái tên " + (p.player_name || "Tùng") + ".",
       "Thời điểm: ngày " + (p.day + 23) + " tháng Chạp, " + p.time + ". Tâm trạng hiện tại: " + mood + ".",

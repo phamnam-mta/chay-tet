@@ -14,6 +14,9 @@ var _t := 0.0
 var bike: Bike
 var kind := ""            # pickup | drop | stop
 var _walking := false
+var _look := {}
+var _female := false
+var _frames: Array[Mesh] = []
 
 func _ready() -> void:
 	_beam = MeshInstance3D.new()
@@ -52,7 +55,7 @@ func _ready() -> void:
 	_person.add_child(_body)
 	_arm = MeshInstance3D.new()
 	_arm.material_override = _mat
-	_arm.position = Vector3(0.27, 1.42, 0)
+	_arm.position = Vector3(0.18, 1.27, 0)
 	_person.add_child(_arm)
 	visible = false
 
@@ -100,24 +103,18 @@ func set_night(f: float) -> void:
 	_mat.set_shader_parameter("night", f)
 
 func _build_person(shirt: Color, hat: String, older: bool) -> void:
-	var kit := MeshKit.new()
-	var pants := Color("#39404d")
-	var skin := Color("#d39f78")
-	var hair := Color("#c9c5bd") if older else Color("#1c1c1c")
-	for sx in [-0.1, 0.1]:
-		kit.boxp(Vector3(sx, 0.42, 0), Vector3(0.15, 0.84, 0.19), pants)
-		kit.boxp(Vector3(sx, 0.05, 0.05), Vector3(0.15, 0.1, 0.3), Color("#20201f"))
-	kit.boxp(Vector3(0, 1.16, 0), Vector3(0.44, 0.64, 0.25), shirt)
-	kit.boxp(Vector3(-0.28, 1.13, 0), Vector3(0.12, 0.6, 0.14), shirt)
-	kit.boxp(Vector3(-0.28, 0.79, 0), Vector3(0.1, 0.12, 0.11), skin)
-	kit.boxp(Vector3(0, 1.63, 0), Vector3(0.22, 0.27, 0.22), skin)
-	kit.boxp(Vector3(0, 1.79, -0.02), Vector3(0.25, 0.09, 0.26), hair)
-	if hat == "non":
-		kit.cone(Vector3(0, 1.8, 0), 0.4, 0.28, Color("#e7d9a8"), 10)
-	_body.mesh = kit.to_mesh()
+	_look = {"shirt": shirt, "non": hat == "non", "female": hat == "non" or _female, "hair": Color("#c9c5bd") if older else Color("#1c1917"), "wave": true, "q": 10}
+	_frames.clear()
+	for i in 9:       # khung 0 đứng, 1..8 bước đi
+		var kit := MeshKit.new()
+		Figure.add(kit, Transform3D(), _look.merged({"pose": "stand" if i == 0 else "walk", "step": (i - 1) / 8.0}))
+		_frames.append(kit.to_mesh())
+	_body.mesh = _frames[0]
 	var ak := MeshKit.new()
-	ak.boxp(Vector3(0, 0.27, 0), Vector3(0.12, 0.54, 0.14), shirt)
-	ak.boxp(Vector3(0, 0.6, 0), Vector3(0.11, 0.15, 0.09), skin)
+	var t := Transform3D()
+	ak.limb(t, Vector3.ZERO, Vector3(0.03, -0.24, 0), 0.062, 0.05, shirt, 10)
+	ak.limb(t, Vector3(0.03, -0.24, 0), Vector3(0.0, -0.46, 0.03), 0.047, 0.036, shirt, 10)
+	ak.sq(Transform3D(Basis(), Vector3(0, -0.51, 0.03)), Vector3(0.042, 0.055, 0.03), 1.0, Color("#d9a27c"), 10, 5)
 	_arm.mesh = ak.to_mesh()
 
 func _process(delta: float) -> void:
@@ -136,9 +133,10 @@ func _process(delta: float) -> void:
 		to.y = 0
 		_person.rotation.y = atan2(to.x, to.z)
 		if _walking:
-			_arm.rotation.z = PI
+			_arm.rotation = Vector3(sin(_t * 8.0) * 0.4, 0, 0)
 			if to.length() > 0.7:
 				_person.position += to.normalized() * min(3.2 * delta, to.length())
-				_person.position.y = 0.05 * absf(sin(_t * 11.0))
+				_body.mesh = _frames[1 + int(_t * 10.0) % 8]
 		else:
-			_arm.rotation.z = -0.35 + 0.45 * sin(_t * 7.0)
+			_body.mesh = _frames[0]
+			_arm.rotation = Vector3(-0.1, 0, PI - 0.55 + 0.35 * sin(_t * 7.0))      # giơ tay vẫy

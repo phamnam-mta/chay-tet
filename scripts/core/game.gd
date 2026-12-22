@@ -7,6 +7,7 @@ signal toast(text: String)
 signal phase_changed(day: int, phase: String)
 signal money_changed(delta: int, reason: String)
 signal message_in(msg: Dictionary)
+signal effect(text: String, good: bool)      # báo hậu quả lên màn hình
 
 const DAY_LABELS := ["23 tháng Chạp", "24 tháng Chạp", "25 tháng Chạp", "26 tháng Chạp", "27 tháng Chạp",
 	"28 tháng Chạp", "29 tháng Chạp", "30 Tết"]
@@ -45,7 +46,7 @@ func new_game(name: String = "Tùng", home: String = "Nam Định", call_idx: in
 		"clock": 6 * 60 + 30,
 		"money": 650000,
 		"rent_debt": 700000,          # phần tiền nhà còn nợ chủ trọ
-		"energy": 85.0,
+		"energy": 70.0,
 		"bike_hp": 100.0,             # độ bền xe: va chạm thì giảm, sửa trong mục Mua sắm
 		"stars_sum": 4.6 * 20.0,      # coi như đã có 20 cuốc trước đó, trung bình 4.6
 		"stars_n": 20,
@@ -59,7 +60,7 @@ func new_game(name: String = "Tùng", home: String = "Nam Định", call_idx: in
 		"items": [],
 		"known_alleys": {},
 		"regulars": {},
-		"rel": {"dat": 10, "son": 10, "khoa": 0, "me": 20},
+		"rel": {"dat": 10, "son": 10, "khoa": 0, "me": 20, "chu": 10},
 		"flags": {},
 		"notebook": [],
 		"messages": [],
@@ -103,7 +104,12 @@ func minutes_left_in_phase() -> int:
 
 func advance(minutes: float) -> void:
 	s.clock += minutes
-	s.energy = max(0.0, s.energy - minutes * 0.045)
+	# nhịn ăn sáng thì buổi sáng mệt nhanh hơn
+	var hungry: bool = s.phase == "sang" and not s.get("ate", true)
+	var was: float = s.energy
+	s.energy = maxf(0.0, was - minutes * (0.085 if hungry else 0.055))
+	if was >= 30.0 and s.energy < 30.0:
+		effect.emit("Bạn bắt đầu mệt. Dưới 20 sức là tay lái chao, nhớ ăn hoặc nghỉ", false)
 	changed.emit()
 
 func _process(delta: float) -> void:
@@ -172,8 +178,25 @@ func add_rating(st: int) -> void:
 func add_rep(v: int) -> void:
 	s.reputation = clamp(s.reputation + v, -100, 100)
 
+const REL_NAMES := {"dat": "Đạt", "son": "Sơn", "chu": "Cô chủ trọ"}
+
 func add_rel(who: String, v: int) -> void:
 	s.rel[who] = clamp(s.rel.get(who, 0) + v, -100, 100)
+	if v != 0 and (REL_NAMES.has(who) or who == "me"):
+		var n: String = REL_NAMES.get(who, str(s.mom).capitalize())
+		effect.emit(n + ((" vui hơn" if who in ["me", "chu"] else " quý bạn hơn") if v > 0 else " không vui"), v > 0)
+
+func add_energy(v: float) -> void:
+	s.energy = clampf(s.energy + v, 0.0, 100.0)
+	effect.emit("Sức %+d  (còn %d, %s)" % [int(v), int(s.energy), energy_word()], v > 0)
+	changed.emit()
+
+func energy_word() -> String:
+	var e: float = s.energy
+	return "khỏe" if e >= 55.0 else ("ổn" if e >= 30.0 else ("mệt" if e >= 20.0 else "kiệt sức"))
+
+func energy_color() -> Color:
+	return UIKit.GREEN if s.energy >= 55.0 else (UIKit.GOLD if s.energy >= 30.0 else UIKit.RED)
 
 # ------------------------------------------------------------------ cờ, sổ tay
 func flag(k: String) -> bool:
@@ -275,7 +298,7 @@ func import_code(code: String) -> bool:
 
 func _fix_types(d: Dictionary) -> void:
 	# JSON đọc số nguyên thành số thực: đổi lại các trường cần là số nguyên
-	for k in ["day", "money", "rent_debt", "stars_n", "reputation", "rides", "helped", "free_rides", "fines", "earned_total", "ai_turns_day", "seed"]:
+	for k in ["day", "money", "rent_debt", "stars_n", "reputation", "rides", "helped", "free_rides", "fines", "earned_total", "son_woken", "son_late", "banh", "rent_promise", "ai_turns_day", "seed"]:
 		if d.has(k):
 			d[k] = int(d[k])
 	for k in d.get("rel", {}):

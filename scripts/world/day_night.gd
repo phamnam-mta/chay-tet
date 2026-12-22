@@ -20,13 +20,16 @@ func _ready() -> void:
 	sun.shadow_blur = 1.2
 	add_child(sun)
 	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sky_cover = load("res://assets/textures/may.png")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.7
+	# màu nền tự tính theo giờ: không trễ, và máy khỏi dựng lại ảnh phản chiếu bầu trời mỗi khung hình
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.fog_sky_affect = 0.12
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.92
 	env.fog_enabled = true
@@ -73,11 +76,11 @@ func update_time(minutes: float, day: int) -> void:
 	sun.rotation = Vector3(-max(0.12, elev) * 1.25, az + PI * 0.25, 0)
 	var warm = 1.0 - clamp(elev * 2.0, 0.0, 1.0)
 	sun.light_color = Color(1.0, 0.95, 0.88).lerp(Color(1.0, 0.68, 0.42), warm)
-	sun.light_energy = lerp(1.15, 0.0, night) * (0.55 if drizzle_today else 1.0)
+	sun.light_energy = lerp(1.25, 0.0, night) * (0.55 if drizzle_today else 1.0)
 	sun.shadow_enabled = night < 0.8
 	# bầu trời: ngày xám nhạt kiểu Hà Nội tháng Chạp, hoàng hôn cam, đêm xanh thẫm
-	var day_top := Color("#8fa9c4") if not drizzle_today else Color("#9aa3ab")
-	var day_hor := Color("#d9dccf") if not drizzle_today else Color("#c4c7c4")
+	var day_top := Color("#6f9cc9") if not drizzle_today else Color("#9aa3ab")
+	var day_hor := Color("#c3d3dc") if not drizzle_today else Color("#c4c7c4")
 	var dusk_top := Color("#4b5d86")
 	var dusk_hor := Color("#f0a46a")
 	var night_top := Color("#1b2440")
@@ -91,12 +94,15 @@ func update_time(minutes: float, day: int) -> void:
 	sky_mat.ground_horizon_color = hor.darkened(0.1)
 	sky_mat.ground_bottom_color = hor.darkened(0.4)
 	sky_mat.sun_angle_max = 20.0
+	var cl := Color(1, 1, 1).lerp(Color("#ffb98a"), warm).lerp(Color("#39405c"), night) * (0.75 if drizzle_today else 0.5)
+	sky_mat.sky_cover_modulate = Color(cl, 1.0)
 	env.fog_light_color = hor.lerp(Color("#1a1a24"), night * 0.6)
 	env.fog_density = 0.6
 	env.fog_depth_begin = 90.0 if drizzle_today else 140.0
 	env.fog_depth_end = 360.0 if drizzle_today else 440.0
-	env.ambient_light_energy = lerp(0.8, 1.5, night)
-	env.tonemap_exposure = lerp(0.92, 1.3, night)
+	env.ambient_light_color = hor.lerp(top, 0.3).lerp(Color(0.9, 0.86, 0.8), 0.35).lerp(Color(0.62, 0.6, 0.78), night)
+	env.ambient_light_energy = lerp(0.95, 0.34, night)
+	env.tonemap_exposure = lerp(1.0, 1.2, night)
 	wet = move_toward(wet, 1.0 if rain_amount > 0.1 else 0.0, 0.002)
 
 func set_rain(on: bool) -> void:

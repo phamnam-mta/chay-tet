@@ -113,6 +113,7 @@ func _ready() -> void:
 	street.setup(map, city, bike, traffic)
 	bike.street = street
 
+	add_child(Effects.new())
 	stage = Stage.new()
 	add_child(stage)
 	screens = Screens.new()
@@ -121,6 +122,7 @@ func _ready() -> void:
 	add_child(feed)
 	homelife = HomeDirector.new()
 	homelife.m = self
+	screens.home = homelife
 	add_child(homelife)
 
 	streets = StreetDirector.new()
@@ -149,6 +151,13 @@ func _ready() -> void:
 			add_child(hs)
 			hs.run()
 			return
+		if a == "--life-test":
+			Game.new_game()
+			var lt: Node = load("res://tools/life_test.gd").new()
+			lt.m = self
+			add_child(lt)
+			lt.run()
+			return
 		if a.begins_with("--stage-show="):
 			Game.new_game()
 			var sg: Node = load("res://tools/stage_show.gd").new()
@@ -156,6 +165,15 @@ func _ready() -> void:
 			sg.out = a.split("=")[1]
 			add_child(sg)
 			sg.run()
+			return
+		if a.begins_with("--view-show="):
+			Game.new_game()
+			_start_playing()
+			var vs: Node = load("res://tools/view_show.gd").new()
+			vs.m = self
+			vs.out = a.split("=")[1]
+			add_child(vs)
+			vs.run()
 			return
 		if a.begins_with("--street-show="):
 			Game.new_game()
@@ -603,7 +621,7 @@ func _week_fx(fx: Dictionary) -> void:
 		for f in (fx.flag if fx.flag is Array else [fx.flag]):
 			Game.set_flag(f)
 	if fx.has("energy"):
-		Game.s.energy = clamp(Game.s.energy + fx.energy, 0.0, 100.0)
+		Game.add_energy(fx.energy)
 	if fx.has("skip_to"):
 		Game.s.clock = max(Game.s.clock, float(fx.skip_to))
 	if fx.has("drank"):
@@ -640,7 +658,7 @@ func _next_phase() -> void:
 			Game.s.day += 1
 			Game.s.phase = "sang"
 			Game.s.clock = 6 * 60 + 30
-			Game.s.energy = 50.0 if night else 85.0
+			Game.s.energy = 45.0 if night else 70.0
 			Game.s.ai_turns_day = 0
 			_place_at("phongtro")
 			_build_near()

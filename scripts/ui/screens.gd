@@ -174,9 +174,8 @@ func _input(event: InputEvent) -> void:
 			return
 
 func _unhandled_input(event: InputEvent) -> void:
-	if current == "phone" and event.is_action_pressed("phone"):
-		close()
-		phone_closed.emit()
+	if current == "phone" and (event.is_action_pressed("phone") or event.is_action_pressed("pause")):
+		_put_phone_away()
 	elif current == "notebook" and event.is_action_pressed("notebook"):
 		close()
 	elif current == "pause" and event.is_action_pressed("pause"):
@@ -450,6 +449,9 @@ func show_intro() -> void:
 func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
 	current = "phone"
 	_offers = offers
+	_can_end = can_end
+	if tab != 1:
+		_on_thread = ""
 	var v := _phone_frame(["XeNhanh Tài xế", "Tin nhắn", "Ví Nhanh", "Mua sắm"][tab])
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -458,12 +460,16 @@ func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
 	var page: Control = [_app_rides, _app_msgs, _app_wallet, _shop_tab][tab].call(offers, can_end)
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(page)
+	if _on_thread != "":      # cuộn xuống tin mới nhất
+		await_scroll(sc)
 	# thanh ứng dụng
 	var unread: int = Game.s.messages.filter(func(m): return not m.read).size()
 	var nav := UIKit.hbox(8)
 	var names := ["Cuốc xe", "Tin nhắn" + (" (%d)" % unread if unread > 0 else ""), "Ví", "Mua sắm"]
 	for i in 4:
 		var k: int = i
+		if k in [0, 3] and phone_back.is_valid():
+			continue
 		var nb := UIKit.button(names[i], func(): show_phone(offers, can_end, k), 17)
 		nb.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nb.toggle_mode = true
@@ -472,9 +478,7 @@ func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
 		nav.add_child(nb)
 	v.add_child(nav)
 	var bot := UIKit.hbox(8)
-	bot.add_child(UIKit.button("Cất điện thoại (P)", func():
-		close()
-		phone_closed.emit(), 18))
+	bot.add_child(UIKit.button("Cất điện thoại (P)", _put_phone_away, 18))
 	if can_end:
 		bot.add_child(UIKit.button("Nghỉ, kết thúc buổi này", func():
 			close()
@@ -483,6 +487,12 @@ func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(bot)
+
+func await_scroll(sc: ScrollContainer) -> void:
+	for i in 2:
+		await get_tree().process_frame
+	if is_instance_valid(sc):
+		sc.scroll_vertical = 100000
 
 func _app_rides(offers: Array, _can_end: bool) -> Control:
 	var rides := UIKit.vbox(12)
@@ -504,6 +514,88 @@ func _app_rides(offers: Array, _can_end: bool) -> Control:
 	return rides
 
 var _thread := ""                  # cuộc trò chuyện đang mở trong mục Tin nhắn
+var _on_thread := ""               # đang hiện trên màn hình
+var _draft := ""
+var _can_end := true
+var phone_back := Callable()       # cất điện thoại xong quay lại đâu (trong phòng trọ)
+var home: HomeDirector
+
+func _put_phone_away() -> void:
+	close()
+	_on_thread = ""
+	_draft = ""
+	if phone_back.is_valid():
+		var cb := phone_back
+		phone_back = Callable()
+		cb.call()
+	else:
+		phone_closed.emit()
+
+func refresh_thread(who: String) -> void:
+	## Có tin mới đúng lúc đang mở cuộc trò chuyện đó thì vẽ lại.
+	if current == "phone" and _on_thread == who:
+		_thread = who
+		show_phone(_offers, _can_end, 1)
+
+func _app_thread(box: VBoxContainer, who: String) -> void:
+	_on_thread = who
+	var key := Chats.key(who)
+	var h := UIKit.hbox(10)
+	h.add_child(UIKit.button("←", func():
+		_on_thread = ""
+		show_phone(_offers, _can_end, 1), 20))
+	var hv := UIKit.vbox(0)
+	hv.add_child(UIKit.label(who, 22, UIKit.INK, true))
+	if key != "":
+		hv.add_child(UIKit.label(Chats.bond(key) + ("  ·  còn nợ %s" % Game.fmt_money(Game.s.rent_debt) if key == "chu" else ""), 15, UIKit.GOLD))
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(hv)
+	box.add_child(h)
+	var stamp := ""
+	for m in Game.s.messages.filter(func(x): return x.from == who).slice(-12):
+		var st2 := "%s  %s" % [_ds(m.day), m.clock]
+		if st2 != stamp:
+			stamp = st2
+			var sl := UIKit.label(st2, 13, UIKit.MUTED)
+			sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			box.add_child(sl)
+		box.add_child(_bubble(m.text, "", m.get("me", false))[0])
+		m.read = true
+	if key == "":
+		return
+	if home.typing.has(who):
+		box.add_child(_bubble("●  ●  ●", "", false, 14)[0])
+	else:
+		box.add_child(HSeparator.new())
+		for o in Chats.options(key):
+			var op: Dictionary = o
+			var note := ""
+			if op.fx.has("money"):
+				note = "   (−%s)" % Game.fmt_money(-op.fx.money)
+			var b := UIKit.button(Story.fill(op.t) + note, func():
+				home.reply(key, op)
+				refresh_thread(who), 18)
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(b)
+	var row := UIKit.hbox(8)
+	var e := LineEdit.new()
+	e.placeholder_text = "Tự gõ tin nhắn…"
+	e.max_length = 200
+	e.text = _draft
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.add_theme_font_size_override("font_size", 19)
+	e.text_changed.connect(func(t): _draft = t)
+	var send := func():
+		var t := e.text.strip_edges()
+		if t == "" or home.typing.has(who):
+			return
+		_draft = ""
+		home.free_text(key, t)
+		refresh_thread(who)
+	e.text_submitted.connect(func(_t): send.call())
+	row.add_child(e)
+	row.add_child(UIKit.button("Gửi", send, 19))
+	box.add_child(row)
 
 func _app_msgs(offers: Array, can_end: bool) -> Control:
 	var box := UIKit.vbox(10)
@@ -521,15 +613,15 @@ func _app_msgs(offers: Array, can_end: bool) -> Control:
 	if _thread != "" and _thread in names:
 		var who := _thread
 		_thread = ""
-		box.add_child(UIKit.button("←  " + who, func(): show_phone(offers, can_end, 1), 20))
-		for m in Game.s.messages.filter(func(x): return x.from == who).slice(-14):
-			box.add_child(UIKit.label("%s  %s" % [_ds(m.day), m.clock], 13, UIKit.MUTED))
-			box.add_child(_bubble(m.text, "", m.get("me", false))[0])
-			m.read = true
+		_app_thread(box, who)
 		return box
+	_on_thread = ""
+	for k in ["chu", "dat", "son", "me"]:       # danh bạ: nhắn trước cũng được
+		if not Chats.who(k) in names:
+			names.append(Chats.who(k))
 	for n in names:
 		var who: String = n
-		var m: Dictionary = last[n]
+		var m: Dictionary = last.get(n, {"clock": "", "text": "Chưa nhắn gì"})
 		var b := UIKit.button("%s%s   %s\n%s%s" % [n, "  ● %d mới" % unread[n] if unread.has(n) else "", m.clock, "Bạn: " if m.get("me", false) else "", m.text.left(52) + ("…" if m.text.length() > 52 else "")], func():
 			_thread = who
 			show_phone(offers, can_end, 1), 18)

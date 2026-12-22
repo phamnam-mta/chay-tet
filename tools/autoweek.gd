@@ -18,7 +18,7 @@ func _ready() -> void:
 	m.director.ride_finished.connect(func(r): done[r.ride.id] = r.stars; print("  cuốc ", r.ride.id, " sao ", r.stars, " điểm ", int(r.score), " trễ? ", int(r.components.ontime)))
 
 func _process(d: float) -> void:
-	var key := "%s %s %s %s" % [Game.s.day, Game.s.phase, m.director.state, m.screens.current]
+	var key := "%s %s %s %s" % [Game.s.day, Game.s.phase, m.director.state, str(m.screens.current, m.homelife.ui.busy if m.screens.current == "room" else "", m.homelife._ate, m.homelife._woke, m.homelife._looked)]
 	stuck = 0.0 if key != last else stuck + d
 	last = key
 	if stuck > 30.0:
@@ -41,7 +41,10 @@ func _process(d: float) -> void:
 	if m.screens.is_open():
 		m.screens.finish_telling()
 		var bs: Array = m.screens.root.find_children("*", "Button", true, false).filter(func(b): return not b.is_queued_for_deletion() and not b.disabled and b.is_visible_in_tree())
-		if m.screens.current == "phone": bs = bs.slice(0, 1) if rng.randf() < 0.75 else [bs[-1]]
+		if m.screens.current == "room":
+			m.homelife.ui._skip = true
+			if m.homelife.ui._goal >= 0: return
+		if m.screens.current == "phone" and m.screens._on_thread == "" and not m.screens.phone_back.is_valid(): bs = bs.slice(0, 1) if rng.randf() < 0.75 else [bs[-1]]
 		if keen and m.screens.current == "result": bs = [bs[-1]]
 		if keen and m.screens.current == "choice" and bs.size() == 3 and Game.s.day in [1, 4]: bs = [bs[-1]] if Game.s.day == 1 else [bs[0]]
 		if not bs.is_empty(): bs[rng.randi() % bs.size()].pressed.emit()

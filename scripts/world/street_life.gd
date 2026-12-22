@@ -28,6 +28,11 @@ func setup(m: CityMap, c: CityBuilder, b: Bike, t: Traffic) -> void:
 	bike = b
 	traffic = t
 	rng.randomize()
+	process_mode = Node.PROCESS_MODE_ALWAYS      # dựng sẵn cả khi đang ở màn hình đầu; đi lại vẫn dừng theo Game.paused
+	for k in ["nguoi", "sinhvien", "bacu", "ganhhang"]:
+		for v in 4:
+			for f in range(-1, STEPS):
+				_warm.append([k, v, f])
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/city.gdshader")
 	_mat.set_shader_parameter("wall_tex_amount", 0.0)
@@ -41,52 +46,60 @@ func clear() -> void:
 	ents.clear()
 	traffic.obstacles.clear()
 
-func _mesh_for(kind: String) -> Mesh:
-	var v := rng.randi() % 4
-	var key := kind + str(v)
+const STEPS := 8
+const STILL := ["cho", "oto"]
+
+func _mesh_for(kind: String, v: int, frame: int = -1) -> Mesh:
+	## frame -1 là đứng, 0..7 là nhịp bước đi.
+	var step := frame / float(STEPS) if frame >= 0 else -1.0
+	var look := kind + str(v)
+	var key := look + "|" + str(frame)
 	if _meshes.has(key):
 		return _meshes[key]
 	var kit := MeshKit.new()
 	var r := RandomNumberGenerator.new()
-	r.seed = hash(key)
+	r.seed = hash(look)
 	match kind:
 		"bacu":
-			Props.person(kit, Vector3.ZERO, 0.0, r, false, "non")
+			Props.person(kit, Vector3.ZERO, 0.0, r, false, "non", step)
 			kit.boxp(Vector3(0.34, 0.5, 0.2), Vector3(0.05, 1.0, 0.05), Color("#8a6a3a"))
 			kit.boxp(Vector3(-0.34, 0.6, 0.1), Vector3(0.28, 0.32, 0.18), Color("#c0392b"))
 		"ganhhang":
-			Props.vendor(kit, Vector3.ZERO, 0.0, r)
+			Props.vendor(kit, Vector3.ZERO, 0.0, r, step)
 		"sinhvien":
-			Props.person(kit, Vector3.ZERO, 0.0, r)
+			Props.person(kit, Vector3.ZERO, 0.0, r, false, "", step)
 			kit.boxp(Vector3(0, 1.2, -0.22), Vector3(0.34, 0.46, 0.18), Color("#2c7bd6"))
 			for s in [-1.0, 1.0]:
-				kit.boxp(Vector3(0.14 * s, 1.64, 0), Vector3(0.06, 0.13, 0.13), Color("#f4f4f2"))
+				kit.sq(Transform3D(Basis(), Vector3(0.135 * s, 1.52, 0.03)), Vector3(0.025, 0.05, 0.045), 0.9, Color("#f4f4f2"), 7, 4)
 		"cho":
 			var col: Color = [Color("#c98a3c"), Color("#6b4a2c"), Color("#e9ddc4"), Color("#2b2624")][v]
-			kit.boxp(Vector3(0, 0.42, 0), Vector3(0.24, 0.26, 0.66), col)
-			kit.boxp(Vector3(0, 0.62, 0.4), Vector3(0.2, 0.2, 0.26), col)
-			kit.boxp(Vector3(0, 0.57, 0.56), Vector3(0.1, 0.09, 0.12), col.darkened(0.3))
-			kit.boxp(Vector3(0, 0.62, -0.38), Vector3(0.06, 0.28, 0.06), col)
-			for x in [-0.08, 0.08]:
-				kit.boxp(Vector3(x, 0.76, 0.36), Vector3(0.06, 0.1, 0.05), col.darkened(0.3))
+			var t := Transform3D()
+			kit.sq(Transform3D(Basis(), Vector3(0, 0.42, 0)), Vector3(0.12, 0.14, 0.34), 0.85, col, 10, 6)
+			kit.sq(Transform3D(Basis(), Vector3(0, 0.62, 0.38)), Vector3(0.1, 0.1, 0.12), 0.95, col, 10, 6)
+			kit.sq(Transform3D(Basis(), Vector3(0, 0.585, 0.5)), Vector3(0.05, 0.045, 0.08), 0.9, col.darkened(0.3), 8, 5)
+			kit.limb(t, Vector3(0, 0.5, 0.24), Vector3(0, 0.6, 0.34), 0.085, 0.075, col)
+			kit.limb(t, Vector3(0, 0.5, -0.32), Vector3(0, 0.76, -0.46), 0.03, 0.018, col)
+			for x in [-0.07, 0.07]:
+				kit.limb(t, Vector3(x, 0.69, 0.35), Vector3(x * 1.3, 0.77, 0.33), 0.03, 0.015, col.darkened(0.3), 5)
 				for z in [-0.24, 0.24]:
-					kit.boxp(Vector3(x, 0.15, z), Vector3(0.07, 0.3, 0.07), col.darkened(0.1))
+					kit.limb(t, Vector3(x, 0.36, z), Vector3(x, 0.04, z + 0.02), 0.045, 0.028, col.darkened(0.1), 6)
 		"oto":
 			_meshes[key] = Models.car([Color("#f4f4f2"), Color("#1f1f22"), Color("#a7adb3"), Color("#22507a")][v])
 			return _meshes[key]
 		_:
-			Props.person(kit, Vector3.ZERO, 0.0, r)
+			Props.person(kit, Vector3.ZERO, 0.0, r, false, "", step)
 	_meshes[key] = kit.to_mesh()
 	return _meshes[key]
 
 func spawn(kind: String, state: String, pos: Vector3, to: Vector3, speed: float) -> Dictionary:
 	var n := MeshInstance3D.new()
-	n.mesh = _mesh_for(kind)
+	var v := rng.randi() % 4
+	n.mesh = _mesh_for(kind, v)
 	n.material_override = _mat
 	add_child(n)
 	var d := to - pos
 	d.y = 0.0
-	var e := {"node": n, "kind": kind, "state": state, "pos": pos, "to": to, "dir": d.normalized(), "speed": speed,
+	var e := {"node": n, "kind": kind, "v": v, "state": state, "pos": pos, "to": to, "dir": d.normalized(), "speed": speed,
 		"t": rng.randf() * 3.0, "wait": rng.randf_range(0.3, 1.2), "r": 1.0 if kind == "oto" else 0.35, "after": Vector3.ZERO,
 		"thanked": false, "scared": false, "hurry": 1.0, "leave": -1.0}
 	ents.append(e)
@@ -191,12 +204,21 @@ func _draw(e: Dictionary, bob: float) -> void:
 	if e.state == "fallen":
 		b = b * Basis(Vector3.RIGHT, -0.9)      # ngồi bệt, ngả ra sau
 		y = 0.05
-	elif bob > 0.0:
+	elif bob > 0.0 and not e.kind in STILL:
+		e.node.mesh = _mesh_for(e.kind, e.v, int(e.t * bob * STEPS / TAU) % STEPS)
+	elif bob > 0.0 and e.kind == "cho":
 		b = b * Basis(Vector3.BACK, sin(e.t * bob) * 0.05)
 		y = absf(sin(e.t * bob)) * 0.05
+	if bob == 0.0 and not e.kind in STILL:
+		e.node.mesh = _mesh_for(e.kind, e.v)
 	e.node.transform = Transform3D(b, e.pos + Vector3.UP * y)
 
+var _warm: Array = []        # khung bước đi cần dựng sẵn, mỗi khung hình làm một cái
+
 func _process(delta: float) -> void:
+	if not _warm.is_empty():
+		var w: Array = _warm.pop_back()
+		_mesh_for(w[0], w[1], w[2])
 	if map == null or Game.paused:
 		return
 	_t -= delta

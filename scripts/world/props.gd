@@ -11,28 +11,49 @@ const SKIN := [Color("#e0b48f"), Color("#d39f78"), Color("#c68b63"), Color("#e8c
 static func parked_bike(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	var col: Color = BIKE_COLS[rng.randi() % BIKE_COLS.size()]
-	kit.box(Transform3D(b, p + Vector3.UP * 0.55), Vector3(0.3, 0.45, 1.25), col)
-	kit.box(Transform3D(b, p + b * Vector3(0, 0.86, -0.15)), Vector3(0.28, 0.12, 0.7), Color("#1b1b1b"))
-	kit.box(Transform3D(b, p + b * Vector3(0, 0.3, 0.62)), Vector3(0.09, 0.56, 0.56), Color("#151515"))
-	kit.box(Transform3D(b, p + b * Vector3(0, 0.3, -0.62)), Vector3(0.09, 0.56, 0.56), Color("#151515"))
-	kit.box(Transform3D(b, p + b * Vector3(0, 1.0, 0.62)), Vector3(0.62, 0.05, 0.05), Color("#444444"))
+	kit.add_arrays(_parked(col), Transform3D(b, p))
 
-static func person(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator, sitting: bool = false, hat: String = "") -> void:
-	var b := Basis(Vector3.UP, yaw)
-	var shirt: Color = SHIRT[rng.randi() % SHIRT.size()]
-	var pants: Color = PANTS[rng.randi() % PANTS.size()]
-	var skin: Color = SKIN[rng.randi() % SKIN.size()]
-	var hip := 0.45 if sitting else 0.85
+static var _parked_cache := {}
+
+static func _parked(col: Color) -> ArrayMesh:
+	## Xe máy dựng vỉa hè: rất nhiều nên giữ ít mặt.
+	if not _parked_cache.has(col):
+		var k := MeshKit.new()
+		var t := Transform3D()
+		for z in [0.62, -0.6]:
+			k.wheel(t, Vector3(0, 0.28, z), 0.28, 0.09, Color("#17181a"), 9)
+		k.sq(Transform3D(Basis(), Vector3(0, 0.56, -0.35)), Vector3(0.16, 0.2, 0.46), 0.7, col, 8, 4)
+		k.sq(Transform3D(Basis(), Vector3(0, 0.8, -0.28)), Vector3(0.14, 0.07, 0.44), 0.7, Color("#211d1b"), 7, 4)
+		k.sq(Transform3D(Basis(Vector3.RIGHT, -0.32), Vector3(0, 0.68, 0.42)), Vector3(0.17, 0.34, 0.07), 0.7, col, 8, 4)
+		k.limb(t, Vector3(-0.3, 1.0, 0.46), Vector3(0.3, 1.0, 0.46), 0.022, 0.022, Color("#2a2a2c"), 5)
+		k.sq(Transform3D(Basis(), Vector3(0, 0.97, 0.52)), Vector3(0.1, 0.08, 0.08), 0.8, col.darkened(0.15), 6, 4)
+		_parked_cache[col] = k.to_mesh()
+	return _parked_cache[col]
+
+static var _person_cache := {}
+
+static func person(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator, sitting: bool = false, hat: String = "", step: float = -1.0) -> void:
+	## Mười hai người mẫu cho mỗi tư thế, dựng một lần rồi chép lại: rẻ khi phố đông.
+	var v := rng.randi() % 12
+	var key := "%d|%s|%s|%.3f" % [v, sitting, hat, step]
+	if not _person_cache.has(key):
+		var r := RandomNumberGenerator.new()
+		r.seed = 100 + v * 7
+		var o := {"shirt": SHIRT[r.randi() % SHIRT.size()], "pants": PANTS[r.randi() % PANTS.size()], "skin": SKIN[r.randi() % SKIN.size()],
+			"female": hat == "non" or r.randf() < 0.45, "non": hat == "non", "mask": r.randf() < 0.2, "short_sleeve": r.randf() < 0.15, "q": 6}
+		if step >= 0.0:
+			o.pose = "walk"
+			o.step = step
+		elif sitting:
+			o.pose = "stool"
+		var k := MeshKit.new()
+		k.detail = 0.8
+		Figure.add(k, Transform3D(), o)
+		_person_cache[key] = k.to_mesh()
 	if sitting:
-		kit.box(Transform3D(b, p + b * Vector3(0, 0.38, -0.22)), Vector3(0.34, 0.16, 0.5), pants)
-		kit.box(Transform3D(b, p + b * Vector3(0, 0.2, -0.45)), Vector3(0.3, 0.4, 0.14), pants)
-	else:
-		kit.box(Transform3D(b, p + Vector3.UP * 0.42), Vector3(0.32, 0.84, 0.2), pants)
-	kit.box(Transform3D(b, p + Vector3.UP * (hip + 0.32)), Vector3(0.42, 0.62, 0.24), shirt)
-	kit.box(Transform3D(b, p + Vector3.UP * (hip + 0.78)), Vector3(0.22, 0.26, 0.22), skin)
-	kit.box(Transform3D(b, p + Vector3.UP * (hip + 0.93)), Vector3(0.24, 0.08, 0.24), Color("#1c1c1c"))
-	if hat == "non":
-		kit.cone(p + Vector3.UP * (hip + 0.92), 0.38, 0.28, Color("#e7d9a8"), 8)
+		p.y -= 0.06
+		yaw += PI      # chỗ gọi cũ đặt người ngồi quay lưng lại
+	kit.add_arrays(_person_cache[key], Transform3D(Basis(Vector3.UP, yaw), p))
 
 static func tea_stall(kit: MeshKit, p: Vector3, rng: RandomNumberGenerator) -> void:
 	var stool := Color("#d6342b") if rng.randf() < 0.6 else Color("#2c7bd6")
@@ -45,8 +66,8 @@ static func tea_stall(kit: MeshKit, p: Vector3, rng: RandomNumberGenerator) -> v
 			person(kit, q + Vector3.UP * 0.05, a + PI * 0.5, rng, true)
 	kit.cylinder(p + Vector3(0, 0.4, 0), 0.08, 0.2, Color("#d9cfa0"), 5)
 
-static func vendor(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator) -> void:
-	person(kit, p, yaw, rng, false, "non")
+static func vendor(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator, step: float = -1.0) -> void:
+	person(kit, p, yaw, rng, false, "non", step)
 	var b := Basis(Vector3.UP, yaw)
 	kit.box(Transform3D(b, p + Vector3.UP * 1.35), Vector3(0.05, 0.05, 1.9), Color("#8a6a3a"))
 	var goods: Color = [Color("#e9c46a"), Color("#f4a261"), Color("#9bc53d"), Color("#e76f51")][rng.randi() % 4]

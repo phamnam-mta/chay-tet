@@ -504,7 +504,7 @@ func _apply(fx: Dictionary) -> void:
 	if fx.has("deadline"):
 		ride.deadline += fx.deadline
 	if fx.has("energy"):
-		Game.s.energy = clamp(Game.s.energy + fx.energy, 0.0, 100.0)
+		Game.add_energy(fx.energy)
 	if fx.has("msg"):
 		Game.add_message(fx.msg.from, Story.fill(fx.msg.text))
 	if fx.has("helped"):
@@ -708,7 +708,9 @@ func score_now() -> float:
 	for k in w:
 		tot += c[k] * w[k]
 		ws += w[k]
-	return tot / max(0.001, ws)
+	# khỏe thì lái êm, tỉnh táo; mệt thì khách cũng thấy
+	var tired := 3.0 if Game.s.energy >= 55.0 else (0.0 if Game.s.energy >= 30.0 else -5.0)
+	return clampf(tot / max(0.001, ws) + tired, 0.0, 100.0)
 
 func _finish(kicked: bool = false) -> void:
 	if state == "idle" or state == "done":
