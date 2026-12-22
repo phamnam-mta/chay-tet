@@ -4,11 +4,15 @@ Cách dùng:
   godot --headless -- --check-story --dump-voice=/đường/dẫn/voice.json
   python3 tools/make_voices.py /đường/dẫn/voice.json [--limit N] [--only hung,linh]
 Khóa: đọc từ biến môi trường GEMINI_API_KEY nếu có; trong phiên đám mây thì proxy tự gắn khóa
-(Network secret cho generativelanguage.googleapis.com). Không ghi khóa vào tệp nào.
+(Network secret cho aiplatform.googleapis.com nếu là key Google Cloud, hoặc
+generativelanguage.googleapis.com nếu là key AI Studio; header x-goog-api-key). Không ghi khóa vào tệp nào.
 Tệp đã có thì bỏ qua, nên chạy lại chỉ thu phần còn thiếu."""
 import sys, os, json, base64, time, subprocess, urllib.request, urllib.error, re
 from concurrent.futures import ThreadPoolExecutor
 API = "https://generativelanguage.googleapis.com/v1beta/"
+# Key tạo ở console.cloud.google.com (Vertex / Agent Platform) dùng cổng này, tính tiền qua Google Cloud:
+VERTEX = "https://aiplatform.googleapis.com/v1/publishers/google/"
+VERTEX_MODELS = ["gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-tts"]
 MODEL = os.environ.get("GEMINI_TTS_MODEL", "")
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "voice")
 # giọng Gemini + cách nói cho từng nhân vật
@@ -45,6 +49,24 @@ def call(path, body=None):
     r = urllib.request.Request(API + path, json.dumps(body).encode() if body else None, h)
     return json.load(urllib.request.urlopen(r, timeout=90))
 
+def pick_vertex():
+    """Thử cổng Vertex bằng một câu rất ngắn; trả về tên model dùng được, hoặc rỗng."""
+    global API
+    old, API = API, VERTEX
+    for m in ([MODEL] if MODEL else VERTEX_MODELS):
+        try:
+            call(f"models/{m}:generateContent", request("Chào anh.", "Puck"))
+            return m
+        except urllib.error.HTTPError as e:
+            print("Vertex", m, "HTTP", e.code, json.loads(e.read() or b"{}").get("error", {}).get("message", "")[:200])
+            if e.code == 401: break
+    API = old
+    return ""
+
+def request(text, voice):
+    return {"contents": [{"role": "user", "parts": [{"text": text}]}],
+            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+
 def pick_model():
     names = [m["name"].split("/")[-1] for m in call("models?pageSize=1000")["models"]]
     tts = sorted(n for n in names if "tts" in n)
@@ -56,8 +78,7 @@ def make(x):
     out = os.path.join(OUT, x["file"])
     if os.path.exists(out): return "có sẵn"
     voice, style = V[x["voice"]]
-    body = {"contents": [{"parts": [{"text": f"Đọc câu sau bằng tiếng Việt, tự nhiên như đang nói chuyện trên xe máy ({style}). Chỉ đọc câu này: {x['text']}"}]}],
-            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+    body = request(f"Đọc câu sau bằng tiếng Việt, tự nhiên như đang nói chuyện trên xe máy ({style}). Chỉ đọc câu này: {x['text']}", voice)
     for k in range(6):
         try:
             d = call(f"models/{MODEL}:generateContent", body)["candidates"][0]["content"]["parts"][0]["inlineData"]
@@ -84,7 +105,7 @@ if __name__ == "__main__":
     miss = {x["voice"] for x in items} - set(V)
     assert not miss, miss
     os.makedirs(OUT, exist_ok=True)
-    MODEL = MODEL or pick_model(); print("dùng", MODEL, "·", len(items), "câu")
+    MODEL = pick_vertex() or MODEL or pick_model(); print("dùng", MODEL, "·", len(items), "câu")
     from collections import Counter; c = Counter()
     with ThreadPoolExecutor(4) as ex:
         for r in ex.map(make, items):
