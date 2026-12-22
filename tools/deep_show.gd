@@ -12,7 +12,7 @@ func run() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Game.new_game()
 	Game.s.roles = {"t_link": "khoa", "liar": "dat"}
-	for f in ["medat_met", "mom_truth", "hung_wage", "son_dated", "ve_bought", "t_carry", "hung_sign", "bring_son", "bo_biet", "linh_told", "khoa_self", "dat_mom_true", "son_gf_true", "xuong_khong"]: Game.set_flag(f)
+	for f in ["medat_met", "mom_truth", "hung_wage", "son_dated", "ve_bought", "t_carry", "hung_sign", "bring_son", "bo_biet", "linh_told", "khoa_self", "dat_mom_true", "son_noi_bua", "xuong_khong"]: Game.set_flag(f)
 	Game.s.promises.ve = true
 	m.playing = true
 	for id in ["d1_xuong", "d6_boa", "d6_luong", "d6_congan"]:

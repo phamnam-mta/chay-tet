@@ -5,6 +5,9 @@ extends CanvasLayer
 
 signal new_game_requested(name: String, home: String, call_idx: int)
 signal continue_requested
+signal free_requested
+signal quit_requested
+signal hour_requested(h: float)
 signal offer_chosen(offer: Dictionary)
 signal phone_closed
 signal result_closed(waited: bool)
@@ -367,6 +370,9 @@ func show_title(has_save: bool) -> void:
 			close()
 			continue_requested.emit(), 26))
 	v.add_child(UIKit.button("Tôi đã đủ 18 tuổi, vào game mới" + (" (thay lượt đang chơi)" if has_save else ""), func(): show_intro(), 26))
+	v.add_child(UIKit.button("Chạy tự do   (không cốt truyện, không tính ngày, chỉ có xe và phố)", func():
+		close()
+		free_requested.emit(), 22))
 	var ai := UIKit.label("Chế độ hội thoại: " + {"artifact": "AI qua trang web", "proxy": "AI qua máy chủ", "offline": "câu viết sẵn (không có AI)"}.get(AI.mode, AI.mode), 15, UIKit.MUTED)
 	v.add_child(ai)
 	v.add_child(UIKit.label("Lái bằng WASD hoặc phím mũi tên · 1 2 3 chọn câu trả lời · T trò chuyện · P điện thoại · H còi · Tay cầm cũng dùng được.", 15, UIKit.MUTED))
@@ -503,6 +509,10 @@ func _app_rides(offers: Array, _can_end: bool) -> Control:
 	var sg := Game.surge()
 	if sg > 1.05:
 		rides.add_child(UIKit.label("Giá đang tăng ×%.1f vì đông khách" % sg, 17, UIKit.GOLD))
+	if WildDirector.nick() != "" and WildDirector.level() > 0:
+		rides.add_child(UIKit.label("Biệt danh trên mạng: “%s” · chạy êm vài cuốc là người ta quên" % WildDirector.nick(), 17, UIKit.MUTED))
+	if WildDirector.locked():
+		rides.add_child(UIKit.label("Tài khoản XeNhanh đang tạm khóa. Vẫn có việc chở hàng trả tiền mặt%s." % (" và khách quen gọi thẳng" if not Game.s.regulars.is_empty() else ""), 18, UIKit.RED))
 	for o in offers:
 		var ob: Dictionary = o
 		var d: float = ob.pickup_pos.distance_to(ob.drop_pos) * 1.3
@@ -718,6 +728,16 @@ func show_pause() -> void:
 	current = "pause"
 	var v := _sheet("Tạm dừng", 820)
 	v.add_child(UIKit.button("Chơi tiếp (Esc)", close, 22))
+	var free: bool = Game.s.get("free", false)
+	if free:
+		var hr := UIKit.hbox(12)
+		hr.add_child(UIKit.label("Đổi giờ", 19))
+		for h in [["Sáng", 8.0], ["Trưa", 12.5], ["Chiều tà", 17.2], ["Tối", 20.0], ["Khuya", 1.0]]:
+			hr.add_child(UIKit.button(h[0], func():
+				hour_requested.emit(h[1])
+				close(), 18))
+		v.add_child(hr)
+		v.add_child(UIKit.button("Về màn hình chính", func(): quit_requested.emit(), 20))
 	var vol := HSlider.new()
 	vol.min_value = -30
 	vol.max_value = 6
@@ -766,6 +786,8 @@ func show_pause() -> void:
 	assist_cb.button_pressed = Game.s.get("assist", false)
 	assist_cb.toggled.connect(func(on): Game.s.assist = on)
 	v.add_child(assist_cb)
+	if free:
+		return
 	v.add_child(UIKit.label("Game tự lưu trên trình duyệt này. Tắt máy lúc nào cũng được, mở lại chọn Chơi tiếp. Đang chở khách dở thì đón lại khách đó từ đầu cuốc.", 15, UIKit.MUTED))
 	v.add_child(UIKit.label("Mã lưu game (chép ra để chơi tiếp ở máy khác):", 18, UIKit.MUTED))
 	var code := TextEdit.new()

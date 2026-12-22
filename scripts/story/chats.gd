@@ -132,6 +132,7 @@ static func mark_talk(k: String, o: Dictionary) -> void:
 static func facts(k: String) -> Array:
 	var s: Dictionary = Game.s
 	var out: Array = ["Hôm nay %s, còn %d ngày nữa là 30 Tết." % [Game.day_label(), 7 - int(s.day)]]
+	if WildDirector.level() >= 1: out.append("Trên mạng đang có clip người lái tông xe, biệt danh “%s”." % WildDirector.nick())
 	match k:
 		"me":
 			out.append("Quê ở %s." % s.home)
@@ -150,7 +151,7 @@ static func facts(k: String) -> Array:
 			if Game.flag("went_tatnien"): out.append("Ba đứa đã đi ăn lẩu dê tất niên cùng nhau hôm 25.")
 			if Game.flag("medat_met"): out.append("Mẹ Đạt vừa lên Hà Nội khám mắt, người lái đã đi đón bà.")
 			if Game.flag("luong_ve"): out.append("Khoản lương bị nợ của bạn cùng phòng vừa được trả, nhờ hồ sơ của ông Hưng.")
-			if Game.flag("son_dated"): out.append("Sơn vừa gặp người yêu là Thảo lần đầu ở Hồ Gươm, " + ("đã nói thật mình chỉ là người giao hàng; Thảo hóa ra là phụ xe buýt." if Game.flag("son_gf_true") else "vẫn nói mình là trưởng phòng giao nhận."))
+			if Game.flag("son_dated"): out.append("Sơn vừa gặp Thảo, phụ xe buýt tuyến 32, lần đầu ở Hồ Gươm. Nó nói về cá voi, " + ("nói bừa mà Thảo cười suốt." if Game.flag("son_noi_bua") else "đọc theo bài viết trong lòng bàn tay, bị Thảo đọc được."))
 			if Game.flag("bring_son"): out.append("Sơn sẽ về quê người lái ăn Tết.")
 			if "dao" in s.items: out.append("Phòng vừa có một cành đào nhỏ cắm trong chai nước mắm.")
 			if k == "son":

@@ -38,6 +38,13 @@ func run() -> void:
 			for x in ContentStreet.PASS_CRASH: _line(key, x)
 	for l in ["Rẽ trái.", "Rẽ phải.", "Sắp tới, rẽ trái.", "Sắp tới, rẽ phải.", "Đang tìm đường mới.", "Sắp đến nơi.", "Quay đầu xe."]:
 		_line("nav", l)
+	for c in ContentWild.MEM: _line(c, ContentWild.MEM[c])
+	for g in ContentWild.JOBS + ContentWild.RIDES.values(): _beats(g.id, "", g.beats, flags_set, flags_read)
+	for c in ContentWild.LADDER + ContentWild.ROAM:
+		if c.options.size() < 2 or c.options.all(func(o): return o.has("if")): fail(c.id + ": ít lựa chọn")
+		for o in c.options:
+			_fx(c.id, o.fx, flags_set)
+			if o.fx.has("ride") and not ContentWild.RIDES.has(o.fx.ride): fail(c.id + ": chuyến lạ")
 	for c in ContentDeep.MEM:
 		for k in ContentDeep.MEM[c]: _line(c, ContentDeep.MEM[c][k])
 	for vl in Hangouts.voice_lines():
@@ -81,11 +88,11 @@ func run() -> void:
 		print("%s · %s-%s · %s · vé %d" % [home, Game.s.mom, Game.s.dad, Hometowns.arrival(home), Game.ticket_price()])
 		for x in Week.ending().lines + [Story.fill("{xaque} {noitet}")]:
 			if x.contains("{"): fail("chưa thay chỗ trống: " + x)
-	for tb in [ContentDeep.ROOM_TALK, ContentDeep.NEWS, ContentDeep.EPI, ContentDeep.MORE] + ContentDeep.FACTS.values():
+	for tb in [ContentDeep.ROOM_TALK, ContentDeep.NEWS, ContentDeep.EPI, ContentDeep.MORE, ContentWild.EPI, ContentWild.MORE, ContentMore.NEWS, ContentMore.EPI, ContentMore.ROOM_TALK] + ContentDeep.FACTS.values():
 		for x in tb:
 			for part in str(x[0]).replace("||", "&&").split("&&"):
 				var fk := part.strip_edges().trim_prefix("!")
-				if not (fk.contains(">") or fk.contains("=") or fk.begins_with("met_") or flags_set.has(fk)): fail("cờ không nơi nào bật: " + fk)
+				if not (fk.contains(">") or fk.contains("=") or fk.begins_with("met_") or fk.begins_with("done_") or flags_set.has(fk)): fail("cờ không nơi nào bật: " + fk)
 	_narr_all(flags_set)
 	var no_clip := 0
 	for k in lines:
@@ -130,7 +137,7 @@ func _narr_all(flags: Dictionary) -> void:
 				Game.s.roles = {"t_link": "son", "liar": liar}
 				for x in HomeLife.narration(): _narr(Story.fill(x))
 				var fl: Dictionary = Game.s.flags
-				for x in ContentDeep.voice_narr(): _narr(Story.fill(x))
+				for x in ContentDeep.voice_narr() + ContentWild.voice_narr(): _narr(Story.fill(x))
 				Game.s.flags = fl
 				Game.s.promises.ve = false
 				for e in Week._all_events():

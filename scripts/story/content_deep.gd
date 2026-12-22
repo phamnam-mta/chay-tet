@@ -8,7 +8,7 @@ extends RefCounted
 ##   linh_boss / linh_tell → linh_told                          Linh thôi giấu mẹ
 ##   khoa_found → khoa_self                                     nhận ra Khoa qua nốt ruồi ở cằm
 ##   medat_met → dat_mom_true | dat_mom_cover                   mẹ Đạt lên khám mắt
-##   son_gf_true | son_gf_lie → son_lonely → bring_son          Sơn, Thảo, và cái Tết không biết về đâu
+##   son_noi_bua | son_doc_bai → bring_son                      Sơn, Thảo, mười hai chủ đề, và cái Tết thiếu giường
 ##   t_carry → t_carry_told | bi_giu                            chở hàng cho "T."
 ##   xuong_ve | xuong_khong, bo_biet                            xưởng may cũ, và bố
 ##   nights >= 4 → nam_vien                                     chạy đêm quá sức
@@ -22,7 +22,7 @@ const CHARS := {
 		"deflect": ["Bác nhà quê, bác biết gì đâu.", "Ừ, để bác hỏi thằng Đạt.", "Thế à cháu?"],
 		"line_bump": "Ối, làn trứng của bác!", "line_red": "Đèn đỏ kìa cháu, từ từ thôi.", "line_crash": "Ối giời ơi! Cháu có làm sao không? Trứng vỡ kệ trứng!",
 		"free": [
-			{"k": ["đạt", "con trai", "hồi bé"], "line": "Hồi bé nó gãy tay mà giấu bác hai ngày. Bảo là sợ mẹ tốn tiền. Bây giờ nó vẫn thế đấy.", "mood": 3},
+			{"k": ["đạt", "con trai", "hồi bé"], "line": "Hồi bé nó đi bộ mười hai cây số đi học, nhà hàng xóm cho đi nhờ xe đạp nó không đi. Bảo là ngại.", "mood": 3},
 			{"k": ["mắt", "khám", "bệnh"], "line": "Mắt bác kéo màng, nhìn cái gì cũng như qua sương. Mà nhìn con thì vẫn rõ.", "mood": 2},
 			{"k": ["trứng", "làn", "quà"], "line": "Ba chục trứng gà nhà với hai cân gạo nếp. Trên này cái gì cũng phải mua, khổ.", "mood": 2},
 			{"k": ["bố", "chồng", "bác trai"], "line": "Ông ấy mất lúc Đạt học lớp chín. Từ đấy nó thành người lớn, chẳng ai bảo.", "mood": 1},
@@ -32,7 +32,7 @@ const CHARS := {
 	"son": {
 		"name": "Sơn", "shirt": Color("#3a6fb5"), "hat": "helmet", "older": false, "talk_pref": 0.8,
 		"weights": {"smooth": 0.3, "ontime": 0.25, "safe": 0.1, "talk": 0.35, "kind": 0.0},
-		"suggest": ["Run à?", "Thảo là người thế nào?", "Tết này mày về đâu?"],
+		"suggest": ["Run à?", "Thảo là người thế nào?", "Trong tay mày cầm gì đấy?"],
 		"comments": {"high": "Tài xế đẹp trai nhì phòng 204. Năm sao!", "mid": "Bốn sao, trừ một sao vì không có khăn lạnh.", "low": "Tóc tao vuốt cả tiếng đồng hồ. Một sao!"},
 		"deflect": ["Đừng hỏi, tao đang tập trung run.", "Hỏi câu khác đi ông.", "Nhìn đường đi, tóc tao!"],
 		"line_bump": "Ê! Tóc tao!", "line_red": "Vượt đèn đỏ à? Tao chưa có vợ, tao chưa muốn chết!", "line_crash": "Áo tao mượn đấy! Áo tao mượn đấy!", "line_lock": "Qua đoạn này đã, tao đang ôm cả tương lai đây.",
@@ -88,12 +88,12 @@ const ENCOUNTERS := [
 			], "timeout": 10.0, "silent": {"fx": {"mood": 1}, "then": [{"say": "Có sáu mươi hai người thợ chưa được trả lương. Trên giấy thì ghi là trả rồi.", "tags": ["hung", "luong"]}]}},
 			{"wait": "progress", "v": 0.5},
 			{"narr": "Ông giữ tập hồ sơ bằng cả hai tay, như người ta bế một đứa trẻ."},
-			{"if": "hung_reunite_try", "then": [
-				{"say": "Tôi kể với thằng Minh. Nó vừa thái hành vừa bảo: bố giống con đấy. Mười năm trước nó cũng không chịu làm theo giấy tôi đưa.", "tags": ["hung", "son"]},
-			], "else": [
-				{"say": "Thằng con tôi mười năm trước cũng không chịu làm theo giấy tôi đưa. Tôi bảo nó dại. Giờ tôi mới biết nó giống ai.", "tags": ["hung", "son"]},
-			]},
-			{"fx": {"flag": ["hung_son_named", "hung_sign"]}},
+			{"say": "Mười hai năm trước tôi ký một tờ y hệt thế này. Hôm đó ba mươi người thợ đứng ngoài cổng, trời mưa. Tôi kéo rèm lại.", "tags": ["hung", "luong"]},
+			{"choice": [
+				{"t": "Lần này bác không kéo rèm nữa.", "fx": {"mood": 4, "kind": 2}, "then": [{"say": "Không. Lần này tôi xuống tận nơi, gõ từng cửa. Hơi muộn, nhưng đúng địa chỉ."}]},
+				{"t": "Ba mươi người đấy sau thế nào ạ?", "fx": {"mood": 1}, "then": [{"say": "Tôi không biết. Mười hai năm tôi không dám hỏi. Cậu là người đầu tiên hỏi tôi câu đó."}]},
+			], "timeout": 11.0, "silent": {"fx": {"mood": 1}}},
+			{"fx": {"flag": "hung_sign"}},
 			{"wait": "progress", "v": 0.7},
 			{"choice": [
 				{"t": "Bạn cùng phòng cháu bị nợ lương hai tháng. Có khi có tên trong đấy.", "if": "liar_asked || liar_truth", "fx": {"mood": 5, "kind": 3, "flag": "hung_wage", "helped": true}, "then": [
@@ -236,30 +236,30 @@ const ENCOUNTERS := [
 			{"wait": "progress", "v": 0.3},
 			{"say": "Bác hỏi thật nhé. Nó đi làm có cực không? Nó toàn bảo là khỏe."},
 			{"choice": [
-				{"t": "Đạt khỏe lắm bác, ăn ba bát cơm.", "fx": {"mood": 1, "flag": "dat_mom_cover"}, "then": [
+				{"t": "Đạt khỏe lắm bác, cái gì cũng tự làm.", "fx": {"mood": 1, "flag": "dat_mom_cover"}, "then": [
 					{"if": "role.liar=dat", "then": [
-						{"say": "Cháu ngoan. Nó dặn cháu nói thế à?"},
-						{"say": "Trước nó gọi về, bác nghe tiếng máy trộn, tiếng người gọi nhau. Cả tháng nay im như tờ. Bác biết là không còn làm nữa rồi.", "tags": ["dat", "viec"]},
+						{"say": "Tự làm. Ừ. Bác sợ nhất hai chữ đấy."},
+						{"say": "Cả tháng nay nó gọi về, không nghe tiếng máy trộn nào cả. Nó mất việc mà chắc chẳng nhờ ai câu nào.", "tags": ["dat", "viec"]},
 					], "else": [
-						{"say": "Ba bát thì bác mừng. Mà ảnh nó gửi, cái áo năm ngoái giờ rộng thùng thình."},
-						{"say": "Nó gửi tiền về đều lắm. Bác không tiêu. Bác để dành trả lại nó cưới vợ."},
+						{"say": "Nó giỏi thì bác biết. Bác chỉ hỏi: ở trên này có ai giúp được nó cái gì chưa?"},
+						{"say": "Một mình khiêng cái tủ thì cũng khiêng được. Nhưng xước tường."},
 					]},
 				]},
 				{"t": "Dạo này nó cũng vất vả bác ạ. Bác hỏi nó xem.", "fx": {"mood": 3, "kind": 3, "flag": "dat_mom_true"}, "then": [
 					{"if": "role.liar=dat", "then": [
-						{"say": "Bác biết mà. Cả tháng nay nó gọi về, không nghe tiếng máy trộn nào cả.", "tags": ["dat", "viec"]},
-						{"say": "Bác không mắng đâu. Bác chỉ sợ nó đói mà không dám nói."},
+						{"say": "Bác biết mà. Cả tháng nay nó gọi về, chẳng nghe tiếng máy trộn nào.", "tags": ["dat", "viec"]},
+						{"say": "Mất việc thì tìm việc. Bác chỉ sợ nó thà nhịn chứ không vay các cháu một bữa cơm."},
 					], "else": [
-						{"say": "Bác hỏi thì nó cười. Nó cười giống bố nó, càng khó càng cười."},
+						{"say": "Nó mà chịu than là bác mừng. Người chịu than là người còn coi mình là bạn."},
 					]},
 				]},
 			], "timeout": 12.0, "silent": {"fx": {"mood": 0}, "then": [{"say": "Cháu không nói là bác hiểu rồi."}]}},
 			{"wait": "progress", "v": 0.65},
-			{"say": "Hồi bố nó mất, nó giấu bác đi phụ hồ cả mùa hè. Bác giặt áo thấy vữa mới biết. Bác cũng giả vờ không thấy."},
+			{"say": "Năm nó lên mười, cả xóm định sang lợp hộ cái mái. Nó đứng chặn ở cổng, bảo nhà cháu tự làm được. Hai mẹ con lợp ba ngày, dột mất hai năm."},
 			{"choice": [
-				{"t": "Sao bác không nói ra ạ?", "fx": {"mood": 2}, "then": [{"say": "Nó muốn làm người lớn thì mình để nó làm. Chỉ bỏ thêm quả trứng vào bát thôi."}]},
-				{"t": "Hai mẹ con giống nhau thật.", "fx": {"mood": 4}, "then": [{"say": "Ừ. Giấu nhau giỏi như nhau."}]},
-			], "timeout": 10.0, "silent": {"fx": {"mood": 2}}},
+				{"t": "Đạt cho cả phòng mượn cái gì cũng được, chỉ không mượn lại.", "fx": {"mood": 4, "kind": 2, "rel": {"dat": 2}}, "then": [{"say": "Đấy. Cháu làm hộ bác một việc: hôm nào nhờ nó cái gì khó khó vào. Nhờ được người ta rồi nó mới dám nhờ lại."}]},
+				{"t": "Thế cái mái bây giờ sao rồi bác?", "fx": {"mood": 4}, "then": [{"say": "Cả xóm sang lợp lại lúc nó lên Hà Nội. Đến giờ nó vẫn khoe là tay nó lợp bền."}]},
+			], "timeout": 11.0, "silent": {"fx": {"mood": 2}}},
 			{"wait": "stop", "max": 60.0},
 			{"say": "Bao nhiêu tiền hả cháu?"},
 			{"choice": [
@@ -279,29 +279,29 @@ const ENCOUNTERS := [
 		"message": "Sơn đặt xe, ghi chú: “Khách VIP. Tài xế làm ơn tắm rồi hãy đến.”", "slack": 1.4,
 		"beats": [
 			{"narr": "Sơn đứng đầu ngõ, áo sơ mi của Đạt, giày của ai đó. Nó nhìn trước nhìn sau rồi leo lên xe như ngôi sao trốn phóng viên."},
-			{"say": "Hôm nay Thảo lên Hà Nội. Tám tháng yêu nhau, đây là lần đầu tao gặp nó bằng xương bằng thịt."},
+			{"say": "Hôm nay tao gặp Thảo. Tám tháng nhắn tin, đây là lần đầu gặp bằng xương bằng thịt. Tao đã tập cười trước gương, Đạt bảo thôi đừng."},
 			{"choice": [
 				{"t": "Run à?", "fx": {"mood": 4}, "then": [{"say": "Không. Tao chỉ quên mất họ của tao thôi."}]},
 				{"t": "Sao mày nồng nặc thế?", "fx": {"mood": 4}, "then": [{"say": "Nước hoa phòng bên. Nó bảo xịt hai cái, tao nghe thành hai mươi."}]},
 			], "timeout": 9.0, "silent": {"fx": {"mood": -1}, "then": [{"say": "Mày im thế tao càng run."}]}},
 			{"wait": "progress", "v": 0.3},
-			{"say": "Có cái này… Tao bảo nó tao là trưởng phòng giao nhận."},
+			{"say": "Tao chuẩn bị rồi. Mười hai chủ đề nói chuyện, viết vào lòng bàn tay. Mày đọc hộ tao cái thứ năm, tao ra mồ hôi nhòe mất."},
 			{"choice": [
-				{"t": "Trưởng của phòng nào? Phòng 204 à?", "fx": {"mood": 5}, "then": [{"say": "Ừ thì… cũng là phòng! Tao có nói dối đâu, tao nói tắt thôi."}]},
-				{"t": "Mày định giấu tới bao giờ?", "fx": {"mood": 1}, "then": [{"say": "Tới lúc nó yêu tao đủ nhiều để không bỏ chạy."}]},
+				{"t": "Thứ năm là… “cá voi”?", "fx": {"mood": 5}, "then": [{"say": "Cá voi! Đúng rồi! Cá voi ngủ đứng, mày biết không? Đấy, con gái nào nghe mà không mê."}]},
+				{"t": "Nhòe hết rồi, còn mỗi chữ “đừng”.", "fx": {"mood": 5}, "then": [{"say": "Đừng cái gì? Đừng cái gì hả mày? Cái đấy là cái quan trọng nhất!"}]},
 			], "timeout": 10.0, "silent": {"fx": {"mood": 0}}},
 			{"wait": "progress", "v": 0.6},
-			{"say": "Giờ sao mày? Còn mười phút nữa thôi."},
+			{"say": "Hay thôi, tao cứ nói bừa? Nhưng tao nói bừa thì ra tao mất. Tao thì có gì mà nói."},
 			{"choice": [
-				{"t": "Nói thật đi. Câu đầu tiên luôn, cho nhẹ.", "fx": {"mood": 3, "kind": 3, "flag": "son_gf_true"}, "then": [{"say": "Câu đầu tiên á? Tao định câu đầu tiên là ‘em ăn gì chưa’. …Thôi được. Câu thứ hai."}]},
-				{"t": "Hôm nay cứ vui đã, nói sau.", "fx": {"mood": 2, "flag": "son_gf_lie"}, "then": [{"say": "Ừ. Trưởng phòng một ngày cũng oai."}]},
-			], "timeout": 12.0, "silent": {"fx": {"mood": 0, "flag": "son_gf_lie"}}},
+				{"t": "Rửa tay đi. Tám tháng nó thích là thích thằng nói bừa.", "fx": {"mood": 4, "kind": 3, "flag": "son_noi_bua"}, "then": [{"say": "…Ừ nhỉ. Dừng cho tao xin chai nước. Tao rửa cả mười hai chủ đề."}]},
+				{"t": "Cứ theo bài mà đọc cho chắc.", "fx": {"mood": 2, "flag": "son_doc_bai"}, "then": [{"say": "Đúng. Một, thời tiết. Hai, sở thích. Ba… ba là mồ hôi."}]},
+			], "timeout": 12.0, "silent": {"fx": {"mood": 0, "flag": "son_doc_bai"}}},
 			{"wait": "stop", "max": 60.0},
 			{"narr": "Một cô gái tóc ngắn đứng cạnh gốc lộc vừng, tay cầm hai cốc trà đá. Cô nhìn thấy Sơn, cười, mắt híp tịt lại."},
-			{"if": "son_gf_true", "then": [
-				{"narr": "Từ xa bạn thấy Sơn nói rất nhanh, tay chỉ vào cái áo, rồi vào đôi giày. Cô gái cười gập cả người, rồi rút trong túi ra một cái thẻ: phụ xe tuyến 32. Cô cũng từng bảo Sơn là mình làm ngân hàng."},
+			{"if": "son_noi_bua", "then": [
+				{"narr": "Từ xa bạn thấy Sơn nói một câu, vấp vào rễ cây, rồi nói tiếp trong lúc đang ngã. Cô gái cười gập cả người, đổ luôn một cốc trà. Hai người uống chung cốc còn lại."},
 			], "else": [
-				{"narr": "Sơn đứng thẳng lưng, ho một tiếng rất trưởng phòng. Cô gái nhìn đôi giày rộng hơn chân nó một cỡ, và không nói gì."},
+				{"narr": "Sơn đứng nghiêm, liếc lòng bàn tay, nói rất to: “Hôm nay trời nhiều mây!” Cô gái ngửa mặt nhìn trời nắng chang chang, rồi cầm lấy tay nó đọc. Cô đọc đến chủ đề thứ năm thì ngồi thụp xuống cười."},
 			]},
 			{"fx": {"rel": {"son": 6}, "history": "Chở Sơn đi gặp Thảo lần đầu ở Hồ Gươm."}},
 		],
@@ -369,6 +369,9 @@ const MEM := {
 const MEM_ORDER := ["crash", "late", "good"]
 
 static func memory(char_id: String) -> String:
+	if WildDirector.level() >= 1 and ContentWild.MEM.has(char_id) and int(Game.s.encounters.get(char_id, 0)) > 0 and not Game.flag("w_mem_" + char_id):
+		Game.set_flag("w_mem_" + char_id)
+		return ContentWild.MEM[char_id]
 	var last: Dictionary = Game.s.get("last", {}).get(char_id, {})
 	if last.is_empty() or not MEM.has(char_id):
 		return ""
@@ -379,12 +382,12 @@ static func memory(char_id: String) -> String:
 
 ## ------------------------------------------------------------------ điều nhân vật đang biết, gửi cho AI
 const FACTS := {
-	"hung": [["hung_busstop", "Người lái từng thấy ông ngồi một mình ở bến xe buýt."], ["hung_son_named", "Ông đã kể về con trai tên Minh nấu phở gần ga, mười năm không gặp."], ["hung_sign", "Ông vừa nghỉ việc vì không chịu ký giấy khống nợ lương sáu mươi hai người thợ."], ["hung_reunite_try", "Ông đã bước vào quán phở của con trai."]],
+	"hung": [["hung_busstop", "Người lái từng thấy ông ngồi một mình ở bến xe buýt."], ["hung_son_named", "Ông đã kể về con trai tên Minh nấu phở gần ga, mười năm không gặp."], ["hung_sign", "Ông vừa nghỉ việc vì không chịu ký giấy khống nợ lương sáu mươi hai người thợ."], ["hung_reunite_try", "Ông đã bước vào quán phở của con trai."], ["hung_sign", "Mười hai năm trước ông từng ký một tờ giấy khống như thế, đến giờ vẫn day dứt."]],
 	"linh": [["linh_debt", "Người lái đã biết Linh vay nợ qua ứng dụng."], ["linh_boss", "Người lái từng đóng vai trưởng phòng của Linh khi mẹ cô gọi."], ["linh_tell", "Linh đang định nói thật với mẹ trước Tết."], ["linh_skip_karaoke", "Linh đã không đến karaoke, xin làm lại ở quán lẩu."]],
 	"hanh": [["xe_banh_mi", "Bé Na, con gái chị, đặt tên xe của người lái là Bánh Mì."], ["hanh_bruise", "Người lái đã lờ mờ biết chị bị chồng đánh."], ["hanh_knows_shelter", "Người lái đã kể cho chị về nhà tạm lánh Bình Minh."], ["hanh_safe", "Chị và con đang ở nhà tạm lánh, an toàn."]],
 	"mai": [["mai_neighbor", "Cô biết con trai làm ở karaoke Hoàng Kim."], ["khoa_self", "Khoa đã tự tìm đến phòng trọ gặp mẹ."]],
 	"medat": [["role.liar=dat", "Bác đoán Đạt đã mất việc cả tháng nay."], ["role.liar=son", "Bác thấy Đạt gầy đi, đoán là nó nhịn ăn để gửi tiền về."]],
-	"son": [["lent_son", "Sơn đang nợ người lái 200 nghìn."], ["went_tatnien", "Ba đứa vừa đi lẩu tất niên với nhau."], ["son_t_known", "Người lái biết Sơn dính tới người tên T."], ["son_gf_true", "Người lái khuyên Sơn nói thật với Thảo."]],
+	"son": [["lent_son", "Sơn đang nợ người lái 200 nghìn."], ["went_tatnien", "Ba đứa vừa đi lẩu tất niên với nhau."], ["son_t_known", "Người lái biết Sơn dính tới người tên T."], ["son_noi_bua", "Người lái khuyên Sơn vứt bài soạn đi, cứ là chính mình khi gặp Thảo."]],
 	"khoa": [["khoa_found", "Người lái đã gọi đúng tên Khoa và nói mẹ đang đi tìm."]],
 }
 
@@ -396,6 +399,7 @@ static func facts(char_id: String) -> Array:
 	var last: Dictionary = Game.s.get("last", {}).get(char_id, {})
 	if last.get("crash", false): out.append("Chuyến trước người lái có va chạm.")
 	if last.get("late", false): out.append("Chuyến trước người lái đến muộn.")
+	if WildDirector.level() >= 1: out.append("Người lái đang nổi tiếng trên mạng vì hay tông xe, dân mạng gọi là “%s”." % WildDirector.nick())
 	for f in FACTS.get(char_id, []):
 		if Story.cond(f[0]): out.append(f[1])
 	return out
@@ -415,11 +419,11 @@ const ROOM_TALK := [
 
 static func room_line() -> String:
 	var told: Array = Game.s.get("room_told", [])
-	for i in ROOM_TALK.size():
-		if not told.any(func(x): return int(x) == i) and Story.cond(ROOM_TALK[i][0]):
-			told.append(i)
+	for x in ContentMore.ROOM_TALK + ROOM_TALK:
+		if not x[0] in told and Story.cond(x[0]):
+			told.append(x[0])
 			Game.s.room_told = told
-			return ROOM_TALK[i][1]
+			return x[1]
 	return ""
 
 ## ------------------------------------------------------------------ tin nhắn khách gửi sáng hôm sau (một lần)
@@ -431,17 +435,18 @@ const NEWS := [
 	["khoa_self", "Cô Mai", "Cháu ơi thằng Khoa nó về với cô rồi. Nó ăn hết nửa con gà. Cô cảm ơn cháu nhiều lắm."],
 	["hanh_safe", "Chị Hạnh", "Chị với con ổn em nhé. Con bé hỏi Bánh Mì có khỏe không."],
 	["lua_reunion", "Anh Việt", "Mẹ anh cứ sờ mặt anh rồi bảo sao già thế. Anh 54 tuổi rồi em ạ."],
-	["son_gf_true", "Số lạ", "Chào anh, em là Thảo, phụ xe tuyến 32. Anh Sơn bảo nhờ anh mà anh ấy nói thật. Lần sau đi xe buýt em bao vé."],
+	["son_dated", "Số lạ", "Chào anh, em là Thảo, phụ xe buýt tuyến 32. Anh cho em hỏi cá voi ngủ đứng là thật ạ? Anh Sơn không chịu nói sang chuyện khác."],
 	["thang_reveal", "Ông Thắng", "Bọn trẻ hỏi chú xe ôm. Rảnh thì qua. Không rảnh cũng qua."],
 ]
 
 static func news() -> Array:
 	var sent: Array = Game.s.get("news", [])
 	var out: Array = []
-	for i in NEWS.size():
-		if out.size() < 2 and not sent.any(func(x): return int(x) == i) and Story.cond(NEWS[i][0]):
-			sent.append(i)
-			out.append([NEWS[i][1], NEWS[i][2]])
+	for x in ContentMore.NEWS + NEWS:
+		var key: String = x[0] + "/" + x[1]
+		if out.size() < 2 and not key in sent and Story.cond(x[0]):
+			sent.append(key)
+			out.append([x[1], x[2]])
 	Game.s.news = sent
 	return out
 
@@ -476,12 +481,12 @@ static func events(L: String, liar: String) -> Array:
 		]})
 	evs.append({"id": "d5_medat", "day": 5, "phase": "toi", "at": "end", "req": "medat_met", "title": "Phòng 204 có khách",
 		"lines": ["Mở cửa ra đã thấy mùi trứng rán hành. Mẹ Đạt ngồi giữa phòng, chỉ huy cả ba đứa dọn chỗ. Đây là lần đầu cái phòng này được quét gầm đệm.",
-			"Bà gắp cho mỗi đứa một miếng, đến lượt Đạt thì gắp hai." if liar != "dat" else "Bà gắp cho Đạt hai miếng, rồi nói như nói chuyện thời tiết: “Mẹ biết con nghỉ làm rồi. Ăn đi, nguội.”",
-			"Đạt cúi mặt vào bát cơm, rất lâu không ngẩng lên."],
+			"Bà gắp cho mỗi đứa một miếng, đến lượt Đạt thì gắp hai." if liar != "dat" else "Bà gắp cho Đạt hai miếng, rồi nói như nói chuyện thời tiết: “Mất việc thì nhờ bạn tìm hộ. Ngồi cạnh hai đứa bạn mà làm như ở đảo hoang.”",
+			"Đạt đỏ tai. Nó gắp trả bạn miếng trứng, nghĩ thế nào lại gắp về."],
 		"options": [
-			{"t": "“Bác ơi, Đạt lo cho cả phòng này đấy ạ.”", "fx": {"rel": {"dat": 10}, "flag": "dat_mom_ok"}, "after": ["Bà nhìn quanh cái phòng mười hai mét vuông. “Ừ. Thế thì bác biết nó sống tử tế rồi.”", "Đêm đó Đạt nằm dưới đất nhường đệm cho mẹ. Bạn nghe hai mẹ con thì thầm đến khuya."]},
-			{"t": "Kể chuyện cười cho bữa cơm bớt nặng.", "fx": {"rel": {"dat": 5, "son": 5}}, "after": ["Sơn hùa theo, kể nó từng giao nhầm bó hoa cưới vào đám giỗ. Mẹ Đạt cười đến chảy nước mắt. Đạt cũng cười, rồi cũng lau mắt."]},
-			{"t": "Rủ Sơn ra ngoài, để hai mẹ con nói chuyện.", "fx": {"rel": {"dat": 8, "son": 2}, "flag": "dat_mom_ok"}, "after": ["Hai đứa ngồi trên bậc cầu thang, chia nhau quả trứng luộc. Trong phòng có tiếng ai đó khóc, rồi tiếng ai đó rửa bát."]},
+			{"t": "“Đạt, mai mày dạy tao trát lại cái góc tường dột nhé.”", "fx": {"rel": {"dat": 10}, "flag": "dat_mom_ok"}, "after": ["Đạt nhìn góc tường, rồi nhìn bạn. “Ừ. Mà… hôm nào mày đi hỏi việc thì hỏi hộ tao một chỗ.” Mẹ nó quay đi rửa bát, rửa rất kỹ một cái bát.", "Đấy là lần đầu tiên trong hai năm, Đạt nhờ ai một việc."]},
+			{"t": "Kể chuyện cười cho bữa cơm bớt nặng.", "fx": {"rel": {"dat": 5, "son": 5}}, "after": ["Sơn hùa theo, kể nó từng giao nhầm bó hoa cưới vào đám giỗ. Mẹ Đạt cười đến rơi cả đũa. Đạt kể thêm vụ nó xây nhầm cái cửa sổ thành cửa chính."]},
+			{"t": "Rủ Sơn ra ngoài, để hai mẹ con nói chuyện.", "fx": {"rel": {"dat": 8, "son": 2}, "flag": "dat_mom_ok"}, "after": ["Hai đứa ngồi trên bậc cầu thang, chia nhau quả trứng luộc. Lát sau Đạt thò đầu ra: “Vào đi, tao nhờ chúng mày cái này.” Sơn đánh rơi nửa quả trứng."]},
 		]})
 	evs.append({"id": "d6_nga", "day": 6, "phase": "sang", "at": "start", "req": "nights>=4", "title": "Sáng hai mươi chín",
 		"lines": ["Bạn nhớ đèn xanh. Nhớ mình chớp mắt một cái. Rồi là trần nhà màu trắng, và mùi thuốc sát trùng.",
@@ -510,12 +515,12 @@ static func events(L: String, liar: String) -> Array:
 		]})
 	evs.append({"id": "d6_sonve", "day": 6, "phase": "toi", "at": "end", "req": "son_dated", "title": "Cái Tết của Sơn",
 		"lines": ["Đạt ngủ rồi. Sơn vẫn ngồi lướt vé xe, lướt xuống rồi lại lướt lên.",
-			"“Tao không về đâu. Bố tao có nhà mới, mẹ tao cũng có nhà mới. Về bên nào người ta cũng dọn cho tao một cái giường xếp. Tử tế lắm. Như khách ấy.”"],
+			"“Tao không về đâu. Bố tao có nhà mới, mẹ tao cũng có nhà mới. Bên nào cũng xếp cho tao cái giường gấp. Tao sáu mươi hai cân, giường gấp chịu sáu mươi. Năm ngoái nó gập tao lại như cái bánh cuốn.”"],
 		"options": [
-			{"t": "“Về quê tao. Nhà tao không có giường xếp, mày nằm đất với tao.” (vé 300.000đ)", "if": "ve_bought && money>=300000", "fx": {"money": -300000, "reason": "Vé xe cho Sơn", "rel": {"son": 20}, "flag": "bring_son", "helped": true, "history": "Rủ Sơn về quê ăn Tết."},
-				"after": ["Sơn nhìn bạn, định nói đùa một câu mà không nghĩ ra. Nó đứng dậy, bắt đầu xếp ba lô, xếp xong lại dỡ ra xếp lại cho gọn."]},
+			{"t": "“Về quê tao. Nhà tao không có giường gấp, mày nằm đất với tao.” (vé 300.000đ)", "if": "ve_bought && money>=300000", "fx": {"money": -300000, "reason": "Vé xe cho Sơn", "rel": {"son": 20}, "flag": "bring_son", "helped": true, "history": "Rủ Sơn về quê ăn Tết."},
+				"after": ["“Nằm đất thì không gập được.” Sơn đứng dậy xếp ba lô luôn, nhét cả cái gối, sợ sáng mai bạn đổi ý."]},
 			{"t": "“Ở lại thì ở với tao. Hai đứa trông phòng.”", "if": "!ve_bought", "fx": {"rel": {"son": 12}, "flag": "o_lai_son"}, "after": ["“Ừ. Tao nấu bánh chưng cho.” Sơn chưa bao giờ nấu bánh chưng. Cả hai cùng biết thế."]},
-			{"t": "“Hay gọi thử cho mẹ mày đi.”", "fx": {"rel": {"son": 5}, "flag": "son_goi_me"}, "after": ["Nó ra ban công gọi. Lúc vào, mắt đỏ mà miệng cười: “Bà ấy hỏi tao còn thích ăn thịt đông không.”"]},
+			{"t": "“Hay gọi thử cho mẹ mày đi.”", "fx": {"rel": {"son": 5}, "flag": "son_goi_me"}, "after": ["Nó gọi luôn. Một phút sau nó cúp máy, vẻ mặt choáng váng: “Mẹ tao bảo mua giường mới từ tháng Chín rồi. Chịu được một trăm cân. Hỏi tao béo đến đâu rồi.”"]},
 		]})
 	evs.append({"id": "d6_congan", "day": 6, "phase": "toi", "at": "end", "req": "t_carry && !t_carry_told", "title": "Tiếng gõ cửa",
 		"lines": ["Mười một giờ đêm. Hai anh công an mặc sắc phục đứng ở cửa phòng 204, nói nhỏ để khỏi làm phiền hàng xóm.",
@@ -579,15 +584,6 @@ static func trade_line() -> String:
 	if Game.flag("xuong_khong"): return "Mùng bốn bạn bật ứng dụng. Cuốc đầu năm là một cô bé đi chúc Tết bà. Lần này nếu ai hỏi, bạn nói luôn: tôi chạy xe ôm."
 	return "Anh Thành nhắn hỏi thêm lần nữa chuyện về xưởng. Bạn trả lời: để hết rằm em tính."
 
-## Câu khép cả truyện, khi đủ nhiều người đã nói được điều họ giấu.
-const THEME := "Bảy ngày, ai ngồi sau lưng bạn cũng có một chuyện chưa dám nói với nhà. Hóa ra chỉ cần có người chịu nghe trước một lần, là nói được."
-
-static func truths() -> int:
-	var n := 0
-	for g in [["linh_told", "linh_free"], ["hung_reunite_try"], ["khoa_self"], ["liar_truth", "dat_mom_true"], ["mom_truth"], ["son_gf_true"], ["hanh_safe"], ["lua_reunion"]]:
-		if g.any(func(f): return Game.flag(f)): n += 1
-	return n
-
 ## Thêm vào "Những người bạn đã chở": [điều kiện, câu]
 const EPI := [
 	["hung_wage", "Sáu mươi hai người thợ nhận đủ lương trước giao thừa. Ông Hưng giữ lại một bản danh sách, có chữ ký của từng người. Đấy là tập giấy duy nhất ông mang theo khi nghỉ việc."],
@@ -596,19 +592,18 @@ const EPI := [
 	["linh_told && !linh_boss", "Linh kể hết cho mẹ nghe bên bếp lửa. Chú công an xã chở cô xuống huyện làm đơn. Đêm đó cô ngủ mười hai tiếng."],
 	["co_tranh", "Sạp quần áo trẻ con của chị Hạnh mở mùng tám. Biển hiệu vẽ một cái xe máy đỏ, tên sạp là Bánh Mì, nên ngày nào cũng có người vào hỏi mua bánh mì."],
 	["khoa_self && !khoa_home", "Khoa về quê với mẹ. Cả xóm sang chơi, không ai hỏi chuyện học. Ông trưởng xóm bảo: “Tiền góp là cho mày đi, không phải để mày trả.”"],
-	["son_gf_true", "Sơn và Thảo vẫn yêu nhau. Hẹn hò trên tuyến xe buýt 32, từ bến đầu đến bến cuối, vé một người trả một lượt."],
-	["son_gf_lie", "Thảo biết Sơn không phải trưởng phòng từ đôi giày hôm ấy. Cô đợi đến mùng năm vẫn chưa thấy nó nói. Mùng sáu thì nó nói."],
-	["son_goi_me", "Mẹ Sơn gửi lên một hộp thịt đông. Nó ăn một mình ngoài ban công, bảo tại trong phòng chật."],
-	["dat_mom_true", "Mắt mẹ Đạt mổ xong, nhìn rõ hơn. Việc đầu tiên bà làm là nhìn con trai từ đầu đến chân, rồi đi giết gà."],
-	["dat_mom_cover", "Mẹ Đạt vẫn hỏi con làm ăn thế nào, Đạt vẫn bảo tốt. Chỉ có gói gửi lên mỗi tháng là nặng thêm."],
+	["son_noi_bua", "Sơn và Thảo hẹn hò trên tuyến xe buýt 32, từ bến đầu đến bến cuối. Hôm nào Sơn cũng ngủ quên trên vai cô, và lần này không ai gọi nó dậy."],
+	["son_doc_bai", "Thảo soạn lại cho Sơn mười hai chủ đề mới, viết vào giấy cứng cho khỏi nhòe. Chủ đề nào cũng là cá voi."],
+	["son_goi_me", "Sơn về ăn Tết với mẹ ba ngày, gửi vào nhóm mười một tấm ảnh cái giường mới. Tấm nào cũng chỉ có cái giường."],
+	["dat_mom_true", "Hôm mẹ mổ mắt, Đạt nhắn vào nhóm phòng: “Đứa nào rảnh trông hộ tao một ca.” Cả hai đứa cùng đến, cãi nhau xem ai được trông."],
+	["dat_mom_cover", "Mẹ Đạt mổ mắt xong mới gọi cho con. “Mẹ tự lo được.” Đạt nghe câu ấy, lần đầu tiên hiểu nghe nó khó chịu thế nào."],
 	["t_carry_told", "Nhờ mấy tin nhắn trong máy bạn, công an trả lại giấy tờ cho hơn hai chục người. Có người trong số đó đi xe bạn mà không hề biết."],
 	["tron_vien", "Mùng hai bạn vào viện thật. Cô y tá hôm trước chỉ nói một câu: “Tôi bảo mà.”"],
 ]
 
 static func voice_narr() -> Array:
 	## Mọi câu dẫn trong tệp này nằm ngoài sự kiện và cuốc xe, để thu giọng.
-	var out: Array = ROOM_TALK.map(func(x): return x[1]) + MORE.map(func(x): return x[2]) + EPI.map(func(x): return x[1])
-	out.append(THEME)
+	var out: Array = (ROOM_TALK + ContentMore.ROOM_TALK).map(func(x): return x[1]) + MORE.map(func(x): return x[2]) + (EPI + ContentMore.EPI).map(func(x): return x[1])
 	for f in ["nam_vien", "xuong_ve", "xuong_khong", ""]:
 		Game.s.flags = {f: true}
 		out.append(trade_line())

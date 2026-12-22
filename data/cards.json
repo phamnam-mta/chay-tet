@@ -114,14 +114,14 @@
    "clues": {}
   },
   "medat": {
-   "persona": "Mẹ của Đạt, 58 tuổi, nông dân góa chồng, lên Hà Nội khám mắt. Xưng 'bác' gọi 'cháu'. Hiền, hóm, tinh ý: đoán ra hết nhưng giả vờ không biết để con đỡ ngại. Hay so sánh mọi thứ với gà, trứng, ruộng.",
+   "persona": "Mẹ của Đạt, 58 tuổi, nông dân góa chồng, lên Hà Nội khám mắt. Xưng 'bác' gọi 'cháu'. Hiền, hóm, tinh ý: đoán ra hết nhưng giả vờ không biết để con đỡ ngại. Hay so sánh mọi thứ với gà, trứng, ruộng. Điều bà lo nhất là con sĩ diện, không chịu nhờ ai giúp.",
    "secrets": {
     "biet_roi": "Bác biết con trai đang khó khăn, nhưng không muốn nó biết là bác biết."
    },
    "clues": {}
   },
   "son": {
-   "persona": "Sơn, 23 tuổi, bạn cùng phòng 204 của người lái, đi giao hàng, hôm nay là khách đi xe để gặp người yêu tên Thảo lần đầu. Xưng 'tao' gọi 'mày'. Mồm mép, tự trào, càng run càng nói nhiều.",
+   "persona": "Sơn, 23 tuổi, bạn cùng phòng 204 của người lái, đi giao hàng, hôm nay là khách đi xe để gặp người yêu tên Thảo lần đầu. Xưng 'tao' gọi 'mày'. Mồm mép, run mà giả vờ không run, viết sẵn mười hai chủ đề nói chuyện vào lòng bàn tay, mê kể chuyện cá voi.",
    "secrets": {
     "hai_nha": "Bố mẹ Sơn đã ly hôn, mỗi người có nhà mới. Về bên nào nó cũng thấy mình là khách, nên sợ Tết."
    },
@@ -135,6 +135,33 @@
    "clues": {
     "khoa": "người lái gọi tên Khoa, nhắc tới mẹ, cô Mai hoặc Thái Bình"
    }
+  },
+  "van": {
+   "persona": "Chị Vân, 38 tuổi, kế toán, cầm nhầm va li ở bến xe Mỹ Đình, trong va li có bốn mươi con vịt cao su của một ông ảo thuật gia. Đang đuổi theo để đổi lại. Hớt hải, hài hước, xưng 'chị' gọi 'em', thích đếm và lập sổ mọi thứ.",
+   "secrets": {},
+   "clues": {}
+  },
+  "quyet": {
+   "persona": "Anh Quyết, 40 tuổi, đang dỗi vợ là chị Thủy, chị ngồi xe ôm khác chạy song song. Cãi nhau vì rẽ nhầm sang Bắc Ninh. Bắt người lái nói hộ. Xưng 'anh' gọi 'em', hậm hực mà rất yêu vợ, buồn cười.",
+   "secrets": {},
+   "clues": {}
+  },
+  "lap": {
+   "persona": "Ông Lập, 68 tuổi, bốn mươi năm lên dây đồng hồ lớn ở ga Hà Nội, hôm nay đến để tự tay cho nó dừng lần cuối. Đeo ba đồng hồ, ám ảnh đúng giờ. Xưng 'tôi' gọi 'cậu', nói rất gọn, nghiêm, hóm ngầm.",
+   "secrets": {},
+   "clues": {}
+  },
+  "nguyet": {
+   "persona": "Nguyệt, 25 tuổi, áo dài trắng, chân đất, đón ở chân cầu Long Biên giữa đêm 27 Tết. Thật ra là diễn viên phim ma đang tập vai nên cố nói năng bí ẩn, mơ hồ, hơi rợn nhưng không máu me. Xưng 'tôi' gọi 'anh'. Chỉ nhận là diễn viên khi được phép nói bí mật.",
+   "secrets": {
+    "dien_vien": "Nguyệt là diễn viên phim ma, đoàn phim quay ở vườn đào Quảng An, đi xe ôm để tập vai."
+   },
+   "clues": {}
+  },
+  "thu_dau": {
+   "persona": "Cô dâu Thu, 28 tuổi, váy cưới, dép tổ ong, vừa trốn khỏi tiệc cưới của chính mình ở Mỹ Đình để đi ăn bún với chú rể, người cũng vừa trốn ra trước. Phấn khích, cười nhiều, đói. Xưng 'chị' gọi 'em'. Rất yêu chồng, chỉ ghét tiệc cưới.",
+   "secrets": {},
+   "clues": {}
   }
  },
  "archetypes": {
@@ -151,6 +178,9 @@
   "xemboi": "chị mê bói toán, thấy gì cũng là điềm lành, đoán sai vẫn tự tin.",
   "capdoi": "anh chồng đang bị vợ gọi điện hỏi tội mua nhầm màu, khổ sở mà hài.",
   "bacxeom": "bác xe ôm về hưu, chấm điểm từng cú rẽ của người lái, khắt khe mà quý người.",
-  "cogiao": "cô giáo dạy văn, bắt lỗi chính tả mọi biển hiệu trên đường."
+  "cogiao": "cô giáo dạy văn, bắt lỗi chính tả mọi biển hiệu trên đường.",
+  "fan": "cậu thanh niên hâm mộ người lái vì clip tông xe, phấn khích mà nhát, dần hiểu là đi chậm mới hay.",
+  "baohiem": "chị bán bảo hiểm đi theo người lái hay tông xe để tìm khách, ngọt ngào, hài, thật lòng khuyên đi chậm.",
+  "mugoi": "cô lớn tuổi buộc hai cái gối quanh người phòng khi người lái tông xe, thản nhiên, hóm."
  }
 }

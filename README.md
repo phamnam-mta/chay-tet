@@ -6,7 +6,7 @@ Dành cho người từ 18 tuổi. Mọi tên doanh nghiệp, ứng dụng, bệ
 ## Chạy thử
 - Mở thư mục bằng Godot 4.8 rồi bấm Chạy (F5).
 - Bản web: `tools/build_web.sh`, rồi phục vụ thư mục `build/web` bằng một máy chủ tĩnh bất kỳ.
-- Truyện: `content.gd` (khởi đầu), `content_week.gd` (cả tuần), `content_deep.gd` (mạch nối tiếp, mẹ Đạt, Sơn, Khoa, các kết riêng). Xem cảnh: `-- --deep-show=<thư mục>`; máy tự chơi đúng tốc độ người: `-- --autoweek=1 --human "--pick=câu;câu"`.
+- Truyện: `content.gd` (khởi đầu), `content_week.gd` (cả tuần), `content_deep.gd` (mạch nối tiếp, mẹ Đạt, Sơn, Khoa, các kết riêng). `content_wild.gd` + `wild_director.gd` (thành phố phản ứng với người lái, gặp dọc đường, việc chở hàng), `content_more.gd` (năm khách truyện ngắn). Xem cảnh: `-- --deep-show=<thư mục>`; máy tự chơi đúng tốc độ người: `-- --autoweek=1 --human "--pick=câu;câu"`.
 - Bản máy tính: Project → Export → Linux / Windows (đã có sẵn cấu hình trong `export_presets.cfg`).
 
 ## Điều khiển
@@ -59,6 +59,7 @@ Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC
 - `godot --headless --fixed-fps 60 -- --control-test`: sau khi đón khách, tông người, bị phạt, hết cuốc… phím WASD và mũi tên còn lái được không.
 - `-- --autoweek=1 --resume`: như trên nhưng liên tục tắt máy rồi mở lại từ bản lưu.
 - `godot --headless --fixed-fps 60 -- --curb-test`: xe leo vỉa hè, chĩa đầu vào tường, có người hoặc hàng xe chắn, có xuống lại đường được không.
+- `godot --headless --fixed-fps 60 -- --wild-test`: thử tai tiếng khi tông xe, khóa tài khoản, việc chở hàng, gặp dọc đường, chạy tự do, hai kết riêng. Thêm `--wild` vào `--autoweek` để máy phá phách cả tuần; `-- --wild-show=<thư mục>` để chụp hình.
 - `godot --headless -- --life-test`: thử nhắn tin, ăn sáng, gọi Sơn, tiền nhà.
 - `-- --view-show=<thư mục> --part=0|1|2`: chụp phố ở nhiều khu, nhiều giờ, kèm thời gian dựng ô phố và số tam giác.
 - `-- --street-show=<thư mục>`: chụp hình các loại xe, người và bảng va chạm. Lời thoại đường phố nằm trong `scripts/story/content_street.gd`.

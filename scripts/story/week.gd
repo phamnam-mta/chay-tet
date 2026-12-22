@@ -120,7 +120,7 @@ static func _all_events() -> Array:
 		]})
 	evs.append({"id": "d4_truth", "day": 4, "phase": "toi", "at": "end", "req": "liar_asked", "title": "Quán trà đá đầu ngõ",
 		"lines": ["%s kéo bạn ra quán trà đá. “Công ty tao phá sản từ tháng trước. Nợ lương hai tháng. Sáng nào tao cũng đi như đi làm, ngồi quán net đến tối.”" % L,
-			"“Nhà tao tưởng tao sắp được lên tổ trưởng. Tháng này tao vay để gửi tiền về.”"],
+			"“Tao không kể vì biết kể ra là chúng mày góp tiền nhà hộ tao. Tao thà ngồi quán net.”"],
 		"options": [
 			{"t": "Đưa %s 300 nghìn: “Gửi về cho nhà đi.”" % L, "if": "money>=350000", "fx": {"money": -300000, "reason": "Giúp " + L, "rel": {_liar(): 15}, "flag": ["liar_truth", "liar_helped"], "history": "%s thú nhận đã mất việc. Bạn giúp một ít tiền." % L},
 				"hang": "tra", "open": ["%s không nói gì, chỉ gật đầu, rồi gọi thêm hai cốc trà." % L], "after": ["Hai đứa đi bộ về, bóng đổ dài trên mặt ngõ."]},
@@ -170,6 +170,7 @@ static func ending() -> Dictionary:
 			kept += 1
 	var roommates: int = int(Game.s.rel.get("dat", 0)) + int(Game.s.rel.get("son", 0))
 	var sp := ContentDeep.special_ending()
+	if sp.is_empty(): sp = ContentWild.ending()
 	if not sp.is_empty():
 		title = sp.title
 		scenes = sp.scenes
@@ -208,7 +209,7 @@ static func ending() -> Dictionary:
 		lines.append("Bạn không về được. Đêm ba mươi, bạn vẫn bật app. Phố vắng, khách toàn người đi xem pháo hoa.")
 		lines.append("Mười hai giờ, bạn dừng xe trên một con phố gần Hồ Gươm. Pháo hoa nổ, ai cũng ngẩng lên. Bạn gọi video về nhà, nói to hơn tiếng pháo.")
 	if sp.is_empty() and title != "Giao thừa trên đường":
-		for x in ContentDeep.MORE:
+		for x in ContentDeep.MORE + ContentWild.MORE:
 			if (x[1] == null or x[1] == pr.get("ve", false)) and Game.flag(x[0]):
 				lines.append(x[2])
 	if Game.s.rent_debt > 0:
@@ -219,8 +220,6 @@ static func ending() -> Dictionary:
 	if Game.s.money < 0:
 		lines.append("Ví của bạn âm %s. Năm mới bắt đầu bằng một khoản nợ." % Game.fmt_money(-Game.s.money))
 	lines.append(ContentDeep.trade_line())
-	if ContentDeep.truths() >= 3:
-		lines.append(ContentDeep.THEME)
 	# ------------------------- những người bạn đã chở
 	var epi: Array = []
 	if f.call("hung_happy"):
@@ -282,7 +281,7 @@ static func ending() -> Dictionary:
 		epi.append("%s gửi tiền về nhà, rồi gọi điện nói thật với bố mẹ. Không ai mắng cả." % L)
 	elif f.call("liar_truth"):
 		epi.append("%s vẫn đi tìm việc. Ít nhất trong phòng 204 không còn ai phải giả vờ." % L)
-	for x in ContentDeep.EPI:
+	for x in ContentDeep.EPI + ContentMore.EPI + ContentWild.EPI:
 		if Story.cond(x[0]):
 			epi.append(x[1])
 	var summary := "Bảy ngày: %d cuốc, kiếm %s, giúp %d người, %d khách quen, sao trung bình %.2f." % [

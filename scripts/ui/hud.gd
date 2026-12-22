@@ -300,7 +300,7 @@ func _process(delta: float) -> void:
 	if bike == null:
 		return
 	var s := Game.s
-	info_day.text = "%s · %s · %s" % [Game.weekday(), Game.day_label(), Game.phase_name()]
+	info_day.text = "Chạy tự do · %s" % Game.phase_name() if Game.s.get("free", false) else "%s · %s · %s" % [Game.weekday(), Game.day_label(), Game.phase_name()]
 	info_clock.text = Game.clock_text()
 	info_stars.text = "★ %.2f · %d cuốc" % [Game.stars(), s.rides]
 	energy_bar.value = s.energy

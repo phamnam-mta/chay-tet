@@ -16,6 +16,7 @@ var waypoint: Waypoint
 var police: Police
 var street: StreetLife
 var streets: StreetDirector
+var wild: WildDirector
 var stage: Stage
 var homelife: HomeDirector
 var feed: PhoneFeed
@@ -133,6 +134,9 @@ func _ready() -> void:
 	screens.home = homelife
 	add_child(homelife)
 
+	wild = WildDirector.new()
+	add_child(wild)
+	wild.setup(self)
 	streets = StreetDirector.new()
 	add_child(streets)
 	streets.setup(self)
@@ -143,10 +147,10 @@ func _ready() -> void:
 	Sfx.start_loops()
 	_apply_time()
 	_parse_args()
-	if "--street-test" in OS.get_cmdline_user_args():
+	if "--street-test" in OS.get_cmdline_user_args() or "--wild-test" in OS.get_cmdline_user_args():
 		Game.new_game()
 		_start_playing()
-		var st: Node = load("res://tools/street_test.gd").new()
+		var st: Node = load("res://tools/wild_test.gd" if "--wild-test" in OS.get_cmdline_user_args() else "res://tools/street_test.gd").new()
 		st.m = self
 		add_child(st)
 		st.run()
@@ -158,6 +162,14 @@ func _ready() -> void:
 			hs.out = a.split("=")[1]
 			add_child(hs)
 			hs.run()
+			return
+		if a.begins_with("--wild-show="):
+			Game.new_game()
+			var ws: Node = load("res://tools/wild_show.gd").new()
+			ws.m = self
+			ws.out = a.split("=")[1]
+			add_child(ws)
+			ws.run()
 			return
 		if a == "--life-test":
 			Game.new_game()
@@ -273,6 +285,11 @@ func _connect() -> void:
 	director.state_changed.connect(func(_s): offers = [])
 	screens.new_game_requested.connect(_on_new_game)
 	screens.continue_requested.connect(_on_continue)
+	screens.free_requested.connect(_on_free)
+	screens.hour_requested.connect(func(h):
+		Game.s.clock = h * 60.0
+		_free_phase())
+	screens.quit_requested.connect(func(): get_tree().reload_current_scene())
 	screens.offer_chosen.connect(func(o):
 		_accept(o))
 	screens.result_closed.connect(_on_result_closed)
@@ -428,6 +445,33 @@ func _on_new_game(name: String, home: String, call_idx: int = -1) -> void:
 		screens.show_phase_end("Đầu ngõ trọ Triều Khúc", [Narr.FIXED.help1, Narr.FIXED.help2], "Nổ máy", false)
 		_menu_pause(true))
 
+func _on_free() -> void:
+	## Chạy tự do: không ngày giờ, không truyện, không lưu. Lượt chơi đang lưu giữ nguyên.
+	Game.new_game()
+	Game.s.free = true
+	Game.s.day = 5
+	Game.s.clock = 8 * 60.0
+	Game.s.messages = []
+	_place_at("hoguom")
+	_build_near()
+	stage.close()
+	cam.snap()
+	_start_playing()
+	feed.clear()
+	wild.new_phase()
+	_menu_pause(false)
+	hud.toast("Chạy tự do: đi đâu cũng được. P nhận khách, Esc đổi giờ hoặc thoát")
+
+func _free_phase() -> void:
+	if Game.s.clock >= 1440.0:
+		Game.s.clock -= 1440.0
+	var h: float = Game.s.clock / 60.0
+	var ph := "sang" if h >= 6.0 and h < 12.0 else ("chieu" if h >= 12.0 and h < 18.0 else "toi")
+	if ph != Game.s.phase:
+		Game.s.phase = ph
+		police.place_for_phase(Game.s.day, ph)
+		wild.new_phase()
+
 var _save_t := 8.0
 var _hide_cb: JavaScriptObject
 
@@ -536,7 +580,7 @@ func _open_phone() -> void:
 	if offers.is_empty() or Game.s.clock - _offers_clock > 25.0:
 		offers = Story.make_offers(bike.position, 3)
 		_offers_clock = Game.s.clock
-	screens.show_phone(offers, true)
+	screens.show_phone(offers, not Game.s.get("free", false))
 	_menu_pause(true)
 
 func _toggle_big_map() -> void:
@@ -598,6 +642,7 @@ func _end_chat() -> void:
 
 # ------------------------------------------------------------------ kết quả
 func _on_ride_finished(res: Dictionary) -> void:
+	wild.good_ride(res)
 	_end_chat()
 	_last_result = res
 	Sfx.play("coin", -6.0)
@@ -627,6 +672,12 @@ func _end_phase() -> void:
 	var earned: int = Game.s.earned_total - _phase_money
 	var rides: int = Game.s.rides - _phase_rides
 	var lines: Array = ["Buổi %s: %d cuốc, kiếm được %s." % [Game.phase_name().to_lower(), rides, Game.fmt_money(earned)]]
+	if rides == 0 and Game.s.clock >= Game.phase_end() - 30:
+		var met: int = int(Game.s.get("phase_roam", 0))
+		lines.append(ContentWild.IDLE_ROAM % met if met > 0 else ContentWild.IDLE)
+		Game.inc("idle_phases")
+	elif rides > 0:
+		Game.s.flags.erase("idle_phases")
 	match Game.s.phase:
 		"sang":
 			homelife.meal(lines, _next_phase)
@@ -800,6 +851,7 @@ func _next_phase() -> void:
 			Game.s.clock = 6 * 60 + 30
 			Game.s.energy = 45.0 if night else 70.0
 			Game.s.ai_turns_day = 0
+			wild.night()
 			if night and Game.count("nights") == 3:
 				Game.add_message("Đạt", "Ba đêm rồi mày không ngủ. Thêm đêm nữa là ngã đấy, tao nói thật.")
 			var gas: int = clampi(Game.s.money, 0, 40000)
@@ -811,6 +863,12 @@ func _next_phase() -> void:
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides
 	offers = []
+	wild.new_phase()
+	if Game.count("idle_phases") >= 2:      # mải rong chơi: có người đang tìm mình
+		var wait_ := Story.available_encounters()
+		if not wait_.is_empty():
+			Game.s.flags.erase("idle_phases")
+			homelife.later(12.0, ContentWild.IDLE_MSG[0], ContentWild.IDLE_MSG[1].replace("{khach}", Story.chars()[wait_[0].char].name))
 	police.place_for_phase(Game.s.day, Game.s.phase)
 	street.clear()
 	Game.phase_changed.emit(Game.s.day, Game.s.phase)
@@ -890,6 +948,12 @@ func _process(delta: float) -> void:
 	streets.tick(delta)
 	if get_tree().paused:
 		return
+	if streets.enabled:
+		wild.tick(delta)
+		if get_tree().paused:
+			return
+	if Game.s.get("free", false):
+		_free_phase()
 	_check_road_rules(delta)
 	if get_tree().paused:
 		return
@@ -923,6 +987,7 @@ func _check_road_rules(delta: float) -> void:
 				director.on_red_light()
 				if police.on_red_light():
 					return
+				wild.add(1.5, "red")
 				hud.toast("Vượt đèn đỏ!", UIKit.RED)
 				streets.shout("vuot_den", p + bike.forward() * 6.0)
 				Sfx.play("whistle", -14.0)
@@ -950,6 +1015,8 @@ func _update_status() -> void:
 	match director.state:
 		"idle":
 			t = "Đang rảnh · nhấn P để nhận cuốc"
+			if WildDirector.locked():
+				t = "Tài khoản bị khóa · P xem việc lặt vặt"
 		"to_pickup":
 			t = "Đi đón %s · %s · còn %d m" % [director.ride.name, director.ride.pickup_label, int(gps.remaining)]
 		"riding":

@@ -23,8 +23,9 @@ func _ready() -> void:
 	_chars = Content.CHARS.duplicate()
 	_chars.merge(ContentWeek.CHARS)
 	_chars.merge(ContentDeep.CHARS)
-	_encounters = Content.ENCOUNTERS + ContentWeek.ENCOUNTERS + ContentDeep.ENCOUNTERS
-	_guests = Content.GUESTS + ContentWeek.GUESTS
+	_chars.merge(ContentMore.CHARS)
+	_encounters = Content.ENCOUNTERS + ContentWeek.ENCOUNTERS + ContentDeep.ENCOUNTERS + ContentMore.ENCOUNTERS
+	_guests = Content.GUESTS + ContentWeek.GUESTS + ContentWild.GUESTS
 
 func chars() -> Dictionary:
 	return _chars
@@ -90,6 +91,8 @@ func fare_for(a: Vector3, b: Vector3) -> int:
 
 func available_encounters() -> Array:
 	var out: Array = []
+	if Game.s.get("free", false):
+		return out
 	for e in _encounters:
 		if Game.flag("done_" + e.id):
 			continue
@@ -116,14 +119,21 @@ func _last_day(e: Dictionary) -> int:
 func make_offers(from: Vector3, n: int = 3) -> Array:
 	var offers: Array = []
 	var seen := {}
+	var lock := WildDirector.locked()
 	for e in available_encounters():
+		if lock and not Game.s.regulars.has(e.char):      # bị khóa: chỉ khách quen gọi thẳng
+			continue
 		if offers.size() >= 2:
 			break
 		if seen.has(e.char):
 			continue
 		seen[e.char] = true
 		offers.append(_offer_from_encounter(e))
-	while offers.size() < n:
+	if lock or Game.s.money < 60000:
+		var k := rng.randi()
+		for i in (3 if lock else 1):
+			offers.append(make_from(ContentWild.JOBS[(k + i) % ContentWild.JOBS.size()], from))
+	while offers.size() < n and not lock:
 		offers.append(make_guest(from))
 	return offers
 
@@ -163,14 +173,21 @@ func _offer_from_encounter(e: Dictionary) -> Dictionary:
 	return o
 
 func make_guest(from: Vector3) -> Dictionary:
-	_guest_n += 1
-	var arch: Dictionary = _guests[rng.randi() % _guests.size()]
+	var lv := WildDirector.level()
+	var hot := lv > 0 and rng.randf() < 0.35      # đang nổi tiếng thì có người tìm đến vì clip
+	var pool: Array = _guests.filter(func(a): return (a.has("wild") and int(a.wild) <= lv) if hot else not a.has("wild"))
+	var arch: Dictionary = pool[rng.randi() % pool.size()]
 	for i in 6:
-		var a: Dictionary = _guests[rng.randi() % _guests.size()]
+		var a: Dictionary = pool[rng.randi() % pool.size()]
 		var h: float = fmod(Game.s.clock / 60.0, 24.0)
 		if a.get("hours", [0, 24])[0] <= h and h <= a.get("hours", [0, 24])[1]:
 			arch = a
 			break
+	return make_from(arch, from)
+
+func make_from(arch: Dictionary, from: Vector3, at = null) -> Dictionary:
+	## Dựng một cuốc từ một kiểu khách (hoặc một chuyến hàng). at: đón ngay tại chỗ.
+	_guest_n += 1
 	var female: bool = arch.get("female", rng.randf() < 0.5)
 	var names: Array = (GUEST_NAMES_F if female else GUEST_NAMES_M).duplicate()
 	var age: String = arch.get("age", "")
@@ -181,7 +198,7 @@ func make_guest(from: Vector3) -> Dictionary:
 			names = ["em Hà"] if female else ["cậu Minh"]
 	var name: String = arch.get("name", names[rng.randi() % names.size()])
 	# điểm đón gần, điểm trả theo kiểu khách
-	var pk := _random_curb_near(from, 120.0, 520.0)
+	var pk: Vector3 = at if at != null else _random_curb_near(from, 120.0, 520.0)
 	var drop: Vector3
 	var drop_label := ""
 	if arch.has("drops"):
@@ -195,7 +212,7 @@ func make_guest(from: Vector3) -> Dictionary:
 	var pne := map.nearest_edge(pk, false)
 	var beats: Array = arch.beats.duplicate(true)
 	return {
-		"id": "guest_%d" % _guest_n, "char": "guest", "female": female, "archetype": arch.id, "name": name,
+		"id": "guest_%d" % _guest_n, "char": "guest", "cargo": arch.get("cargo", false), "direct": arch.get("cargo", false), "wild": arch.get("wild", 0), "female": female, "archetype": arch.id, "name": name,
 		"shirt": SHIRTS[rng.randi() % SHIRTS.size()], "hat": arch.get("hat", "helmet"), "older": arch.get("older", false),
 		"weights": arch.get("weights", {}), "talk_pref": arch.get("talk_pref", 0.0), "suggest": arch.get("suggest", []),
 		"beats": beats, "comments": arch.get("comments", {}), "clues": [], "after": arch.get("after", {}),
@@ -216,7 +233,17 @@ func _random_curb_near(p: Vector3, rmin: float, rmax: float) -> Vector3:
 		var ne := map.nearest_edge(q, false)
 		if ne.edge >= 0 and map.edges[ne.edge].kind != CityMap.Kind.BRIDGE and ne.dist < 60.0:
 			return _curb(ne.point)
-	return _curb(p + Vector3(150, 0, 0))
+	# ở rìa bản đồ, quanh đó không có đường: lấy con đường gần nhất
+	var best := Vector3.ZERO
+	var bd := 1e9
+	for e in map.edges:
+		if e.hidden or e.kind == CityMap.Kind.BRIDGE:
+			continue
+		var c: Vector3 = (map.nodes[e.a] + map.nodes[e.b]) * 0.5
+		if c.distance_to(p) < bd:
+			bd = c.distance_to(p)
+			best = c
+	return _curb(best)
 
 # ------------------------------------------------------------------ chat
 func generic_free() -> Array:

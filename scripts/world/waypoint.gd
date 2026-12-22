@@ -76,6 +76,10 @@ func show_pickup(road: Vector3, stand: Vector3, who: String, shirt: Color, hat: 
 	_person.position = stand - road
 	_walking = false
 
+func tint(c: Color) -> void:
+	(_beam.material_override as StandardMaterial3D).albedo_color = Color(c, 0.2)
+	(_ring.material_override as StandardMaterial3D).albedo_color = Color(c, 0.85)
+
 func show_drop(road: Vector3, text: String) -> void:
 	_place("drop", road, UIKit.TEAL, text)
 	_person.visible = false

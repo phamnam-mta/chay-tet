@@ -15,6 +15,7 @@ var city: CityBuilder
 var bike: Bike
 var traffic: Traffic
 var keep_clear: Array[Vector3] = []     # quanh điểm đón, trả: không đặt xe chắn lối
+var fear := 0                           # mức tai tiếng của người lái: từ 2 trở lên thấy xe là người ta chạy
 var calm := false                       # đang mở ô chat: không ai bất ngờ sang đường
 var ents: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
@@ -267,6 +268,10 @@ func _step(e: Dictionary, delta: float) -> void:
 				e.hurry = 1.3
 			_draw(e, 0.0)
 			return
+	if fear >= 2 and not e.scared and dist < 17.0 and bike.speed > 4.0 and e.state in ["walk", "cross"] and e.kind != "cho" and bike.forward().dot(-to_b) > 0.0:
+		e.scared = true
+		e.hurry = 2.3
+		shout.emit("ne", e.pos, e.kind)
 	var v: float = e.speed * e.hurry
 	if e.state == "cross":
 		var ahead := -to_b

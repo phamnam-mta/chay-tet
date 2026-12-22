@@ -32,6 +32,15 @@ const SHOUTS := {
 		["pho_gia", "Vỉa hè của người đi bộ, có phải đường đua đâu!"], ["pho_nu", "Ơ cái cậu này, đổ hết hàng của tôi bây giờ!"]],
 	"vuot_den": [
 		["pho_nam", "Đèn đỏ đấy! Mù màu à?"], ["pho_gia", "Nhanh một phút, chậm cả cái Tết cháu ơi!"]],
+	"nhan_ra": [
+		["pho_tre", "Ơ, anh trong clip kìa! Anh ơi!"], ["pho_nu", "Đúng cái xe đấy rồi! Cất ghế vào, cất ghế vào!"], ["pho_gia", "Cậu tám vụ đấy à? Đi thong thả thôi nhé!"],
+		["pho_nam", "Ông nổi tiếng thế mà vẫn chạy xe ôm à?"], ["pho_gia_nu", "Cháu ơi, hôm nay mấy vụ rồi?"], ["pho_tre", "Cho em xin chữ ký vào bó bột với!"]],
+	"ne": [
+		["pho_nu", "Chạy đi! Nó đến đấy!"], ["pho_nam", "Tránh ra! Tránh ra! Người nổi tiếng!"], ["pho_gia", "Tôi già rồi mà vừa nhảy được một mét đấy!"],
+		["pho_gia_nu", "Lên vỉa hè! Mà vỉa hè nó cũng lên đấy!"], ["pho_tre", "Báo động đỏ! Báo động đỏ!"]],
+	"tong_nua": [
+		["pho_nam", "Lại ông à? Thôi đưa đây, tôi biết giá rồi."], ["pho_nu", "Lần thứ mấy rồi hả em? Chị quen rồi, đi đi."], ["pho_gia", "Khỏi xin lỗi. Bác nghe nhiều rồi."],
+		["pho_tre", "Anh ơi mình làm thẻ tích điểm được không?"], ["pho_gia_nu", "Bà không sao, cháu có sao không?"]],
 	"cho": [
 		["pho_nu", "Vàng! Vàng ơi! Về ngay, mẹ cho ăn cơm!"], ["pho_gia", "Cái con chó này, sang đường mà không xin phép ai!"]],
 	"do_xe": [
@@ -232,6 +241,7 @@ static func voice_lines() -> Array:
 		out.append_array(SHOUTS[k])
 	for c in CRASHES:
 		out.append([c.voice, c.open])
+	out.append_array(ContentWild.voice_lines())
 	for k in POLICE_OPEN:
 		out.append(["congan", POLICE_OPEN[k]])
 	return out

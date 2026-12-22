@@ -33,6 +33,7 @@ func place_for_phase(day: int, phase: String) -> void:
 		n = 3
 	elif day >= 3:
 		n = 2
+	n += maxi(0, WildDirector.level() - 1)      # tai tiếng thì chốt cũng dày hơn
 	var mains: Array = []
 	for e in map.edges.size():
 		var ed: Dictionary = map.edges[e]

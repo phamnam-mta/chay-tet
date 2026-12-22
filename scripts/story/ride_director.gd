@@ -95,8 +95,9 @@ func _board() -> void:
 	var est_min: float = ride.route_len / 8.0 * Game.GAME_MIN_PER_SEC
 	ride.eta_min = est_min
 	ride.deadline = Game.s.clock + est_min * ride.get("slack", 1.45) + 2.0
-	bike.set_passenger(true, ride.shirt)
-	hud.mirror.visible = true
+	var cargo: bool = ride.get("cargo", false)      # chở hàng: không ai ngồi sau
+	bike.set_passenger(not cargo, ride.shirt)
+	hud.mirror.visible = not cargo
 	hud.mirror.shirt = ride.shirt
 	hud.mirror.hat = ride.get("hat", "helmet")
 	hud.mirror.older = ride.get("older", false)
@@ -114,7 +115,7 @@ func _board() -> void:
 	var key: String = ride.get("char", "")
 	if key != "" and key != "guest":
 		Game.s.encounters[key] = int(Game.s.encounters.get(key, 0)) + 1
-	hud.toast("Khách đã lên xe · cần đến trước %s" % _fmt_clock(ride.deadline))
+	hud.toast(("Hàng đã buộc xong · cần đến trước %s" if cargo else "Khách đã lên xe · cần đến trước %s") % _fmt_clock(ride.deadline))
 	ride_started.emit(ride)
 	state_changed.emit(state)
 
@@ -239,6 +240,8 @@ func on_bump(strength: float) -> void:
 	if state != "riding" and state != "detour":
 		return
 	ride.stats.bumps += 1
+	if ride.get("cargo", false):
+		return
 	hud.mirror.react(0.8 * strength)
 	if ride.stats.bumps == 2:
 		_say(ride.get("line_bump", "Ối! Xóc quá."), [], true)
@@ -247,6 +250,9 @@ func on_crash(strength: float) -> void:
 	if state != "riding" and state != "detour":
 		return
 	ride.stats.crash += strength
+	if ride.get("cargo", false):
+		hud.toast("Hàng sau xe vừa kêu một tiếng", UIKit.RED)
+		return
 	hud.mirror.react(1.0)
 	var n: int = ride.stats.get("crash_n", 0)
 	ride.stats.crash_n = n + 1
@@ -262,7 +268,7 @@ func on_hard_brake() -> void:
 func on_red_light() -> void:
 	if state == "riding" or state == "detour":
 		ride.stats.red += 1
-		if ride.stats.red == 1:
+		if ride.stats.red == 1 and not ride.get("cargo", false):
 			_say(ride.get("line_red", "Ơ, đèn đỏ mà…"), [], true)
 
 func on_wrong_way(delta: float) -> void:
@@ -460,6 +466,8 @@ func _value(k: String) -> float:
 		"money": return float(Game.s.money)
 		"rent": return float(Game.s.rent_debt)
 		"hour": return fmod(Game.s.clock, 1440.0) / 60.0
+		"left": return float(ride.get("deadline", 0.0)) - Game.s.clock      # còn mấy phút tới giờ hẹn
+		"wild": return WildDirector.score()
 		"rep": return float(Game.s.reputation)
 		"energy": return float(Game.s.energy)
 		"fines": return float(Game.s.fines)
@@ -757,8 +765,9 @@ func _finish(kicked: bool = false) -> void:
 	if kicked:
 		comment = "Khách xuống giữa đường và báo cáo tài khoản của bạn."
 	Game.add_money(fare - fee + tip, "Cuốc xe")
-	Game.add_rating(stars)
-	Game.s.rides += 1
+	if not ride.get("cargo", false):
+		Game.add_rating(stars)
+		Game.s.rides += 1
 	var became_regular := false
 	var key: String = ride.get("char", "guest")
 	if not kicked and (sc >= 80.0 or ride.get("make_regular", false)) and key != "guest" and not Game.s.regulars.has(key):

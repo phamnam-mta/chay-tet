@@ -42,12 +42,21 @@ func _process(d: float) -> void:
 	t = 0.03
 	m.bike.input_enabled = false
 	m.bike.autopilot_speed = -1.0
+	# --wild: người chơi phá phách, cứ đi một lúc lại tông một cái
+	if "--wild" in OS.get_cmdline_user_args(): 
+		m.streets.enabled = true
+		m.streets._crash_cd = 0.0
+	if "--wild" in OS.get_cmdline_user_args() and rng.randf() < 0.3 and m.streets._can_stop_story():
+		m.wild._hit_cd = 0.0
+		m.wild.hit("person" if rng.randf() < 0.5 else "vehicle")
+		m.streets._begin("bike")
 	m.director._say_t = 0.0
 	if m.screens.current == "ending":
 		if resumes > 0: print("mở lại ", resumes, " lần")
 		var by := {}
 		for x in m.get_meta("so", []): by[x[1]] = by.get(x[1], 0) + x[0]
 		print("SỔ: ", by)
+		if "--wild" in OS.get_cmdline_user_args(): print("PHÁ: ", Game.count("hits"), " vụ, cao nhất ", Game.s.get("wild_max", 0), ", gặp ", Game.count("roam_n"), " ", Game.s.flags.keys().filter(func(k): return str(k).begins_with("w_")))
 		print("HẾT: ", Week.ending().title, " | ", Week.ending().summary, " | ví ", Game.s.money, " nợ ", Game.s.rent_debt, " phạt ", Game.s.fines)
 		for l in Week.ending().lines: print("   + ", l)
 		for l in Week.ending().epilogue: print("   - ", l)

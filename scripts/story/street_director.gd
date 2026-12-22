@@ -83,7 +83,7 @@ func _can_stop_story() -> bool:
 
 func _damage(rel: float) -> void:
 	var before: float = Game.s.get("bike_hp", 100.0)
-	Game.s.bike_hp = clamp(before - rel * 1.6, 5.0, 100.0)
+	Game.s.bike_hp = clamp(before - rel * 1.6, 62.0 if Game.s.get("free", false) else 5.0, 100.0)
 	for lim in [60.0, 30.0]:
 		if before >= lim and Game.s.bike_hp < lim:
 			m.hud.toast("Xe kêu lạ rồi, chạy yếu hẳn. Sửa trong điện thoại, mục Mua sắm.", UIKit.RED)
@@ -94,6 +94,8 @@ func _on_hit_vehicle(v: Dictionary, rel: float) -> void:
 		shout("va_nhe", v.pos)
 		return
 	_damage(rel)
+	if rel >= 5.0:
+		m.wild.hit("vehicle")
 	if rel < 5.0 or not _can_stop_story():
 		m.traffic.stun(v, 2.0, false)
 		shout("va_nhe", v.pos)
@@ -105,6 +107,8 @@ func _on_hit_person(e: Dictionary, at_speed: float) -> void:
 	_log("đụng %s, %.1f m/s" % [e.kind, at_speed])
 	if e.kind == "oto":
 		_damage(at_speed)
+		if at_speed >= 5.0:
+			m.wild.hit("vehicle")
 		if at_speed >= 5.0 and _can_stop_story():
 			_begin("car")
 		else:
@@ -115,12 +119,25 @@ func _on_hit_person(e: Dictionary, at_speed: float) -> void:
 		return
 	m.street.knock(e)
 	_kind(-4)
+	m.wild.hit("person")
 	if _can_stop_story():
 		_begin(e.kind)
 	else:
 		shout("suyt", e.pos, e.kind)
 
 func _begin(tag: String) -> void:
+	var lad: Dictionary = m.wild.ladder()
+	if not lad.is_empty():
+		Game.set_flag("w_" + lad.id)
+		_crash_cd = 30.0
+		m.bike.frozen = 2.2
+		_pending = {"c": lad, "t": 1.9}
+		return
+	# đụng quá nhiều trong một buổi: không ai buồn đứng lại nói chuyện nữa
+	if int(Game.s.get("phase_modals", 0)) >= MODALS:
+		_quick()
+		return
+	Game.s.phase_modals = int(Game.s.get("phase_modals", 0)) + 1
 	var pool: Array = ContentStreet.CRASHES.filter(func(c): return tag in c.xe and not (c.id in _seen))
 	if pool.is_empty():
 		_seen = _seen.filter(func(id): return not (id in ContentStreet.CRASHES.filter(func(c): return tag in c.xe).map(func(c): return c.id)))
@@ -134,7 +151,40 @@ func _begin(tag: String) -> void:
 	# chờ khách kêu xong rồi người kia mới lên tiếng
 	_pending = {"c": c, "t": 1.9}
 
+const MODALS := 4                # số lần dừng lại kể chuyện va chạm mỗi buổi
+const QUICK_COST := 40000
+
+func _quick() -> void:
+	_crash_cd = 8.0
+	m.bike.frozen = 0.9
+	_shout_cd = 0.0
+	shout("tong_nua", m.bike.position + m.bike.forward() * 3.0)
+	var pay: int = clampi(Game.s.money, 0, QUICK_COST)
+	if pay > 0:
+		Game.add_money(-pay, "Đền dọc đường")
+	Game.add_rep(-1)
+
+func can_open() -> bool:
+	return _pending.is_empty() and m.playing and not m.screens.is_open() and not get_tree().paused
+
+func open_scene(c: Dictionary, done: Callable) -> void:
+	## Một cuộc gặp dọc đường: dẫn, lời nói, lựa chọn, kết quả, rồi gọi done(lựa chọn).
+	m.hud.cancel_choices()
+	Voice.stop()
+	m.screens.line_voice = c.voice
+	var opts: Array = c.options.filter(func(o): return not o.has("if") or Story.cond(o["if"]))
+	m.screens.show_choice(c.title, [Story.fill(c.narr), "“" + c.open + "”"], opts.map(func(o): return _label(o)), func(i):
+		Voice.stop()
+		_apply(opts[i])
+		m.screens.show_choice(c.title, Story.fill_list(opts[i].after), ["Đi tiếp"], func(_k): done.call(opts[i]))
+		m._menu_pause(true))
+	m._menu_pause(true)
+
 func _open_crash(c: Dictionary) -> void:
+	if c.has("narr"):
+		Game.inc("crashes")
+		open_scene(c, func(_o): Game.s.cam_ket_at = Game.count("hits"))
+		return
 	_log("chuyện: " + c.id)
 	Game.inc("crashes")
 	m.hud.cancel_choices()
@@ -159,8 +209,17 @@ func _label(o: Dictionary) -> String:
 
 func _apply(o: Dictionary) -> void:
 	var fx: Dictionary = o.fx
-	if fx.get("money", 0) + int(o.get("back", 0)) != 0:
+	if fx.has("reason"):
+		Game.add_money(fx.money, fx.reason)
+		Game.s.earned_total -= maxi(0, fx.money)
+	elif fx.get("money", 0) + int(o.get("back", 0)) != 0:
 		Game.add_money(fx.money + int(o.get("back", 0)), "Va chạm trên đường")
+	if fx.has("wild"):
+		m.wild.add(fx.wild)
+	m._week_fx({"energy": fx.energy} if fx.has("energy") else {})
+	for k in ["rel", "alleys", "helped"]:
+		if fx.has(k):
+			m._week_fx({k: fx[k]})
 	if o.has("extra"):
 		Game.add_money(o.extra, "Va chạm trên đường")
 	_kind(fx.get("kind", 0))
@@ -261,6 +320,7 @@ func _rules(delta: float) -> void:
 			if m.police.pull("lane"):
 				_lane_t = 0.0
 				return
+			m.wild.add(1.0, "red")
 			m.hud.toast("Bạn đang ở làn ngược chiều: đi về bên phải", UIKit.RED)
 			Sfx.play("horn", -14.0, 0.9)
 			shout("nguoc_lan", b.position + b.forward() * 12.0)
@@ -276,6 +336,7 @@ func _rules(delta: float) -> void:
 		if m.police.pull("sidewalk"):
 			_walk_t = 0.0
 			return
+		m.wild.add(1.5, "walk")
 		m.hud.toast("Vỉa hè dành cho người đi bộ", UIKit.RED)
 		shout("via_he", b.position + b.forward() * 5.0)
 	# tốc độ: chỉ bị phạt trong tầm nhìn của chốt

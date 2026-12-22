@@ -94,6 +94,8 @@ func phase_name() -> String:
 	return "Đêm" if s.get("night_extended", false) else PHASES[s.phase].name
 
 func phase_end() -> int:
+	if s.get("free", false):
+		return 1 << 40         # chạy tự do: không có hết buổi
 	var e: int = PHASES[s.phase].end
 	if s.get("night_extended", false) and s.phase == "toi":
 		e = 24 * 60 + 4 * 60
@@ -104,6 +106,9 @@ func minutes_left_in_phase() -> int:
 
 func advance(minutes: float) -> void:
 	s.clock += minutes
+	if s.get("free", false):
+		changed.emit()
+		return
 	# nhịn ăn sáng thì buổi sáng mệt nhanh hơn
 	var hungry: bool = s.phase == "sang" and not s.get("ate", true)
 	var was: float = s.energy
@@ -251,6 +256,8 @@ func known_alleys_dict() -> Dictionary:
 
 # ------------------------------------------------------------------ lưu
 func save() -> void:
+	if s.get("free", false):      # chạy tự do không đụng tới lượt chơi đang lưu
+		return
 	s.saved_at = Time.get_unix_time_from_system()
 	_last = JSON.stringify(s)
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
