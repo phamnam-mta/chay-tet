@@ -129,7 +129,11 @@ func _ready() -> void:
 			bot.rng.seed = int(a.split("=")[1])
 			Story.rng.seed = int(a.split("=")[1])
 			add_child(bot)
-			_on_new_game("Tùng", "bac")
+			var from := ""
+			for b in OS.get_cmdline_user_args():
+				if b.begins_with("--home="):
+					from = b.split("=")[1]
+			_on_new_game("Tùng", from)
 			return
 	if not _shot:
 		screens.show_title(Game.has_save())
@@ -259,8 +263,8 @@ func _debug_ride(id: String) -> void:
 		director.accept(o)
 
 # ------------------------------------------------------------------ vào game
-func _on_new_game(name: String, home: String) -> void:
-	Game.new_game(name, home)
+func _on_new_game(name: String, home: String, call_idx: int = -1) -> void:
+	Game.new_game(name, home, call_idx)
 	_place_at("phongtro")
 	_build_near()
 	cam.snap()
@@ -270,7 +274,7 @@ func _on_new_game(name: String, home: String) -> void:
 	_start_playing()
 	screens.show_phase_end("23 tháng Chạp", [
 		"Sáng sớm. Khu trọ Triều Khúc còn ướt sương. Đạt đã đi làm, Sơn còn ngủ, chân thò ra khỏi chăn.",
-		"Bạn có bảy ngày. Tiền nhà còn nợ %s. Vé xe về quê bây giờ là %s." % [Game.fmt_money(Game.s.rent_debt), Game.fmt_money(Game.ticket_price())],
+		"Bạn có bảy ngày. Tiền nhà còn nợ %s. Vé xe về %s bây giờ là %s." % [Game.fmt_money(Game.s.rent_debt), Game.s.home, Game.fmt_money(Game.ticket_price())],
 		"Lái bằng WASD hoặc phím mũi tên. Nhận cuốc xong, đi theo vạch xanh tới cột sáng vàng: khách đứng đó vẫy tay. Dừng trong vòng tròn là khách tự lên xe.",
 		"Nhấn P để mở điện thoại nhận cuốc. Khách ngồi sau sẽ nói chuyện với bạn: bấm 1 2 3 hoặc chuột để chọn câu trả lời, hoặc nhấn T để tự nói.",
 	], "Dắt xe ra ngõ", false)

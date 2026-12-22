@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Các màn phủ: màn tựa (18+), chọn quê, điện thoại nhận cuốc, kết quả cuốc,
 ## sổ tay, tạm dừng / cài đặt, hết buổi, hỗ trợ khủng hoảng.
 
-signal new_game_requested(name: String, home: String)
+signal new_game_requested(name: String, home: String, call_idx: int)
 signal continue_requested
 signal offer_chosen(offer: Dictionary)
 signal phone_closed
@@ -63,6 +63,8 @@ func _tell(labels: Array, after: Array, scroll: ScrollContainer = null) -> void:
 func _set_buttons(n: Node, off: bool) -> void:
 	if n is Button:
 		n.disabled = off
+	for c in n.get_children():
+		_set_buttons(c, off)
 
 func telling() -> bool:
 	return not _story_after.is_empty()
@@ -178,7 +180,7 @@ func show_title(has_save: bool) -> void:
 
 func show_intro() -> void:
 	current = "intro"
-	var v := _sheet("Bạn là ai?", 820)
+	var v := _sheet("Bạn là ai?", 1120)
 	var intro := UIKit.label("Hai mươi ba tháng Chạp. Bạn chạy xe ôm công nghệ ở Hà Nội đã hai năm, ở trọ Triều Khúc với Đạt và Sơn. Tiền nhà tháng này còn nợ. Vé xe về quê chưa mua.", 20)
 	v.add_child(intro)
 	var after: Array = []
@@ -194,17 +196,64 @@ func show_intro() -> void:
 	var ask := UIKit.label("Quê bạn ở đâu?", 22)
 	v.add_child(ask)
 	after.append(ask)
-	var homes := [["bac", "Nam Định (gọi mẹ, bố)"], ["trung", "Quảng Bình (gọi mạ, ba)"], ["nam", "Cần Thơ (gọi má, ba)"]]
-	for h in homes:
-		var key: String = h[0]
-		var hb := UIKit.button(h[1], func():
-			var n := name_edit.text.strip_edges()
-			if n == "" or Filters.check(n) != "ok":
-				n = "Tùng"
-			close()
-			new_game_requested.emit(n, key), 22)
-		v.add_child(hb)
-		after.append(hb)
+	# chọn vùng, rồi chọn tỉnh
+	var pick := {"home": "Nam Định", "call": -1}
+	var regions := UIKit.hbox(10)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.custom_minimum_size = Vector2(0, 230)
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	var info := UIKit.label("", 19, UIKit.GOLD)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var calls := OptionButton.new()
+	for c in Hometowns.CALLS:
+		calls.add_item("%s, %s" % [c[0], c[1]])
+	calls.item_selected.connect(func(k): pick.call = k)
+	var choose := func(home: String) -> void:
+		pick.home = home
+		pick.call = Hometowns.default_call(home)
+		calls.selected = pick.call
+		info.text = "%s: xe khách khoảng %d giờ, vé hôm nay %s." % [home, Hometowns.hours(home), Game.fmt_money(int(round(42.0 * Hometowns.ticket_mult(home))) * 10000)]
+		if Hometowns.eve_on_road(home):
+			info.text += " Xa thế này thì giao thừa sẽ ở trên xe."
+		for b in grid.get_children():
+			b.set_pressed_no_signal(b.text == home)
+	var fill_region := func(r: int) -> void:
+		for b in grid.get_children():
+			grid.remove_child(b)
+			b.queue_free()
+		for k in regions.get_child_count():
+			regions.get_child(k).set_pressed_no_signal(k == r)
+		for home in Hometowns.LIST:
+			if Hometowns.region(home) == r:
+				var pb := UIKit.button(home, func(): choose.call(home), 16)
+				pb.toggle_mode = true
+				pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				pb.set_pressed_no_signal(home == pick.home)
+				grid.add_child(pb)
+	for r in Hometowns.REGIONS.size():
+		var rb := UIKit.button(Hometowns.REGIONS[r], func(): fill_region.call(r), 19)
+		rb.toggle_mode = true
+		regions.add_child(rb)
+	v.add_child(regions)
+	v.add_child(grid)
+	v.add_child(info)
+	var last := UIKit.hbox(12)
+	last.add_child(UIKit.label("Gọi mẹ, bố là:", 20))
+	last.add_child(calls)
+	v.add_child(last)
+	var go := UIKit.button("Bắt đầu", func():
+		var n := name_edit.text.strip_edges()
+		if n == "" or Filters.check(n) != "ok":
+			n = "Tùng"
+		close()
+		new_game_requested.emit(n, pick.home, pick.call), 24)
+	v.add_child(go)
+	fill_region.call(0)
+	choose.call(pick.home)
+	after.append_array([regions, grid, info, last, go])
 	_tell([intro], after)
 
 # ------------------------------------------------------------------ điện thoại

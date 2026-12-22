@@ -43,13 +43,14 @@ func encounter(id: String) -> Dictionary:
 func fill(t: String) -> String:
 	if not t.contains("{"):
 		return t
-	return t.replace("{ten}", Game.s.get("name", "Tùng")).replace("{me}", Game.s.get("mom", "mẹ")).replace("{bo}", Game.s.get("dad", "bố")).replace("{Me}", Game.s.get("mom", "mẹ").capitalize()).replace("{Bo}", Game.s.get("dad", "bố").capitalize()).replace("{que}", home_name())
+	return t.replace("{ten}", Game.s.get("name", "Tùng")).replace("{me}", Game.s.get("mom", "mẹ")).replace("{bo}", Game.s.get("dad", "bố")).replace("{Me}", Game.s.get("mom", "mẹ").capitalize()).replace("{Bo}", Game.s.get("dad", "bố").capitalize()).replace("{xaque}", "Anh cũng người Cao Bằng đây." if home_name() == "Cao Bằng" else "Anh ở {que}, cũng xa nhà như em.") \
+		.replace("{noitet}", "nồi bánh tét" if Hometowns.region(home_name()) == 2 else "nồi nước lá mùi già").replace("{que}", home_name())
 
 func fill_list(a: Array) -> Array:
 	return a.map(func(x): return fill(x))
 
 func home_name() -> String:
-	return {"bac": "Nam Định", "trung": "Quảng Bình", "nam": "Cần Thơ"}.get(Game.s.get("home", "bac"), "quê")
+	return Hometowns.resolve(Game.s.get("home", ""))
 
 func cond(expr: String) -> bool:
 	## Dùng chung với RideDirector cho điều kiện không gắn với cuốc xe.

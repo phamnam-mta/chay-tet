@@ -141,7 +141,7 @@ const ENCOUNTERS := [
 					"then": [{"say": "Em ở Cao Bằng. Anh đã lên Cao Bằng bao giờ chưa?"},
 						{"choice": [
 							{"t": "Chưa, nghe bảo đẹp lắm.", "fx": {"mood": 2}, "then": [{"say": "Đẹp lắm anh. Mùa này lạnh, sáng ra sương trắng hết."}]},
-							{"t": "Anh ở {que}, cũng xa nhà như em.", "fx": {"mood": 3}, "then": [{"say": "Thế à? Thế Tết anh có về không?"}]},
+							{"t": "{xaque}", "fx": {"mood": 3}, "then": [{"say": "Thế à? Thế Tết anh có về không?"}]},
 						], "timeout": 8.0}]},
 				{"t": "(Im lặng, tập trung đi.)", "fx": {"mood": 0}},
 			], "timeout": 8.0, "silent": {"fx": {"mood": 0}}},

@@ -79,7 +79,7 @@ static func _all_events() -> Array:
 				"after": ["Sơn gửi một cái ảnh nồi lẩu kèm chữ “tiếc chưa”."]},
 		]})
 	evs.append({"id": "d2_video", "day": 2, "phase": "chieu", "at": "start", "title": "{Me} gọi video",
-		"lines": ["Màn hình rung. {Me} gọi video. Sau lưng {me} là cái bếp củi, nồi nước lá mùi già đang sôi.",
+		"lines": ["Màn hình rung. {Me} gọi video. Sau lưng {me} là cái bếp củi, {noitet} đang sôi.",
 			"“Con đang ở đâu đấy? Sao nghe ồn thế? Con bảo con làm ở xưởng may cơ mà?”"],
 		"options": [
 			{"t": "“Con chạy xe ôm {me} ạ. Xưởng nghỉ từ tháng mười rồi.”", "fx": {"flag": "mom_truth", "rel": {"me": 8}, "history": "Nói thật với {me} chuyện chạy xe ôm."},
@@ -168,8 +168,12 @@ static func ending() -> Dictionary:
 	var roommates: int = int(Game.s.rel.get("dat", 0)) + int(Game.s.rel.get("son", 0))
 	if pr.get("ve", false):
 		title = "Về nhà"
-		lines.append("Chuyến xe khách cuối cùng rời Giáp Bát lúc bốn giờ chiều. Bạn ngủ gục vào cửa kính, mũ bảo hiểm ôm trong lòng.")
-		lines.append("Mười một giờ đêm, đầu ngõ nhà mình. Em gái chạy ra trước, rồi {me}, rồi {bo} khoác cái áo bông cũ.")
+		var home: String = Story.home_name()
+		var on_road := Hometowns.eve_on_road(home)
+		lines.append("Chuyến xe khách cuối cùng về %s rời bến %s lúc bốn giờ chiều. Bạn ngủ gục vào cửa kính, mũ bảo hiểm ôm trong lòng." % [home, Hometowns.station(home)])
+		if on_road:
+			lines.append("Giao thừa, xe còn trên đường. Bác tài tấp vào trạm nghỉ, bật ti vi. Cả xe toàn người lạ đứng đếm ngược, rồi chia nhau gói hạt dưa.")
+		lines.append(Hometowns.arrival(home) + ", đầu ngõ nhà mình. Em gái chạy ra trước, rồi {me}, rồi {bo} khoác cái " + ("áo sơ mi" if Hometowns.region(home) == 2 else "áo bông") + " cũ.")
 		if kept == 3:
 			lines.append("Thuốc cho {bo}, áo cho em, phong bao đỏ cho cả nhà. Lời hứa nào cũng giữ được.")
 		elif kept > 0:
@@ -177,7 +181,7 @@ static func ending() -> Dictionary:
 		else:
 			lines.append("Bạn về tay không. {Me} nắm tay bạn rất chặt, không hỏi gì.")
 		if Game.flag("mom_truth"):
-			lines.append("Giao thừa, {bo} rót cho bạn chén rượu đầu tiên: “Xe ôm cũng là nghề. {Bo} chạy xe thồ mười năm đấy thôi.”")
+			lines.append(("Bữa cơm đầu năm" if on_road else "Giao thừa") + ", {bo} rót cho bạn chén rượu đầu tiên: “Xe ôm cũng là nghề. {Bo} chạy xe thồ mười năm đấy thôi.”")
 		elif Game.flag("mom_lie"):
 			lines.append("{Me} hỏi chuyện xưởng may. Bạn nói dối thêm một lần nữa, rồi tự hứa là lần cuối.")
 	elif roommates >= 45 or Game.s.items.has("dao"):

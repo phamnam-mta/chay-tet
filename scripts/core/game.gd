@@ -30,13 +30,15 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	new_game()
 
-func new_game(name: String = "Tùng", home: String = "bac") -> void:
+func new_game(name: String = "Tùng", home: String = "Nam Định", call_idx: int = -1) -> void:
+	home = Hometowns.resolve(home)
+	var call: Array = Hometowns.CALLS[call_idx if call_idx >= 0 else Hometowns.default_call(home)]
 	s = {
 		"version": VERSION,
 		"name": name,
-		"home": home,                 # bac | trung | nam
-		"mom": {"bac": "mẹ", "trung": "mạ", "nam": "má"}[home],
-		"dad": {"bac": "bố", "trung": "ba", "nam": "ba"}[home],
+		"home": home,                 # tên tỉnh trong Hometowns.LIST
+		"mom": call[0],
+		"dad": call[1],
 		"day": 0,
 		"phase": "sang",
 		"clock": 6 * 60 + 30,
@@ -146,7 +148,8 @@ func fmt_money(v: int) -> String:
 	return ("-" if neg else "") + out + "đ"
 
 func ticket_price() -> int:
-	return [420000, 450000, 480000, 520000, 580000, 650000, 750000, 0][clamp(s.day, 0, 7)]
+	var base: int = [420000, 450000, 480000, 520000, 580000, 650000, 750000, 0][clamp(s.day, 0, 7)]
+	return int(round(base * Hometowns.ticket_mult(s.get("home", "")) / 10000.0)) * 10000
 
 func surge() -> float:
 	return 1.0 + s.day * 0.08 + (0.35 if s.get("night_extended", false) else 0.0)

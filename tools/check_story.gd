@@ -60,6 +60,12 @@ func run() -> void:
 		var en: Dictionary = Week.ending()
 		for x in en.lines + en.epilogue:
 			if x.contains("{"): fail("chưa thay chỗ trống: " + x)
+	for home in Hometowns.LIST:
+		Game.new_game("Tùng", home)
+		Game.s.promises.ve = true
+		print("%s · %s-%s · %s · vé %d" % [home, Game.s.mom, Game.s.dad, Hometowns.arrival(home), Game.ticket_price()])
+		for x in Week.ending().lines + [Story.fill("{xaque} {noitet}")]:
+			if x.contains("{"): fail("chưa thay chỗ trống: " + x)
 	print("câu thoại cần giọng: ", lines.size(), " · lỗi: ", bad)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dump-voice="):
