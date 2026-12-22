@@ -258,11 +258,11 @@ func _ready() -> void:
 			us.run()
 			return
 	for ha in OS.get_cmdline_user_args():
-		if ha.begins_with("--hang-show=") or ha.begins_with("--road-show="):
+		if ha.begins_with("--hang-show=") or ha.begins_with("--road-show=") or ha.begins_with("--trailer="):
 			Game.new_game()
 			_start_playing()
 			screens.close()
-			var hs: Node = load("res://tools/hang_show.gd" if ha.begins_with("--hang") else "res://tools/road_show.gd").new()
+			var hs: Node = load("res://tools/%s.gd" % ha.split("=")[0].substr(2).replace("-", "_")).new()
 			hs.m = self
 			hs.dir = ha.split("=")[1]
 			add_child(hs)
