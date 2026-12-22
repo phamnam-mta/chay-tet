@@ -9,7 +9,7 @@ Nhận một lượt thoại từ game (`POST /v1/turn`), dựng lời nhắc t�
 - `CT_DAILY_USD` (mặc định 3): trần chi phí ước tính mỗi ngày; vượt trần thì trả 503 và game tự dùng câu viết sẵn.
 - Bộ lọc đầu vào (tình dục, quấy rối, khủng hoảng) và đầu ra (`filters.js`).
 - `CT_ALLOW_ORIGIN`: tên miền trang game được phép gọi (nên đặt, đừng để `*` khi chạy thật).
-- `CT_MODEL` (mặc định `claude-opus-5-5`). Muốn rẻ hơn nhiều có thể đặt `claude-haiku-5-5`.
+- `CT_MODEL` (mặc định `claude-sonnet-5-5`). Muốn mạnh hơn đặt `claude-opus-5-5`, muốn rẻ hơn nhiều đặt `claude-haiku-5-5`.
 
 ## Chạy thử trên máy
 ```

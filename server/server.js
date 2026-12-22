@@ -12,13 +12,13 @@ const CTPrompt = require("../web/prompt.js");
 const cards = JSON.parse(fs.readFileSync(new URL("../data/cards.json", import.meta.url)));
 
 const PORT = Number(process.env.PORT || 8787);
-const MODEL = process.env.CT_MODEL || "claude-opus-5-5";
+const MODEL = process.env.CT_MODEL || "claude-sonnet-5-5";
 const DAILY_USD = Number(process.env.CT_DAILY_USD || 3);          // trần chi phí mỗi ngày (USD)
 const TURNS_PER_PLAYER = Number(process.env.CT_TURNS_PER_PLAYER || 60);
 const PER_IP_PER_MIN = Number(process.env.CT_PER_IP_PER_MIN || 10);
 const ALLOW_ORIGIN = process.env.CT_ALLOW_ORIGIN || "*";
 // giá USD / 1 triệu token (vào, ra) để ước chi phí; đổi khi đổi model
-const PRICE = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5] }[MODEL] || [4, 20];
+const PRICE = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5] }[MODEL] || [2, 10];
 
 const client = new Anthropic(); // đọc ANTHROPIC_API_KEY từ môi trường máy chủ
 
