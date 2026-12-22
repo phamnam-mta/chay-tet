@@ -55,6 +55,31 @@ func run() -> void:
 				c += 1
 		get_tree().quit()
 		return
+	if "--half=6" in OS.get_cmdline_user_args() or "--half=7" in OS.get_cmdline_user_args():      # ảnh giới thiệu
+		var night := "--half=7" in OS.get_cmdline_user_args()
+		n = 70 if night else 60
+		await m._on_free()
+		m.screens.close()
+		m._menu_pause(false)
+		m.wild._roam_t = 9999.0
+		Game.s.clock = (19.2 if night else 9.0) * 60.0
+		m._apply_time()
+		await wait(6.0)
+		await snap("pho")
+		m.hud.visible = false
+		m.hud.root.modulate.a = 0.0
+		m.feed.visible = false
+		m.cam.set_process(false)
+		m.cam.set_physics_process(false)
+		var f: Vector3 = m.bike.forward()
+		var r := f.cross(Vector3.UP)
+		for v in [[3.6, 1.0, -1.6, 0.0], [3.0, 0.8, 1.7, 0.0], [4.2, 1.3, -1.0, 0.0]]:
+			m.cam.global_position = m.bike.position + f * v[0] + Vector3.UP * v[1] + r * v[2]
+			m.cam.look_at(m.bike.position + Vector3.UP * 1.75 + r * v[3])
+			await wait(0.8)
+			await snap("bia")
+		get_tree().quit()
+		return
 	var half := 0
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--half="): half = int(a.split("=")[1])
