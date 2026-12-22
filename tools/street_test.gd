@@ -38,7 +38,20 @@ func reset(lat: float, speed: float, back: float = 0.0) -> void:
 func answer(i: int) -> int:
 	## Trả lời hết các bảng đang mở; trả về số bảng đã qua.
 	var n := 0
-	while m.screens.is_open() and n < 6:
+	while m.screens.is_open() and n < 9:
+		if m.screens.current == "room":        # đang diễn bên đường: bỏ qua lời, bấm khi có lựa chọn
+			var u: RoomUI = m.homelife.ui
+			if u and is_instance_valid(u):
+				u._skip = true
+				var ob: Array = u._opts.find_children("*", "Button", true, false).filter(func(x): return not x.is_queued_for_deletion())
+				if not ob.is_empty():
+					ob[min(i if n == 0 else 0, ob.size() - 1)].pressed.emit()
+					n += 1
+				elif not u.busy and not u.spots.is_empty() and u._goal < 0:
+					u._goal = min(i, u.spots.size() - 1) if n < 3 else u.spots.size() - 1      # nhãn cuối là đứng dậy
+					n += 1
+			await get_tree().process_frame
+			continue
 		for k in 5: await get_tree().process_frame
 		var btns: Array = m.screens.find_children("*", "Button", true, false).filter(func(x): return x.is_visible_in_tree() and not x.disabled)
 		if btns.is_empty():
@@ -93,7 +106,7 @@ func run() -> void:
 	check("đụng mạnh: hiện bảng chuyện", m.screens.is_open())
 	var mon: int = Game.s.money
 	var n: int = await answer(1)
-	check("đi hết bảng va chạm người", n == 2 and not get_tree().paused, "%d bảng, tiền %d -> %d" % [n, mon, Game.s.money])
+	check("đi hết bảng va chạm người", n >= 1 and not get_tree().paused and not m.screens.is_open() and not m.stage.is_open(), "%d bảng, tiền %d -> %d" % [n, mon, Game.s.money])
 	no_spawn()
 	await wait(8.0)
 	check("người đứng dậy đi tiếp", e3.state != "fallen", e3.state)

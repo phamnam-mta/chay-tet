@@ -93,7 +93,16 @@ func _ready() -> void:
 		c.load(CFG)
 		set_fullscreen(bool(c.get_value("gfx", "full", true)))
 	apply_view()
+	get_tree().root.size_changed.connect(_text_scale)
+	_text_scale()
 	print("GFX mức ", level, " · ", RenderingServer.get_current_rendering_method(), " · ", RenderingServer.get_video_adapter_name())
+
+func _text_scale() -> void:
+	## Cửa sổ nhỏ thì phóng chữ và nút lên cho dễ đọc.
+	var h := float(get_tree().root.size.y)
+	var f := 1.2 if h < 640.0 else (1.1 if h < 860.0 else 1.0)
+	if get_tree().root.content_scale_factor != f:
+		get_tree().root.content_scale_factor = f
 
 static func rank(gpu: String) -> int:
 	## Đoán mức theo tên card. Chỉ là điểm xuất phát: độ nét còn tự chỉnh khi chạy.

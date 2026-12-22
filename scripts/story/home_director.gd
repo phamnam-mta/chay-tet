@@ -26,8 +26,8 @@ func _process(delta: float) -> void:
 		_clock_msgs()
 	if m.stage.is_open() and not m.screens.is_open():
 		m.stage.close()
-	m.feed.visible = m.screens.current != "phone"
-	m.hud.visible = not (m.stage.is_open() or m.screens.scene_mode)
+	m.feed.visible = m.screens.current != "phone" and not m.screens.scene_mode and not m.roadside.on      # đừng che các lựa chọn
+	m.hud.visible = not (m.stage.is_open() or m.screens.scene_mode or m.screens.current in ["title", "intro"])
 
 func _deliver(p: Array) -> void:
 	_pending.erase(p)

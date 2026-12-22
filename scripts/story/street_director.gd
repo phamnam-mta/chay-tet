@@ -125,7 +125,10 @@ func _on_hit_person(e: Dictionary, at_speed: float) -> void:
 	else:
 		shout("suyt", e.pos, e.kind)
 
+var _pending_xe := "bike"       # vừa đụng phải thứ gì, để dựng đúng cảnh
+
 func _begin(tag: String) -> void:
+	_pending_xe = {"bacu": "nguoi", "sinhvien": "nguoi"}.get(tag, tag)
 	var lad: Dictionary = m.wild.ladder()
 	if not lad.is_empty():
 		Game.set_flag("w_" + lad.id)
@@ -169,16 +172,7 @@ func can_open() -> bool:
 
 func open_scene(c: Dictionary, done: Callable) -> void:
 	## Một cuộc gặp dọc đường: dẫn, lời nói, lựa chọn, kết quả, rồi gọi done(lựa chọn).
-	m.hud.cancel_choices()
-	Voice.stop()
-	m.screens.line_voice = c.voice
-	var opts: Array = c.options.filter(func(o): return not o.has("if") or Story.cond(o["if"]))
-	m.screens.show_choice(c.title, [Story.fill(c.narr), "“" + c.open + "”"], opts.map(func(o): return _label(o)), func(i):
-		Voice.stop()
-		_apply(opts[i])
-		m.screens.show_choice(c.title, Story.fill_list(opts[i].after), ["Đi tiếp"], func(_k): done.call(opts[i]))
-		m._menu_pause(true))
-	m._menu_pause(true)
+	m.roadside.meet(c, _apply, done, _pending_xe if c.has("at") else "")
 
 func _open_crash(c: Dictionary) -> void:
 	if c.has("narr"):
@@ -187,21 +181,9 @@ func _open_crash(c: Dictionary) -> void:
 		return
 	_log("chuyện: " + c.id)
 	Game.inc("crashes")
-	m.hud.cancel_choices()
-	Voice.stop()
-	m.screens.line_voice = c.voice
-	var opts: Array = c.options
-	m.screens.show_choice(c.title, ["“" + c.open + "”"], opts.map(func(o): return _label(o)), func(i):
-		Voice.stop()
-		var o: Dictionary = opts[i]
-		_apply(o)
-		var lines: Array = o.after.duplicate()
-		var fined: bool = o.get("run", false) and m.police.near_post()
-		m.screens.show_choice(c.title, lines, ["Đi tiếp"], func(_k):
-			if fined:
-				m.police.pull("hit_run"))
-		m._menu_pause(true))
-	m._menu_pause(true)
+	m.roadside.meet(c, _apply, func(o):
+		if o.get("run", false) and m.police.near_post():
+			m.police.pull("hit_run"), _pending_xe)
 
 func _label(o: Dictionary) -> String:
 	var mon: int = o.fx.get("money", 0)

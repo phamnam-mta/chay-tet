@@ -90,6 +90,16 @@ func _ready() -> void:
 	debug_label.visible = false
 	root.add_child(debug_label)
 	Game.toast.connect(toast)
+	_hint_b = UIKit.button("", func(): hint_pressed.emit(), 22)
+	_hint_b.focus_mode = Control.FOCUS_NONE
+	_hint_b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_b.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_b.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint_b.offset_top = -190
+	_hint_b.offset_bottom = -134
+	_hint_b.add_theme_stylebox_override("normal", UIKit.box(Color(0.08, 0.05, 0.06, 0.85), 26, UIKit.GOLD, 2, 22))
+	_hint_b.visible = false
+	root.add_child(_hint_b)
 
 # ------------------------------------------------------------------ dựng
 func _build_info() -> void:
@@ -332,6 +342,14 @@ func _process(delta: float) -> void:
 		choice_timer.value = 100.0 * _choice_time / _choice_total
 		if _choice_time <= 0.0:
 			_pick(-1)
+
+signal hint_pressed
+var _hint_b: Button
+
+func hint(text: String) -> void:
+	## Lời nhắc bấm phím ở giữa dưới màn hình, bấm chuột cũng được. Rỗng là cất đi.
+	_hint_b.text = text
+	_hint_b.visible = text != ""
 
 func bubble(text: String, pos: Vector3) -> void:
 	## Bong bóng lời của người đi đường, bám theo chỗ người đó đứng.

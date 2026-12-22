@@ -2,7 +2,8 @@ class_name RoamProps
 extends RefCounted
 ## Hình cho mỗi cuộc gặp dọc đường. Gốc tọa độ là chỗ người gọi đứng, -Z hướng ra lòng đường, X dọc theo phố.
 
-static func build(id: String) -> ArrayMesh:
+static func build(id: String, people: bool = true) -> ArrayMesh:
+	## people = false: bỏ người và con mèo, cảnh diễn gần sẽ đặt nhân vật cử động được vào chỗ đó.
 	var k := MeshKit.new()
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(id)
@@ -40,7 +41,7 @@ static func build(id: String) -> ArrayMesh:
 				var p := Vector3(1.4 + cos(a) * 1.05, 0, sin(a) * 1.05)
 				if i % 3 == 0:
 					_stool(k, p, Color("#d6342b"))
-				Props.person(k, p, atan2(-cos(a), -sin(a)) + (PI if i % 3 == 0 else 0.0), r, i % 3 == 0)
+				if people: Props.person(k, p, atan2(-cos(a), -sin(a)) + (PI if i % 3 == 0 else 0.0), r, i % 3 == 0)
 		"ong_do":
 			k.boxp(Vector3(1.4, 0.02, 0), Vector3(2.0, 0.03, 1.4), Color("#c9a86a"))
 			k.boxp(Vector3(1.4, 0.3, -0.1), Vector3(1.2, 0.05, 0.55), Color("#5a3420"))
@@ -78,12 +79,12 @@ static func build(id: String) -> ArrayMesh:
 				var rad := 0.88 - (h + 0.6) * 0.38
 				k.sq(Transform3D(Basis(), c + Vector3(cos(a) * rad, h, sin(a) * rad)), Vector3.ONE * 0.06, 1.0, Color("#f58a1f") if i % 5 else Color("#e9b52a"), 6, 4)
 			k.boxp(c + Vector3(0.1, 0.0, -0.9), Vector3(0.16, 0.3, 0.015), Color("#d1202a"))
-			Props.person(k, o + Vector3(1.45, 0, 0), -PI * 0.5, r)
+			if people: Props.person(k, o + Vector3(1.45, 0, 0), -PI * 0.5, r)
 		"ngo_tat":
 			var chalk := [Color("#f4f1e6"), Color("#f2b6c6"), Color("#a9d3f0"), Color("#f3dd85")]
 			for i in 22:     # bản đồ phấn trên vỉa hè
 				k.boxp(Vector3(1.5 + r.randf_range(-0.9, 0.9), 0.008, r.randf_range(-0.7, 0.6)), Vector3(r.randf_range(0.2, 0.7), 0.004, 0.035), chalk[i % 4], (i % 4) * PI * 0.25)
-			for i in 3:
+			for i in (3 if people else 0):
 				var a := i * 2.1 + 0.4
 				Figure.add(k, Transform3D(Basis(Vector3.UP, atan2(-cos(a), -sin(a))).scaled(Vector3.ONE * 0.68), Vector3(1.5 + cos(a) * 1.15, 0, sin(a) * 1.0)), {"shirt": chalk[i + 1].darkened(0.25), "female": i == 1, "pose": "stand", "q": 7})
 		"ngam_canh":
@@ -94,7 +95,7 @@ static func build(id: String) -> ArrayMesh:
 			k.limb(t, Vector3(0.8, 1.3, -0.36), Vector3(0.8, 1.3, -0.58), 0.055, 0.06, Color("#2c2c30"), 12)
 			k.boxp(Vector3(1.5, 0.18, 0.2), Vector3(0.42, 0.36, 0.26), Color("#5b6e58"))
 		"hoi_duong":
-			for i in 5:
+			for i in (5 if people else 0):
 				Figure.add(k, Transform3D(Basis(Vector3.UP, PI + r.randf_range(-0.4, 0.4)), Vector3(0.85 + i * 0.62, 0, 0.15 + (i % 2) * 0.55)), {"shirt": Color("#7d3c98"), "pants": Color("#f2f0ea"), "female": true, "hair": Color("#c9c5bd"), "pose": "stand", "q": 7})
 				for z in [-0.12, 0.12]:      # tà áo dài
 					k.boxp(Vector3(0.85 + i * 0.62, 0.66, 0.15 + (i % 2) * 0.55 + z), Vector3(0.27, 0.72, 0.02), Color("#7d3c98"))
@@ -112,8 +113,8 @@ static func build(id: String) -> ArrayMesh:
 			k.boxp(a + Vector3(-0.12, 0, -0.205), Vector3(0.52, 0.52, 0.01), Color("#7a7d80"))
 			for x in [-0.38, 0.38]:
 				k.boxp(Vector3(1.6 + x, 1.0, 0.95), Vector3(0.07, 2.05, 0.07), Color("#6c6f73"))
-			_cat(k, a + Vector3(0.1, 0.31, -0.02), Color("#b9793a"))
-			for i in 4:
+			if people: _cat(k, a + Vector3(0.1, 0.31, -0.02), Color("#b9793a"))
+			for i in (4 if people else 0):
 				Props.person(k, Vector3(0.9 + i * 0.62, 0, -0.55 - (i % 2) * 0.35), 0.0, r)
 		"quan_ngon":
 			var o := Vector3(1.8, 0, 0.2)
@@ -128,7 +129,7 @@ static func build(id: String) -> ArrayMesh:
 				k.boxp(q + Vector3(0, 0.2, 0), Vector3(0.5, 0.4, 0.5), Color("#b52a22"))
 				k.cylinder(q + Vector3(0.1, 0.44, 0), 0.09, 0.07, Color("#f4f1ea"), 10)
 				_stool(k, q + Vector3(0, 0, -0.55), Color("#2c7bd6"))
-				Props.person(k, q + Vector3(0, 0, -0.55), PI, r, true)
+				if people: Props.person(k, q + Vector3(0, 0, -0.55), PI, r, true)
 	return k.to_mesh()
 
 static func _stool(k: MeshKit, p: Vector3, c: Color) -> void:
@@ -148,6 +149,11 @@ static func _bicycle(k: MeshKit, p: Vector3, yaw: float, c: Color, basket: bool)
 	k.sq(t * Transform3D(Basis(), Vector3(0, 0.86, -0.21)), Vector3(0.08, 0.04, 0.13), 0.9, Color("#221d1b"), 8, 4)
 	if basket:
 		k.box(t * Transform3D(Basis(), Vector3(0, 0.84, 0.56)), Vector3(0.34, 0.24, 0.26), Color("#d9dcde"))
+
+static func cat() -> ArrayMesh:
+	var k := MeshKit.new()
+	_cat(k, Vector3.ZERO, Color("#b9793a"))
+	return k.to_mesh()
 
 static func _cat(k: MeshKit, p: Vector3, c: Color) -> void:
 	var t := Transform3D(Basis(Vector3.UP, PI), p)

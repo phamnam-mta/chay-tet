@@ -51,6 +51,9 @@ func run() -> void:
 	for vl in Hangouts.voice_lines():
 		if vl[0] == "": _narr(Story.fill(vl[1]))
 		else: _line(vl[0], vl[1])
+	for vl in ContentQuan.voice_lines(): _line(vl[0], vl[1])
+	for r in ContentWild.ROAM:
+		if not Roadside.ACT.has(r.id) or Roadside.ACT[r.id].size() < r.options.size(): fail(r.id + ": thiếu hành động cho lựa chọn")
 	for vl in ContentStreet.voice_lines():
 		_line(vl[0], vl[1])
 	for c in ContentStreet.CRASHES:
@@ -124,6 +127,7 @@ func _narr_all(flags: Dictionary) -> void:
 	_narr(Narr.INTRO)
 	for k in Narr.FIXED: _narr(Narr.FIXED[k])
 	_narr("Bạn có bảy ngày.")
+	for x in ContentQuan.voice_narr(): _narr(x)
 	_narr("Biên bản: điều khiển")
 	for c in ContentStreet.CRASHES:
 		for o in c.options:

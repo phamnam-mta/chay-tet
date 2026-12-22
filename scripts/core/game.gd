@@ -297,6 +297,9 @@ func save_label() -> String:
 	var m := int(d.clock) % (24 * 60)
 	return "%s, %s, %02d:%02d, ví %s" % [d.name, DAY_LABELS[clampi(int(d.day), 0, 7)], m / 60, m % 60, fmt_money(int(d.money))]
 
+func saved_at() -> Variant:
+	return _read_save().get("at")
+
 func clear_save() -> void:
 	_last = ""
 	if OS.has_feature("web"):

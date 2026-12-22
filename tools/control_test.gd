@@ -37,9 +37,12 @@ func map_at() -> String:
 
 func through_panels() -> void:
 	## Bấm qua mọi bảng đang mở như người chơi.
-	for i in 40:
+	for i in 200:
 		await wait(0.1)
-		if not m.screens.is_open(): continue
+		if not m.screens.is_open():
+			if i >= 40: return
+			continue
+		if m.screens.current == "room" and m.homelife.ui: m.homelife.ui._skip = true
 		m.screens.finish_telling()
 		var bs: Array = m.screens.root.find_children("*", "Button", true, false).filter(func(b): return not b.is_queued_for_deletion() and not b.disabled and b.is_visible_in_tree())
 		if not bs.is_empty(): bs[0].pressed.emit()

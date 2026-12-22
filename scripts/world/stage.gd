@@ -79,6 +79,9 @@ func open(name: String, o: Dictionary = {}) -> void:
 	me = null
 	son = null
 	cast.clear()
+	me_look = {}
+	props = null
+	cat = null
 	bounds = Rect2()
 	_ball_n = null
 	cam.h_offset = 0.0
@@ -91,7 +94,7 @@ func open(name: String, o: Dictionary = {}) -> void:
 	_aim(1.0)
 	cam.current = true
 	_fade.modulate.a = 1.0
-	create_tween().tween_property(_fade, "modulate:a", 0.0, 0.7)
+	create_tween().tween_property(_fade, "modulate:a", 0.0, 0.45)
 
 func close() -> void:
 	if current == "":
@@ -103,11 +106,16 @@ func close() -> void:
 	if is_instance_valid(_prev_cam):
 		_prev_cam.current = true
 	_fade.modulate.a = 1.0
-	create_tween().tween_property(_fade, "modulate:a", 0.0, 0.6)
+	create_tween().tween_property(_fade, "modulate:a", 0.0, 0.4)
 
 func shot(i: int) -> void:
 	_plan.clear()
 	_shot = clampi(i, 0, _shots.size() - 1)
+
+func cut(i: int) -> void:
+	## Đổi góc máy ngay, không lia.
+	shot(i)
+	_aim(1.0)
 
 func pan(plan: Array) -> void:
 	_plan = plan
@@ -185,7 +193,7 @@ func set_me(o: Dictionary) -> void:
 		if not o.has("at"): o.at = Vector3(me.position.x, _floor_y(me.position), me.position.z)
 		if not o.has("yaw"): o.yaw = me.rotation.y
 		me.queue_free()
-	me = _me({"shirt": Color("#efe9da"), "shorts": true, "long_sleeve": false}.merged(o, true))
+	me = _me((me_look if not me_look.is_empty() else {"shirt": Color("#efe9da"), "shorts": true, "long_sleeve": false}).merged(o, true))
 	me.set_meta("pose", o.get("pose", "stand"))
 
 func set_son(o: Dictionary) -> void:
@@ -195,6 +203,16 @@ func set_son(o: Dictionary) -> void:
 
 func sitting() -> bool:
 	return me.get_meta("pose", "stand") != "stand"
+
+var me_look := {}                # đang ở ngoài đường thì mặc áo khoác, không phải đồ ở nhà
+var props: Node3D                # đồ vật của cuộc gặp, đẩy đi được
+var cat: Node3D
+
+func _ven_duong(o: Dictionary) -> void:
+	RoadsideSet.ven_duong(self, o)
+
+func _quan_nuoc(o: Dictionary) -> void:
+	RoadsideSet.quan_nuoc(self, o)
 
 var _tmp: Array = []             # đồ chỉ có lúc nấu, lúc ăn
 

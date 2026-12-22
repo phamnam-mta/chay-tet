@@ -455,9 +455,42 @@ func update_stream(focus: Vector3) -> void:
 		if chunk_center(k).distance_to(Vector3(focus.x, 0, focus.z)) > load_r + 170.0:
 			chunks[k].queue_free()
 			chunks.erase(k)
+			stalls.erase(k)
 
 func pending_count() -> int:
 	return queue.size()
+
+var _stall_k := Vector2i.ZERO
+var stalls := {}              # ô phố -> các quán trà đá trong ô: [{pos, road}]
+
+func stall_near(p: Vector3, r: float) -> Dictionary:
+	var best := {}
+	var kc := _chunk_key(p)
+	for dz in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			for s in stalls.get(kc + Vector2i(dx, dz), []):
+				var d: float = Vector2(s.pos.x - p.x, s.pos.z - p.z).length()
+				if d < r:
+					r = d
+					best = s
+	return best
+
+func busy() -> bool:
+	return not queue.is_empty() or not _job.is_empty()
+
+func busy_within(p: Vector3, r: float) -> bool:
+	var at := Vector3(p.x, 0, p.z)
+	return (not _job.is_empty() and chunk_center(_job.k).distance_to(at) < r) or queue.any(func(k): return chunk_center(k).distance_to(at) < r)
+
+func warm(focus: Vector3, r: float) -> void:
+	## Dựng sẵn quanh một chỗ sắp tới, không dỡ ô nào.
+	var kc := _chunk_key(focus)
+	var n := int(ceil(r / CHUNK))
+	for dz in range(-n, n + 1):
+		for dx in range(-n, n + 1):
+			var k := kc + Vector2i(dx, dz)
+			if not chunks.has(k) and not queue.has(k) and chunk_center(k).distance_to(Vector3(focus.x, 0, focus.z)) < r:
+				queue.append(k)
 
 var _job := {}       # ô phố đang dựng dở: chia thành nhiều bước nhỏ để không khựng hình
 
@@ -480,7 +513,7 @@ func build_next(budget_ms: float = 6.0) -> void:
 
 func build_all_near(focus: Vector3) -> void:
 	update_stream(focus)
-	while not queue.is_empty():
+	while busy():
 		build_next(1000.0)
 	tet.flush()
 
@@ -497,12 +530,14 @@ func _start_chunk(k: Vector2i) -> Dictionary:
 		job.kit.detail = 0.6
 		job.fine.detail = 0.55
 	var st: Array = job.steps
+	stalls[k] = []
 	for e in sides_by_chunk.get(k, []):
 		for side in [-1.0, 1.0]:
 			var pos := {"at": -1.0}
 			st.append(func(): return _build_frontage(job.kit, job.signs, e, side, rng, job.fine, pos))
 		for side in [-1.0, 1.0]:
 			st.append(func():
+				_stall_k = k
 				_build_street_props(job.kit, e, rng, side, job.fine)
 				return true)
 		st.append(func():
@@ -705,6 +740,8 @@ func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side:
 				t2 += n * 0.8
 			elif roll < 0.6:
 				Props.tea_stall(fine, base + Vector3.UP * 0.16, rng)
+				if ed.kind != CityMap.Kind.ALLEY:
+					stalls[_stall_k].append({"pos": base, "road": a + dir * t2 + right * side * (w - 1.6)})
 			elif roll < 0.7:
 				Props.vendor(fine, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
 			elif roll < 0.8:

@@ -190,9 +190,9 @@ func build(o: Dictionary) -> StageActor:
 
 func play(a: String) -> void:
 	## Đổi cử động, trả thân và chân về tư thế gốc trước.
-	if anim in ["cough", "doze", "laugh", "sing", "dive", "reach"]:
+	if anim in ["cough", "doze", "laugh", "sing", "dive", "reach", "push", "bow"]:
 		torso.rotation = Vector3.ZERO
-	if anim in ["run", "walk", "kick", "dive", "show", "laugh"]:
+	if anim in ["run", "walk", "kick", "dive", "show", "laugh", "push"]:
 		body.position = Vector3.ZERO
 		body.rotation = Vector3.ZERO
 		for i in legs.size():
@@ -240,6 +240,10 @@ func hold(side: float, what: String) -> void:
 		"cig":
 			limb(h, p, p + Vector3(0, -0.07, 0.03), 0.006, Color("#f4f1ea"))
 			ball(h, 0.009, Color("#ff7a30"), p + Vector3(0, -0.08, 0.034), Vector3.ONE, 3.0)
+		"ice":
+			var ib := BoxMesh.new()
+			ib.size = Vector3(0.5, 0.2, 0.24)
+			mesh(h, ib, Color(0.8, 0.92, 0.97, 0.8), p + Vector3(-0.1, -0.04, 0.12)).rotation.x = PI * 0.5
 		"paper":
 			var bx := BoxMesh.new()
 			bx.size = Vector3(0.36, 0.26, 0.008)
@@ -363,6 +367,36 @@ func _process(delta: float) -> void:
 			torso.rotation.x = 0.26 * up
 			_set_arm(1.0, 34.0 + 42.0 * up, -8.0, 62.0 - 48.0 * up)
 			head.rotation = Vector3(0.18 * up, 0, 0)
+		"push":      # đẩy xe, đẩy hàng
+			torso.rotation.x = 0.42 + sin(_t * 5.0) * 0.03
+			_set_arm(1.0, 96.0, -4.0, 8.0)
+			_set_arm(-1.0, 96.0, -4.0, 8.0)
+			head.rotation = Vector3(-0.15, 0, 0)
+			for i in 2:
+				legs[i].rotation.x = 0.25 + sin(_t * 5.0 + PI * i) * 0.35
+		"bow":       # cúi đầu xin lỗi
+			torso.rotation.x = 0.34 * smoothstep(0.0, 0.5, _t) * (1.0 - smoothstep(1.3, 1.9, _t))
+			head.rotation = Vector3(0.22, 0, 0)
+			_set_arm(1.0, 48.0, -24.0, 92.0)
+			_set_arm(-1.0, 48.0, -24.0, 92.0)
+		"up":        # với hai tay lên cao
+			_set_arm(1.0, 160.0 + sin(_t * 2.0) * 5.0, 6.0, 8.0)
+			_set_arm(-1.0, 160.0 - sin(_t * 2.0) * 5.0, 6.0, 8.0)
+			head.rotation = Vector3(-0.45, 0, 0)
+		"look_up":
+			head.rotation = Vector3(-0.42 + sin(_t * 0.6) * 0.03, sin(_t * 0.5) * 0.08, 0)
+			_set_arm(1.0, 8.0, 5.0, 16.0)
+			_set_arm(-1.0, 8.0, 5.0, 16.0)
+		"write":     # cầm bút viết
+			torso.rotation.x = 0.22
+			_set_arm(1.0, 58.0 + sin(_t * 3.0) * 5.0, sin(_t * 2.1) * 9.0, 40.0)
+			_set_arm(-1.0, 44.0, 10.0, 50.0)
+			head.rotation = Vector3(0.34, sin(_t * 0.7) * 0.06, 0)
+		"clap":
+			var u := absf(sin(_t * 7.0))
+			_set_arm(1.0, 62.0, -10.0 - 12.0 * u, 62.0)
+			_set_arm(-1.0, 62.0, -10.0 - 12.0 * u, 62.0)
+			head.rotation = Vector3(-0.05, sin(_t * 1.1) * 0.12, 0)
 		"kick":
 			var k := clampf(_t / 0.45, 0.0, 1.0)
 			legs[1].rotation.x = 0.7 * (1.0 - k) - 1.0 * sin(k * PI)

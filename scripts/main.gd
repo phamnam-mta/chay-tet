@@ -28,6 +28,7 @@ var _last_node := -1
 var _wrong_edge := -1
 var _phase_money := 0
 var hangouts: Hangouts
+var roadside: Roadside
 var _phase_rides := 0
 var _last_result := {}
 var _chat_active := false
@@ -35,8 +36,16 @@ var _shot := false
 var _bot := false
 var _test_ts := 1.0
 
+var loader: Loader
+
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
+	loader = Loader.new()
+	add_child(loader)
+	if "--load-test" in OS.get_cmdline_user_args():
+		Loader.force = true
+	if not Loader.instant():
+		await loader.begin("Đang dựng phố xá Hà Nội")
 	map = CityMap.new()
 	print("map: nodes=%d edges=%d (%d ms)" % [map.nodes.size(), map.edges.size(), Time.get_ticks_msec() - t0])
 	Story.map = map
@@ -50,6 +59,7 @@ func _ready() -> void:
 	city = CityBuilder.new()
 	add_child(city)
 	city.setup(map)
+	loader.progress(0.15)
 	if "--check-lots" in OS.get_cmdline_user_args():
 		for id in city.lots:
 			print("%-14s tỉ lệ %.2f, lệch %.0f m" % [id, city.lots[id].scale, map.landmark_pos(id).distance_to(city.lots[id].center)])
@@ -139,6 +149,10 @@ func _ready() -> void:
 	hangouts.m = self
 	hangouts.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hangouts)
+	roadside = Roadside.new()
+	roadside.m = self
+	roadside.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(roadside)
 	homelife = HomeDirector.new()
 	homelife.m = self
 	screens.home = homelife
@@ -152,8 +166,13 @@ func _ready() -> void:
 	streets.setup(self)
 	streets.log_on = "--log" in OS.get_cmdline_user_args()
 	_connect()
-	_build_near()
+	if Loader.instant():
+		_build_near()
+	else:
+		await loader.city(city, city.tet, bike.position, 0.2)
+		loader.done()
 	cam.snap()
+	print("sẵn sàng sau %d ms" % (Time.get_ticks_msec() - t0))
 	Sfx.start_loops()
 	_apply_time()
 	_parse_args()
@@ -230,12 +249,20 @@ func _ready() -> void:
 			add_child(dn)
 			dn.run()
 			return
+	for ua in OS.get_cmdline_user_args():
+		if ua.begins_with("--ui-show="):
+			var us: Node = load("res://tools/ui_show.gd").new()
+			us.m = self
+			us.dir = ua.split("=")[1]
+			add_child(us)
+			us.run()
+			return
 	for ha in OS.get_cmdline_user_args():
-		if ha.begins_with("--hang-show="):
+		if ha.begins_with("--hang-show=") or ha.begins_with("--road-show="):
 			Game.new_game()
 			_start_playing()
 			screens.close()
-			var hs: Node = load("res://tools/hang_show.gd").new()
+			var hs: Node = load("res://tools/hang_show.gd" if ha.begins_with("--hang") else "res://tools/road_show.gd").new()
 			hs.m = self
 			hs.dir = ha.split("=")[1]
 			add_child(hs)
@@ -265,6 +292,11 @@ func _ready() -> void:
 			add_child(bt)
 			bt.run()
 			return
+	if "--load-test" in OS.get_cmdline_user_args():
+		var lt: Node = load("res://tools/load_test.gd").new()
+		lt.m = self
+		add_child(lt)
+		lt.run()
 	if "--crowd-test" in OS.get_cmdline_user_args():
 		_start_playing()
 		var ct: Node = load("res://tools/crowd_test.gd").new()
@@ -301,6 +333,31 @@ func _ready() -> void:
 		stage.open("phong", {"time": "sang", "dao": true})
 		screens.show_title(Game.has_save())
 		_menu_pause(true)
+		_warm_up()
+
+func _warm_up() -> void:
+	## Trong lúc người chơi còn ở màn tựa: dựng sẵn dần những chỗ có thể bắt đầu.
+	if Loader.instant():
+		return
+	var spots: Array = [map.curb_of("hoguom").road]
+	if Game.has_save():
+		var at = Game.saved_at()
+		if at is Array and at.size() == 3:
+			spots.push_front(Vector3(at[0], 0, at[1]))
+	for p in spots:
+		city.warm(p, city.load_r)
+	while not playing and is_inside_tree() and city.busy():
+		city.build_next(4.0)
+		await get_tree().process_frame
+
+func _load(text: String) -> void:
+	## Dựng phố quanh xe sau màn "đang tải". Gọi bằng await, xong thì gọi loader.done().
+	if _bot or Loader.instant():
+		_build_near()
+		return
+	_menu_pause(true)
+	await loader.begin(text)
+	await loader.city(city, city.tet, bike.position)
 
 func _connect() -> void:
 	bike.bumped.connect(func(s):
@@ -468,9 +525,10 @@ func _on_new_game(name: String, home: String, call_idx: int = -1) -> void:
 	Game.new_game(name, home, call_idx)
 	ContentLink.start_again()
 	_place_at("phongtro")
-	_build_near()
+	await _load("Xóm trọ Triều Khúc, " + Game.day_label())
 	cam.snap()
 	_start_playing()
+	loader.done()
 	_scene("morning")
 	feed.clear()
 	homelife.morning(func():
@@ -488,7 +546,8 @@ func _on_free() -> void:
 	Game.s.clock = 8 * 60.0
 	Game.s.messages = []
 	_place_at("hoguom")
-	_build_near()
+	await _load("Hồ Gươm, một sáng cuối năm")
+	loader.done()
 	stage.close()
 	cam.snap()
 	_start_playing()
@@ -522,7 +581,8 @@ func _on_continue() -> void:
 	var at = Game.s.get("at")
 	if at is Array and at.size() == 3:
 		bike.place(Vector3(at[0], 0, at[1]), Vector3(sin(at[2]), 0, cos(at[2])))
-	_build_near()
+	await _load("Chơi tiếp: %s, %s" % [Game.day_label(), Game.phase_name().to_lower()])
+	loader.done()
 	cam.snap()
 	_start_playing()
 	_menu_pause(false)
@@ -572,7 +632,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.close_chat()
 			_end_chat()
 		return
-	if event.is_action_pressed("phone"):
+	if (event.is_action_pressed("blink_right") or event.is_action_pressed("reply_ok")) and wild.sit_down():
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("phone"):
 		_open_phone()
 	elif event.is_action_pressed("map"):
 		_toggle_big_map()
@@ -890,7 +952,8 @@ func _next_phase() -> void:
 			if gas > 0:
 				Game.add_money(-gas, "Đổ xăng")
 			_place_at("phongtro")
-			_build_near()
+			await _load(Game.day_label())
+			loader.done()
 			cam.snap()
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides

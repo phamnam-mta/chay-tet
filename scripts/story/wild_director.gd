@@ -23,6 +23,7 @@ func setup(main: Node) -> void:
 	_mark.bike = m.bike
 	add_child(_mark)
 	m.director.state_changed.connect(_on_state)
+	m.hud.hint_pressed.connect(sit_down)
 
 # ------------------------------------------------------------------ tai tiếng
 static func score() -> float:
@@ -113,6 +114,8 @@ func night() -> void:
 		m.homelife.later(9.0, Game.s.mom.capitalize(), Story.fill(ContentWild.MOM))
 
 func new_phase() -> void:
+	Game.s.phase_tea = 0
+	_posts_on = false
 	Game.s.phase_modals = 0
 	Game.s.phase_roam = 0
 	clear_spot()
@@ -133,7 +136,68 @@ func clear_spot() -> void:
 	if _mark:
 		_mark.clear()
 	if m.director.state == "idle":
-		m.hud.minimap.markers = []
+		_marks()
+
+var _posts_on := false             # chủ quán nước đã mách chỗ chốt buổi này
+
+func show_posts() -> void:
+	_posts_on = true
+	_marks()
+
+func _marks() -> void:
+	var l: Array = []
+	if not spot.is_empty(): l.append({"pos": spot.pos, "color": Color("#ff7fb0")})
+	if _posts_on:
+		for p in m.police.posts: l.append({"pos": p.pos, "color": UIKit.RED})
+	m.hud.minimap.markers = l
+
+# ------------------------------------------------------------------ quán trà đá ven đường
+var stall := {}                    # quán ngay cạnh xe, bấm E là vào ngồi
+var _signs: Array[Label3D] = []
+var _sign_t := 0.0
+
+func _stalls(delta: float) -> void:
+	## Treo chữ trên các quán gần để từ xa đã thấy, và nhận ra quán ngay cạnh xe.
+	_sign_t -= delta
+	if _sign_t <= 0.0:
+		_sign_t = 0.5
+		var near: Array = []
+		for k in m.city.stalls:
+			for s in m.city.stalls[k]:
+				if s.pos.distance_to(m.bike.position) < 60.0: near.append(s.pos)
+		near.sort_custom(func(a, b): return a.distance_squared_to(m.bike.position) < b.distance_squared_to(m.bike.position))
+		while _signs.size() < 4:
+			var l := Label3D.new()
+			l.text = "Trà đá"
+			l.font = UIKit.font_bold
+			l.font_size = 56
+			l.pixel_size = 0.0085
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.modulate = Color("#ffe08a")
+			l.outline_modulate = Color("#8a1218")
+			l.outline_size = 22
+			add_child(l)
+			_signs.append(l)
+		for i in _signs.size():
+			_signs[i].visible = i < near.size()
+			if i < near.size(): _signs[i].position = near[i] + Vector3.UP * 2.35
+	var was := stall
+	stall = m.city.stall_near(m.bike.position, 6.5) if m.bike.speed < 9.0 and spot_far() else {}
+	if stall.is_empty() != was.is_empty():
+		m.hud.hint("" if stall.is_empty() else "Dừng lại, bấm E để ngồi uống nước")
+
+func spot_far() -> bool:
+	return spot.is_empty() or m.bike.position.distance_to(spot.pos) > 14.0
+
+func sit_down() -> bool:
+	## Bấm E cạnh quán nước khi xe đã dừng.
+	if stall.is_empty() or m.director.state != "idle" or absf(m.bike.speed) > 1.6 or not m.streets.can_open():
+		return false
+	m.hud.hint("")
+	var s := stall
+	stall = {}
+	m.roadside.tea(s.pos)
+	return true
 
 func _pick() -> Dictionary:
 	var seen: Array = Game.s.get("roam_seen", [])
@@ -149,7 +213,7 @@ func place_spot(r: Dictionary, road: Vector3) -> void:
 	_mark.show_pickup(road, m.director._stand_pos(road), r.label, Color(r.shirt), "non" if r.voice == "pho_gia_nu" else "", r.voice.begins_with("pho_gia"))
 	_mark.show_props(RoamProps.build(r.id), m.director._stand_pos(road))
 	_mark.tint(Color("#ff7fb0"))
-	m.hud.minimap.markers = [{"pos": road, "color": Color("#ff7fb0")}]
+	_marks()
 	m.hud.toast("%s ở phía trước: dừng ở vòng hồng nếu muốn ghé" % r.label, Color("#ff9fc2"))
 
 func _try_spot() -> void:
@@ -205,7 +269,11 @@ func tick(delta: float) -> void:
 				m.streets.shout("nhan_ra", e.pos, e.kind)
 				break
 	if m.director.state != "idle":
+		if not stall.is_empty():
+			stall = {}
+			m.hud.hint("")
 		return
+	_stalls(delta)
 	if spot.is_empty():
 		if m.bike.speed > 3.0:
 			_roam_t -= delta

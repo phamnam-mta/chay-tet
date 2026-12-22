@@ -102,6 +102,27 @@ func run() -> void:
 	check("tự tìm được chỗ đặt cuộc gặp", ok_spot > 12, "%d/30" % ok_spot)
 	m.wild.clear_spot()
 
+	# 4b. quán trà đá ven đường: tìm thấy quán, dừng lại, bấm E, uống, đứng dậy
+	fresh()
+	m.wild._roam_t = 9999.0
+	var seen := 0
+	var st := {}
+	for k in m.city.stalls:
+		for s in m.city.stalls[k]:
+			seen += 1
+			if st.is_empty() and m.map.is_drivable(s.road, 0.3): st = s
+	check("phố có quán trà đá ngồi được", seen > 3, "%d quán quanh đây" % seen)
+	if not st.is_empty():
+		m._menu_pause(false)
+		b.place(st.road, m.map.edge_dir(m.map.nearest_edge(st.road).edge))
+		await wait(0.8)
+		check("tới gần quán thì có lời nhắc", not m.wild.stall.is_empty() and m.hud._hint_b.visible)
+		var e0: float = Game.s.energy
+		var m0: int = Game.s.money
+		check("bấm E là vào ngồi", m.wild.sit_down())
+		await answer(0)
+		check("uống xong thì khỏe hơn, trả tiền, lên xe được", Game.s.energy > e0 and Game.s.money < m0 and not get_tree().paused and not m.stage.is_open(), "%s %s %s" % [Game.s.energy - e0, Game.s.money - m0, m.screens.current])
+
 	# 5. hai kết
 	fresh()
 	Game.set_flag("hoi_bi_tong")

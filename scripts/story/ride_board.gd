@@ -46,6 +46,11 @@ func fill() -> void:
 		if slots[i].o.is_empty():
 			_arrive(i)
 
+func hurry() -> void:
+	## Có người mách khách sắp đông: các ô đang trống có cuốc sớm.
+	for s in slots:
+		if s.o.is_empty(): s.wait = minf(s.wait, 1.5)
+
 func _process(delta: float) -> void:
 	# ngoài đường thì main gọi tick; ở đây chỉ lo lúc đang mở trang Cuốc xe
 	if m.playing and get_tree().paused and m.screens.on_rides() and m.director.state == "idle":

@@ -234,7 +234,10 @@ func _phone_frame(who: String = "", w: float = 640.0) -> VBoxContainer:
 	st.shadow_size = 22
 	p.add_theme_stylebox_override("panel", st)
 	p.custom_minimum_size.y = 900
-	fs.add_child(UIKit.center(p, w))
+	var cc := UIKit.center(p, w)
+	fs.add_child(cc)
+	p.resized.connect(_fit.bind(cc, p))
+	cc.resized.connect(_fit.bind(cc, p))
 	var v := UIKit.vbox(12)
 	p.add_child(v)
 	var bar := UIKit.hbox(8)
@@ -349,10 +352,21 @@ func _sheet(title: String, width: float = 900.0, bg: Color = UIKit.BG) -> VBoxCo
 	var p := UIKit.panel(UIKit.PANEL, 18, 28)
 	var v := UIKit.vbox(14)
 	p.add_child(v)
-	fs.add_child(UIKit.center(p, width))
+	var cc := UIKit.center(p, width)
+	fs.add_child(cc)
+	p.resized.connect(_fit.bind(cc, p))
+	cc.resized.connect(_fit.bind(cc, p))
 	if title != "":
 		v.add_child(UIKit.label(title, 34, UIKit.GOLD, true))
 	return v
+
+func _fit(cc: Control, p: Control) -> void:
+	## Bảng cao hơn cửa sổ thì thu lại vừa khít, không để mất nút ở mép dưới.
+	if not is_instance_valid(cc) or not cc.is_inside_tree():
+		return
+	var room := cc.get_viewport_rect().size - Vector2(40, 32)
+	cc.pivot_offset = cc.get_viewport_rect().size * 0.5
+	cc.scale = Vector2.ONE * minf(1.0, minf(room.y / maxf(1.0, p.size.y), room.x / maxf(1.0, p.size.x)))
 
 # ------------------------------------------------------------------ màn tựa
 var _adult_ok := false
@@ -364,77 +378,106 @@ func _adult() -> bool:
 			_adult_ok = bool(c.get_value("game", "adult", false))
 	return _adult_ok
 
+func _center_label(text: String, size: int, col: Color = UIKit.INK, bold: bool = false) -> Label:
+	var l := UIKit.label(text, size, col, bold)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
 func show_title(has_save: bool) -> void:
 	current = "title"
-	var v := _sheet("", 860, Color(0.08, 0.05, 0.055, 0.62))
-	var t := UIKit.label("CHẠY TẾT", 86, UIKit.RED, true)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
-	var st := UIKit.label("Bảy ngày cuối năm. Một chiếc xe máy. Những người lạ ngồi sau lưng.", 22, UIKit.INK)
-	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(st)
-	var warn := UIKit.panel(Color(0.3, 0.05, 0.07, 0.8), 12, 16)
-	warn.add_child(UIKit.label("Trò chơi dành cho người từ 18 tuổi. Có nói về rượu bia, nợ nần, bệnh tật, bạo lực gia đình và mất mát. Không có nội dung tình dục.\nMọi tên doanh nghiệp, ứng dụng, bệnh viện trong game đều là tên bịa.", 17, UIKit.INK))
-	v.add_child(warn)
+	var v := _sheet("", 800, Color(0.08, 0.05, 0.055, 0.55))
+	var head := UIKit.vbox(2)
+	head.add_child(_center_label("CHẠY TẾT", 92, Color("#ff4b3e"), true))
+	head.add_child(_center_label("Bảy ngày cuối năm. Một chiếc xe máy.\nNhững người lạ ngồi sau lưng.", 22))
+	v.add_child(head)
+	v.add_child(_gap(6))
 	if not _adult():
 		# hỏi một lần cho mọi chế độ: chạy tự do cũng có tai nạn, công an và lời thoại người lớn
-		v.add_child(UIKit.button("Tôi đã đủ 18 tuổi", func():
+		var warn := UIKit.panel(Color(0.3, 0.05, 0.07, 0.8), 12, 20)
+		var wt := UIKit.label("Trò chơi dành cho người từ 18 tuổi. Có nói về rượu bia, nợ nần, bệnh tật, bạo lực gia đình và mất mát. Không có nội dung tình dục.\n\nMọi tên doanh nghiệp, ứng dụng, bệnh viện trong game đều là tên bịa.", 19)
+		warn.add_child(wt)
+		v.add_child(warn)
+		v.add_child(UIKit.primary("Tôi đã đủ 18 tuổi", func():
 			var c := ConfigFile.new()
 			c.load(Gfx.CFG)
 			c.set_value("game", "adult", true)
 			c.save(Gfx.CFG)
 			_adult_ok = true
-			show_title(has_save), 26))
-		v.add_child(UIKit.button("Tôi chưa đủ 18 tuổi", func():
-			warn.get_child(0).text = "Cảm ơn bạn đã nói thật. Hẹn bạn vài cái Tết nữa nhé.", 20))
+			show_title(has_save)))
+		var no := UIKit.button("Tôi chưa đủ 18 tuổi", func():
+			wt.text = "Cảm ơn bạn đã nói thật. Hẹn bạn vài cái Tết nữa nhé.")
+		no.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(no)
 		return
 	if has_save:
-		v.add_child(UIKit.button("Chơi tiếp   (%s)" % Game.save_label(), func():
+		v.add_child(UIKit.menu("Chơi tiếp", Game.save_label(), func():
 			close()
-			continue_requested.emit(), 26))
-	v.add_child(UIKit.button("Vào game mới" + (" (thay lượt đang chơi)" if has_save else ""), func(): show_intro(), 26))
-	v.add_child(UIKit.button("Chạy tự do   (không cốt truyện, không tính ngày, chỉ có xe và phố)", func():
+			continue_requested.emit()))
+	v.add_child(UIKit.menu("Vào game mới", "Thay lượt đang chơi" if has_save else "Bảy ngày, tám người khách, nhiều cái kết", func(): show_intro()))
+	v.add_child(UIKit.menu("Chạy tự do", "Không cốt truyện, không tính ngày, chỉ có xe và phố", func():
 		close()
-		free_requested.emit(), 22))
+		free_requested.emit()))
 	if ContentLink.runs() > 0:
-		v.add_child(UIKit.label("Những cái Tết đã qua: %d/%d kết · %s" % [ContentLink.seen().size(), ContentLink.ENDINGS.size(), ", ".join(ContentLink.seen())], 17, UIKit.GOLD))
+		v.add_child(_center_label("Những cái Tết đã qua: %d/%d kết\n%s" % [ContentLink.seen().size(), ContentLink.ENDINGS.size(), ", ".join(ContentLink.seen())], 19, UIKit.GOLD))
+	v.add_child(HSeparator.new())
 	v.add_child(gfx_row())
 	if Gfx.desktop():
-		v.add_child(UIKit.button("Thoát game", func(): get_tree().quit(), 20))
-	var ai := UIKit.label("Chế độ hội thoại: " + {"artifact": "AI qua trang web", "proxy": "AI qua máy chủ", "offline": "câu viết sẵn (không có AI)"}.get(AI.mode, AI.mode), 15, UIKit.MUTED)
-	v.add_child(ai)
-	v.add_child(UIKit.label("Lái bằng WASD hoặc phím mũi tên · 1 2 3 chọn câu trả lời · T trò chuyện · P điện thoại · H còi · Tay cầm cũng dùng được.", 15, UIKit.MUTED))
+		var q := UIKit.button("Thoát game", func(): get_tree().quit())
+		q.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(q)
+	v.add_child(_center_label("Lái: WASD hoặc phím mũi tên   ·   Trả lời khách: 1 2 3   ·   Điện thoại: P   ·   Còi: H\nHội thoại: %s   ·   Trò chơi dành cho người từ 18 tuổi" % {"artifact": "AI qua trang web", "proxy": "AI qua máy chủ", "offline": "câu viết sẵn, không có AI"}.get(AI.mode, AI.mode), 17, UIKit.MUTED))
+
+func _gap(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	return c
 
 func show_intro() -> void:
 	current = "intro"
-	var v := _sheet("Bạn là ai?", 1120, Color(0.08, 0.05, 0.055, 0.62))
-	var intro := UIKit.label(Narr.INTRO, 20)
-	v.add_child(intro)
+	var v := _sheet("", 1240, Color(0.08, 0.05, 0.055, 0.55))
+	var cols := UIKit.hbox(36)
+	v.add_child(cols)
+	# trái: mình là ai
+	var left := UIKit.vbox(14)
+	left.custom_minimum_size.x = 420
+	cols.add_child(left)
+	left.add_child(UIKit.label("Bạn là ai?", 34, UIKit.GOLD, true))
+	var intro := UIKit.label(Narr.INTRO, 22)
+	intro.custom_minimum_size.x = 420
+	left.add_child(intro)
 	var after: Array = []
-	var row := UIKit.hbox(12)
-	row.add_child(UIKit.label("Tên:", 22))
+	var fill := _gap(0)
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(fill)
+	var form := UIKit.vbox(6)
+	left.add_child(form)
+	form.add_child(UIKit.label("Tên bạn", 19, UIKit.MUTED))
 	var name_edit := LineEdit.new()
 	name_edit.text = "Tùng"
 	name_edit.max_length = 16
-	name_edit.custom_minimum_size = Vector2(320, 50)
-	row.add_child(name_edit)
-	v.add_child(row)
-	after.append(row)
-	var ask := UIKit.label("Quê bạn ở đâu?", 22)
-	v.add_child(ask)
-	after.append(ask)
-	# chọn vùng, rồi chọn tỉnh
+	name_edit.custom_minimum_size.y = 52
+	form.add_child(name_edit)
+	form.add_child(_gap(4))
+	form.add_child(UIKit.label("Ở nhà bạn gọi mẹ và bố là", 19, UIKit.MUTED))
+	var calls := OptionButton.new()
+	calls.custom_minimum_size.y = 52
+	form.add_child(calls)
+	cols.add_child(VSeparator.new())
+	# phải: quê ở đâu
+	var right := UIKit.vbox(12)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+	right.add_child(UIKit.label("Quê bạn ở đâu?", 26, UIKit.INK, true))
 	var pick := {"home": "Nam Định", "call": -1}
-	var regions := UIKit.hbox(10)
+	var regions := UIKit.hbox(8)
 	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.custom_minimum_size = Vector2(0, 230)
+	grid.columns = 4
+	grid.custom_minimum_size.y = 316
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	var info := UIKit.label("", 19, UIKit.GOLD)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var calls := OptionButton.new()
+	info.custom_minimum_size.y = 58
 	for c in Hometowns.CALLS:
 		calls.add_item("%s, %s" % [c[0], c[1]])
 	calls.item_selected.connect(func(k): pick.call = k)
@@ -455,32 +498,30 @@ func show_intro() -> void:
 			regions.get_child(k).set_pressed_no_signal(k == r)
 		for home in Hometowns.LIST:
 			if Hometowns.region(home) == r:
-				var pb := UIKit.button(home, func(): choose.call(home), 16)
-				pb.toggle_mode = true
-				pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var pb := UIKit.chip(home, func(): choose.call(home))
 				pb.set_pressed_no_signal(home == pick.home)
 				grid.add_child(pb)
 	for r in Hometowns.REGIONS.size():
-		var rb := UIKit.button(Hometowns.REGIONS[r], func(): fill_region.call(r), 19)
-		rb.toggle_mode = true
-		regions.add_child(rb)
-	v.add_child(regions)
-	v.add_child(grid)
-	v.add_child(info)
+		regions.add_child(UIKit.chip(Hometowns.REGIONS[r], func(): fill_region.call(r)))
+	for c in [regions, grid, info]:
+		right.add_child(c)
 	var last := UIKit.hbox(12)
-	last.add_child(UIKit.label("Gọi mẹ, bố là:", 20))
-	last.add_child(calls)
-	v.add_child(last)
-	var go := UIKit.button("Bắt đầu", func():
+	var back := UIKit.button("Quay lại", func(): show_title(Game.has_save()))
+	back.custom_minimum_size = Vector2(150, 64)
+	back.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	last.add_child(back)
+	var go := UIKit.primary("Bắt đầu", func():
 		var n := name_edit.text.strip_edges()
 		if n == "" or Filters.check(n) != "ok":
 			n = "Tùng"
 		close()
-		new_game_requested.emit(n, pick.home, pick.call), 24)
-	v.add_child(go)
+		new_game_requested.emit(n, pick.home, pick.call))
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	last.add_child(go)
+	right.add_child(last)
 	fill_region.call(0)
 	choose.call(pick.home)
-	after.append_array([regions, grid, info, last, go])
+	after.append_array([form, right])
 	_tell([intro], after)
 
 # ------------------------------------------------------------------ điện thoại
@@ -811,9 +852,14 @@ func show_notebook() -> void:
 	v.add_child(UIKit.button("Đóng (J)", close, 20))
 
 # ------------------------------------------------------------------ tạm dừng
+func _row_name(t: String) -> Label:
+	var l := UIKit.label(t, 22)
+	l.custom_minimum_size.x = 130
+	return l
+
 func gfx_row() -> Control:
 	var gr := UIKit.hbox(12)
-	gr.add_child(UIKit.label("Đồ họa", 19))
+	gr.add_child(_row_name("Đồ họa"))
 	var op := OptionButton.new()
 	for i in Gfx.NAMES.size():
 		if i < 3 or Gfx.can_plus():
@@ -825,7 +871,7 @@ func gfx_row() -> Control:
 		Gfx.pin()
 		Gfx.set_level(i))
 	gr.add_child(op)
-	var lb := UIKit.label("độ nét %d%%, tự chỉnh theo máy" % Gfx.scale_pct(), 15, UIKit.MUTED)
+	var lb := UIKit.label("Độ nét %d%%, tự chỉnh" % Gfx.scale_pct(), 17, UIKit.MUTED)
 	lb.autowrap_mode = TextServer.AUTOWRAP_OFF
 	gr.add_child(lb)
 	if Gfx.desktop():
@@ -856,12 +902,12 @@ func show_pause() -> void:
 	vol.value = AudioServer.get_bus_volume_db(0)
 	vol.value_changed.connect(func(x): AudioServer.set_bus_volume_db(0, x))
 	var vr := UIKit.hbox(12)
-	vr.add_child(UIKit.label("Âm lượng", 19))
+	vr.add_child(_row_name("Âm lượng"))
 	vol.custom_minimum_size = Vector2(360, 30)
 	vr.add_child(vol)
 	v.add_child(vr)
 	var mr := UIKit.hbox(12)
-	mr.add_child(UIKit.label("Nhạc nền", 19))
+	mr.add_child(_row_name("Nhạc nền"))
 	var mus := HSlider.new()
 	mus.min_value = 0.0
 	mus.max_value = 1.0
@@ -887,7 +933,7 @@ func show_pause() -> void:
 	narr_cb.toggled.connect(func(on): Voice.set_on("narr_enabled", on))
 	v.add_child(narr_cb)
 	var tr := UIKit.hbox(12)
-	tr.add_child(UIKit.label("Tốc độ chữ", 19))
+	tr.add_child(_row_name("Tốc độ chữ"))
 	var ts := OptionButton.new()
 	for sp in Typer.SPEEDS:
 		ts.add_item(sp[0])
