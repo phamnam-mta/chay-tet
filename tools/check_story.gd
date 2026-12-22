@@ -66,6 +66,11 @@ func run() -> void:
 		print("%s · %s-%s · %s · vé %d" % [home, Game.s.mom, Game.s.dad, Hometowns.arrival(home), Game.ticket_price()])
 		for x in Week.ending().lines + [Story.fill("{xaque} {noitet}")]:
 			if x.contains("{"): fail("chưa thay chỗ trống: " + x)
+	var no_clip := 0
+	for k in lines:
+		var l = lines[k] if lines is Dictionary else k
+		if not ResourceLoader.exists("res://assets/voice/" + l.file): no_clip += 1
+	print("câu chưa có tệp giọng: ", no_clip)
 	print("câu thoại cần giọng: ", lines.size(), " · lỗi: ", bad)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dump-voice="):
@@ -74,6 +79,7 @@ func run() -> void:
 	get_tree().quit(1 if bad else 0)
 
 func _line(key: String, t: String) -> void:
+	if t.strip_edges() == "…": return      # im lặng, không thu
 	if t.length() > 230: fail("câu quá dài: " + t)
 	var p := Voice.clip_path(key, t)
 	lines[p] = {"file": p.get_file(), "voice": key, "text": t}

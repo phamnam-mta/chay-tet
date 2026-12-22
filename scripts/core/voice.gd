@@ -24,6 +24,8 @@ func _play_clip(p: AudioStreamPlayer, path: String) -> bool:
 	if not ResourceLoader.exists(path):
 		return false
 	p.stream = load(path)
+	if "--log" in OS.get_cmdline_user_args():
+		print("[giọng thu] ", path.get_file(), " %.1f s" % p.stream.get_length())
 	p.play()
 	return true
 
@@ -41,6 +43,9 @@ func _ready() -> void:
 			_vi_voice = vs[0]
 
 func speak(text: String, kind: String = "npc", who: String = "", raw: String = "", ride: Dictionary = {}) -> void:
+	if text.replace("…", "").replace(".", "").strip_edges() == "":
+		stop()        # khách im lặng
+		return
 	if kind == "nav" and not nav_enabled:
 		return
 	if kind == "npc" and not npc_enabled:
