@@ -373,6 +373,9 @@ func show_title(has_save: bool) -> void:
 	v.add_child(UIKit.button("Chạy tự do   (không cốt truyện, không tính ngày, chỉ có xe và phố)", func():
 		close()
 		free_requested.emit(), 22))
+	v.add_child(gfx_row())
+	if Gfx.desktop():
+		v.add_child(UIKit.button("Thoát game", func(): get_tree().quit(), 20))
 	var ai := UIKit.label("Chế độ hội thoại: " + {"artifact": "AI qua trang web", "proxy": "AI qua máy chủ", "offline": "câu viết sẵn (không có AI)"}.get(AI.mode, AI.mode), 15, UIKit.MUTED)
 	v.add_child(ai)
 	v.add_child(UIKit.label("Lái bằng WASD hoặc phím mũi tên · 1 2 3 chọn câu trả lời · T trò chuyện · P điện thoại · H còi · Tay cầm cũng dùng được.", 15, UIKit.MUTED))
@@ -724,6 +727,31 @@ func show_notebook() -> void:
 	v.add_child(UIKit.button("Đóng (J)", close, 20))
 
 # ------------------------------------------------------------------ tạm dừng
+func gfx_row() -> Control:
+	var gr := UIKit.hbox(12)
+	gr.add_child(UIKit.label("Đồ họa", 19))
+	var op := OptionButton.new()
+	for i in Gfx.NAMES.size():
+		if i < 3 or Gfx.can_plus():
+			op.add_item(Gfx.NAMES[i])
+	op.selected = Gfx.level
+	op.item_selected.connect(func(i):
+		# sang hoặc rời mức 3 thì game tự mở lại. Không lưu ở đây: ở màn hình tiêu đề
+		# lượt đang nằm trong bộ nhớ là lượt trống, lưu là đè mất lượt thật.
+		Gfx.pin()
+		Gfx.set_level(i))
+	gr.add_child(op)
+	var lb := UIKit.label("độ nét %d%%, tự chỉnh theo máy" % Gfx.scale_pct(), 15, UIKit.MUTED)
+	lb.autowrap_mode = TextServer.AUTOWRAP_OFF
+	gr.add_child(lb)
+	if Gfx.desktop():
+		var fb := CheckButton.new()
+		fb.text = "Toàn màn hình (F11)"
+		fb.button_pressed = Gfx.fullscreen()
+		fb.toggled.connect(func(on): Gfx.set_fullscreen(on))
+		gr.add_child(fb)
+	return gr
+
 func show_pause() -> void:
 	current = "pause"
 	var v := _sheet("Tạm dừng", 820)
@@ -781,6 +809,9 @@ func show_pause() -> void:
 	ts.item_selected.connect(func(i): Typer.set_speed(i))
 	tr.add_child(ts)
 	v.add_child(tr)
+	v.add_child(gfx_row())
+	if Gfx.desktop():
+		v.add_child(UIKit.button("Thoát game (lần sau chọn Chơi tiếp)" if not free else "Thoát game", func(): get_tree().quit(), 20))
 	var assist_cb := CheckButton.new()
 	assist_cb.text = "Hỗ trợ giữ làn (G)"
 	assist_cb.button_pressed = Game.s.get("assist", false)
@@ -788,7 +819,7 @@ func show_pause() -> void:
 	v.add_child(assist_cb)
 	if free:
 		return
-	v.add_child(UIKit.label("Game tự lưu trên trình duyệt này. Tắt máy lúc nào cũng được, mở lại chọn Chơi tiếp. Đang chở khách dở thì đón lại khách đó từ đầu cuốc.", 15, UIKit.MUTED))
+	v.add_child(UIKit.label(("Game tự lưu trên máy này. " if Gfx.desktop() else "Game tự lưu trên trình duyệt này. ") + "Tắt máy lúc nào cũng được, mở lại chọn Chơi tiếp. Đang chở khách dở thì đón lại khách đó từ đầu cuốc.", 15, UIKit.MUTED))
 	v.add_child(UIKit.label("Mã lưu game (chép ra để chơi tiếp ở máy khác):", 18, UIKit.MUTED))
 	var code := TextEdit.new()
 	code.custom_minimum_size = Vector2(0, 90)

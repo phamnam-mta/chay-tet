@@ -86,14 +86,18 @@ func blob(center: Vector3, r: float, col: Color, glow: float = 0.0) -> void:
 	sq(Transform3D(Basis(), center), Vector3(r, r, r), 1.0, col, 9 if fine else 6, 6 if fine else 4, glow)
 
 static var _trees: Array = []
+static var _trees_detail := -1.0
 
 func tree(p: Vector3, h: float, r: float, rng: RandomNumberGenerator) -> void:
 	## Cây vỉa hè: thân cong, cành, năm sáu tán lá. Sáu mẫu dựng sẵn rồi chép.
-	if _trees.is_empty():
+	if _trees.is_empty() or _trees_detail != detail:
+		_trees.clear()
+		_trees_detail = detail
 		for i in 6:
 			var g := RandomNumberGenerator.new()
 			g.seed = 31 + i
 			var k := MeshKit.new()
+			k.detail = detail
 			var bark := Color("#6a5443")
 			var t := Transform3D()
 			var bend := Vector3(g.randf_range(-0.05, 0.05), 0.55, g.randf_range(-0.05, 0.05))
@@ -123,6 +127,19 @@ func wire(a: Vector3, b: Vector3, sag: float, col: Color, thick: float = 0.04, s
 		quad(prev - side, p - side, p + side, prev + side, col)
 		quad(prev, p, p + Vector3.UP * thick * 1.5, prev + Vector3.UP * thick * 1.5, col)
 		prev = p
+
+func packed() -> Array:
+	## Mảng lưới đã gộp các đỉnh trùng nhau. Gọi được từ luồng phụ.
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_COLOR] = c
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	var st := SurfaceTool.new()
+	st.create_from_arrays(arr)
+	st.index()
+	return st.commit_to_arrays()
 
 func to_mesh(existing: ArrayMesh = null) -> ArrayMesh:
 	var m := existing if existing else ArrayMesh.new()

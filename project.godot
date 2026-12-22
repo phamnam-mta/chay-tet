@@ -12,6 +12,7 @@ boot_splash/show_image=false
 
 [autoload]
 
+Gfx="*res://scripts/core/gfx.gd"
 Game="*res://scripts/core/game.gd"
 Inputs="*res://scripts/core/inputs.gd"
 Voice="*res://scripts/core/voice.gd"

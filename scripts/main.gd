@@ -17,6 +17,7 @@ var police: Police
 var street: StreetLife
 var streets: StreetDirector
 var wild: WildDirector
+var lamps: StreetLamps
 var stage: Stage
 var homelife: HomeDirector
 var feed: PhoneFeed
@@ -114,6 +115,12 @@ func _ready() -> void:
 	add_child(street)
 	street.setup(map, city, bike, traffic)
 	bike.street = street
+	lamps = StreetLamps.new()
+	lamps.city = city
+	lamps.bike = bike
+	add_child(lamps)
+	_apply_gfx()
+	Gfx.changed.connect(_apply_gfx)
 
 	add_child(Effects.new())
 	stage = Stage.new()
@@ -194,6 +201,14 @@ func _ready() -> void:
 			vs.out = a.split("=")[1]
 			add_child(vs)
 			vs.run()
+			return
+		if a == "--bench":
+			Game.new_game()
+			_start_playing()
+			var be: Node = load("res://tools/bench.gd").new()
+			be.m = self
+			add_child(be)
+			be.run()
 			return
 		if a.begins_with("--street-show="):
 			Game.new_game()
@@ -917,7 +932,17 @@ func _build_near() -> void:
 	if not _bot:
 		city.build_all_near(bike.position)
 
+func _apply_gfx() -> void:
+	Gfx.refill()
+	city.load_r = Gfx.q("view")
+	cam.far = Gfx.q("far")
+	for n in get_tree().get_nodes_in_group("fine"):
+		n.visibility_range_end = Gfx.q("fine")
+	sky.apply_gfx()
+	lamps.setup()
+
 func _apply_time() -> void:
+	sky.weather(Game.s.day, Game.s.phase if playing and not Game.s.get("free", false) else "")
 	sky.update_time(Game.s.clock, Game.s.day)
 	city.set_night(sky.night, sky.wet)
 	bike.set_night(sky.night)
@@ -932,6 +957,10 @@ func _process(delta: float) -> void:
 		city.update_stream(bike.position)
 		city.build_next(5.0)
 	_apply_time()
+	lamps.tick(delta, sky.night)
+	if Gfx.note != "" and playing:
+		hud.toast(Gfx.note)
+		Gfx.note = ""
 	Sfx.set_engine(clamp(abs(bike.speed) / Bike.MAX_SPEED, 0.0, 1.0), Inputs.drive("throttle"), playing)
 	if not playing or get_tree().paused:
 		return

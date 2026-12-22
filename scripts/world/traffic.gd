@@ -39,7 +39,7 @@ func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
 	player = p
 	rng.seed = 77
 	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://shaders/city.gdshader")
+	_mat.shader = Gfx.shader("res://shaders/city.gdshader")
 	_mat.set_shader_parameter("wall_tex_amount", 0.0)
 	var bike_combos := [
 		[Color("#1d1d1f"), Color("#2c6fbb"), Color("#f2f2f2")],
@@ -49,7 +49,7 @@ func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
 		[Color("#6d6f73"), Color("#16a085"), Color("#c0392b")],
 		[Color("#8a1f3c"), Color("#f1c40f"), Color("#3b5998")],
 	]
-	Models.detail = 0.62
+	Models.detail = 0.62 if Gfx.level > 0 else 0.42
 	for c2 in bike_combos:
 		_add_kind(Models.scooter(c2[0], true, c2[1], c2[2], rng.randf() < 0.35, Color("#8e44ad")), 24, 1.8, 0.55, 11.5, 6.0, true)
 	for col in [Color("#f4f4f2"), Color("#1f1f22"), Color("#a7adb3"), Color("#8b1e24")]:
@@ -219,7 +219,7 @@ func _update_light_visuals() -> void:
 # ------------------------------------------------------------------ xe
 func target_count() -> int:
 	var r: float = Game.rush_factor()
-	return int(clamp(26.0 * r * density_mult, 10.0, 72.0))
+	return int(clamp(26.0 * r * density_mult * Gfx.q("crowd"), 8.0, 72.0))
 
 func _pick_kind() -> int:
 	var total := 0.0

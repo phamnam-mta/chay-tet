@@ -21,8 +21,8 @@ static func _parked(col: Color) -> ArrayMesh:
 		var k := MeshKit.new()
 		var t := Transform3D()
 		for z in [0.62, -0.6]:
-			k.wheel(t, Vector3(0, 0.28, z), 0.28, 0.09, Color("#17181a"), 9)
-		k.sq(Transform3D(Basis(), Vector3(0, 0.56, -0.35)), Vector3(0.16, 0.2, 0.46), 0.7, col, 8, 4)
+			k.wheel(t, Vector3(0, 0.28, z), 0.28, 0.09, Color("#17181a"), 9 if Gfx.level < 2 else 18)
+		k.sq(Transform3D(Basis(), Vector3(0, 0.56, -0.35)), Vector3(0.16, 0.2, 0.46), 0.7, col, 8 if Gfx.level < 2 else 14, 4 if Gfx.level < 2 else 8)
 		k.sq(Transform3D(Basis(), Vector3(0, 0.8, -0.28)), Vector3(0.14, 0.07, 0.44), 0.7, Color("#211d1b"), 7, 4)
 		k.sq(Transform3D(Basis(Vector3.RIGHT, -0.32), Vector3(0, 0.68, 0.42)), Vector3(0.17, 0.34, 0.07), 0.7, col, 8, 4)
 		k.limb(t, Vector3(-0.3, 1.0, 0.46), Vector3(0.3, 1.0, 0.46), 0.022, 0.022, Color("#2a2a2c"), 5)
@@ -47,7 +47,7 @@ static func person(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenera
 		elif sitting:
 			o.pose = "stool"
 		var k := MeshKit.new()
-		k.detail = 0.8
+		k.detail = 0.8 if Gfx.level > 0 else 0.5
 		Figure.add(k, Transform3D(), o)
 		_person_cache[key] = k.to_mesh()
 	if sitting:

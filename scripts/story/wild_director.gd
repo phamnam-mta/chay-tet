@@ -147,6 +147,7 @@ func place_spot(r: Dictionary, road: Vector3) -> void:
 	clear_spot()
 	spot = {"r": r, "pos": road, "called": false}
 	_mark.show_pickup(road, m.director._stand_pos(road), r.label, Color(r.shirt), "non" if r.voice == "pho_gia_nu" else "", r.voice.begins_with("pho_gia"))
+	_mark.show_props(RoamProps.build(r.id), m.director._stand_pos(road))
 	_mark.tint(Color("#ff7fb0"))
 	m.hud.minimap.markers = [{"pos": road, "color": Color("#ff7fb0")}]
 	m.hud.toast("%s ở phía trước: dừng ở vòng hồng nếu muốn ghé" % r.label, Color("#ff9fc2"))

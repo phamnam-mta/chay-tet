@@ -78,7 +78,7 @@ func _refresh_mesh() -> void:
 	_mesh.mesh = Models.scooter(Color("#c83a2c"), true, rider_shirt, Color("#ff8a1d"), has_passenger, pass_color)
 	if _mesh.material_override == null:
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/city.gdshader")
+		m.shader = Gfx.shader("res://shaders/city.gdshader")
 		m.set_shader_parameter("wall_tex_amount", 0.0)
 		_mesh.material_override = m
 

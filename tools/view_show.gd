@@ -26,6 +26,11 @@ func run() -> void:
 		Game.s.phase = "sang" if q[1] < 11.5 else ("chieu" if q[1] < 17.5 else "toi")
 		Game.s.clock = q[1] * 60.0
 		m.bike.place(p, d)
+		if "--rain" in OS.get_cmdline_user_args():
+			Game.s.day = 4
+			Game.s.phase = "toi"
+			Game.s.clock = 20 * 60.0
+			m.sky.wet = 1.0
 		var n0: int = m.city.stats.chunks_built
 		var t0 := Time.get_ticks_msec()
 		m.city.build_all_near(p)

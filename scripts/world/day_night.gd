@@ -63,6 +63,52 @@ func _ready() -> void:
 	rain.mesh = drop
 	rain.emitting = false
 	add_child(rain)
+	apply_gfx()
+
+## Buổi có mưa phùn: [ngày, buổi]. Đêm 27 mưa phùn cho hợp chuyện cô áo trắng.
+const DRIZZLE := [[1, "chieu"], [4, "toi"], [5, "sang"]]
+
+var _sky_ms := -9999
+
+func apply_gfx() -> void:
+	sun.shadow_enabled = Gfx.q("shadow") > 0
+	sun.directional_shadow_max_distance = maxf(40.0, Gfx.q("shadow_dist"))
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if Gfx.level >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	env.glow_enabled = Gfx.q("glow")
+	rain.amount = 350 if Gfx.level == 0 else (900 if Gfx.level == 1 else 1600)
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	if not Gfx.plus:
+		return
+	# Forward+: bóng tiếp xúc, đường ướt phản chiếu, sương bắt ánh đèn
+	env.ssao_enabled = true
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.2
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.1
+	env.ssr_fade_out = 1.5
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.0
+	env.volumetric_fog_length = 90.0
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_sky_affect = 0.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.glow_bloom = 0.0
+	env.glow_intensity = 0.32
+	env.glow_hdr_threshold = 1.25
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.28
+	env.adjustment_contrast = 1.12
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_64
+	env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sun.light_angular_distance = 0.6
+
+func weather(day: int, phase: String) -> void:
+	var on := [day, phase] in DRIZZLE
+	if on != drizzle_today:
+		drizzle_today = on
+		set_rain(on)
 
 func update_time(minutes: float, day: int) -> void:
 	var h := fmod(minutes / 60.0, 24.0)
@@ -77,7 +123,7 @@ func update_time(minutes: float, day: int) -> void:
 	var warm = 1.0 - clamp(elev * 2.0, 0.0, 1.0)
 	sun.light_color = Color(1.0, 0.95, 0.88).lerp(Color(1.0, 0.68, 0.42), warm)
 	sun.light_energy = lerp(1.25, 0.0, night) * (0.55 if drizzle_today else 1.0)
-	sun.shadow_enabled = night < 0.8
+	sun.shadow_enabled = night < 0.8 and Gfx.q("shadow") > 0
 	# bầu trời: ngày xám nhạt kiểu Hà Nội tháng Chạp, hoàng hôn cam, đêm xanh thẫm
 	var day_top := Color("#6f9cc9") if not drizzle_today else Color("#9aa3ab")
 	var day_hor := Color("#c3d3dc") if not drizzle_today else Color("#c4c7c4")
@@ -89,21 +135,30 @@ func update_time(minutes: float, day: int) -> void:
 	var hor := day_hor.lerp(dusk_hor, warm * 0.85 * (1.0 - night))
 	top = top.lerp(night_top, night)
 	hor = hor.lerp(night_hor, night)
-	sky_mat.sky_top_color = top
-	sky_mat.sky_horizon_color = hor
-	sky_mat.ground_horizon_color = hor.darkened(0.1)
-	sky_mat.ground_bottom_color = hor.darkened(0.4)
-	sky_mat.sun_angle_max = 20.0
 	var cl := Color(1, 1, 1).lerp(Color("#ffb98a"), warm).lerp(Color("#39405c"), night) * (0.75 if drizzle_today else 0.5)
-	sky_mat.sky_cover_modulate = Color(cl, 1.0)
+	# Forward+ dựng lại ảnh phản chiếu mỗi khi màu trời đổi, nên chỉ đổi thưa
+	if not Gfx.plus or Time.get_ticks_msec() - _sky_ms > 700:
+		_sky_ms = Time.get_ticks_msec()
+		sky_mat.sky_top_color = top
+		sky_mat.sky_horizon_color = hor
+		sky_mat.ground_horizon_color = hor.darkened(0.1)
+		sky_mat.ground_bottom_color = hor.darkened(0.4)
+		sky_mat.sun_angle_max = 20.0
+		sky_mat.sky_cover_modulate = Color(cl, 1.0)
 	env.fog_light_color = hor.lerp(Color("#1a1a24"), night * 0.6)
 	env.fog_density = 0.6
-	env.fog_depth_begin = 90.0 if drizzle_today else 140.0
-	env.fog_depth_end = 360.0 if drizzle_today else 440.0
+	# sương sớm: dày nhất lúc 6 giờ, tan dần tới 9 giờ
+	var mist := clampf(1.0 - absf(h - 6.0) / 3.0, 0.0, 1.0)
+	var fk: float = Gfx.q("fog")
+	env.fog_depth_begin = lerpf(90.0 if drizzle_today else 140.0, 35.0, mist) * fk
+	env.fog_depth_end = lerpf(360.0 if drizzle_today else 440.0, 300.0, mist) * fk
+	if Gfx.plus:
+		env.volumetric_fog_density = 0.004 + 0.012 * mist + (0.012 if drizzle_today else 0.004) * night
+		env.volumetric_fog_albedo = Color(0.9, 0.9, 0.92)
 	env.ambient_light_color = hor.lerp(top, 0.3).lerp(Color(0.9, 0.86, 0.8), 0.35).lerp(Color(0.62, 0.6, 0.78), night)
 	env.ambient_light_energy = lerp(0.95, 0.34, night)
-	env.tonemap_exposure = lerp(1.0, 1.2, night)
-	wet = move_toward(wet, 1.0 if rain_amount > 0.1 else 0.0, 0.002)
+	env.tonemap_exposure = lerp(1.0, 1.2, night) if not Gfx.plus else lerp(0.8, 0.7, night)
+	wet = move_toward(wet, 1.0 if rain_amount > 0.1 else (0.35 if night > 0.5 and Gfx.level >= 2 else 0.0), 0.004)
 
 func set_rain(on: bool) -> void:
 	rain_amount = 1.0 if on else 0.0

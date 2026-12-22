@@ -65,5 +65,8 @@ Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC
 - `-- --street-show=<thư mục>`: chụp hình các loại xe, người và bảng va chạm. Lời thoại đường phố nằm trong `scripts/story/content_street.gd`.
 - `godot --headless --fixed-fps 60 -- --drive-test`: đo cảm giác lái bằng phím mũi tên.
 
+## Bản cài và mức đồ họa
+`sh tools/build_desktop.sh` ra `build/ChayTet-Windows.zip` và `build/ChayTet-Ubuntu.tar.gz`. Bốn mức đồ họa ở `scripts/core/gfx.gd`: 0-2 dùng OpenGL, 3 dùng Forward+ (Vulkan). Thử một mức: `-- --gfx=0..3`, riêng mức 3 thêm `--rendering-method forward_plus` trước dấu `--`. So độ nặng các mức: `-- --bench --gfx=N`. Trong game: F3 xem số hình mỗi giây, F11 toàn màn hình.
+
 ## Giọng thu sẵn
 `tools/make_voices.py` thu các câu viết sẵn bằng Gemini TTS vào `assets/voice/`. Khóa không nằm trong kho hay trong game. Câu chưa có tệp thì trên trang Claude dùng giọng Claude, nơi khác dùng giọng của máy.

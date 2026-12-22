@@ -17,6 +17,7 @@ var _walking := false
 var _look := {}
 var _female := false
 var _frames: Array[Mesh] = []
+var _props: MeshInstance3D
 
 func _ready() -> void:
 	_beam = MeshInstance3D.new()
@@ -46,7 +47,7 @@ func _ready() -> void:
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
 	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://shaders/city.gdshader")
+	_mat.shader = Gfx.shader("res://shaders/city.gdshader")
 	_mat.set_shader_parameter("wall_tex_amount", 0.0)
 	_person = Node3D.new()
 	add_child(_person)
@@ -57,6 +58,9 @@ func _ready() -> void:
 	_arm.material_override = _mat
 	_arm.position = Vector3(0.18, 1.27, 0)
 	_person.add_child(_arm)
+	_props = MeshInstance3D.new()
+	_props.material_override = _mat
+	add_child(_props)
 	visible = false
 
 func _glow(alpha: float, through: bool) -> StandardMaterial3D:
@@ -75,6 +79,15 @@ func show_pickup(road: Vector3, stand: Vector3, who: String, shirt: Color, hat: 
 	_person.visible = true
 	_person.position = stand - road
 	_walking = false
+
+func show_props(mesh: Mesh, stand: Vector3) -> void:
+	## Đồ vật quanh người gọi, quay mặt ra đường.
+	_props.mesh = mesh
+	_props.position = stand - position
+	_props.position.y = 0.16
+	var out := _props.position * Vector3(1, 0, 1)
+	_props.rotation.y = atan2(out.x, out.z)
+	_props.position += out.normalized() * 0.5      # lùi hẳn vào vỉa hè
 
 func tint(c: Color) -> void:
 	(_beam.material_override as StandardMaterial3D).albedo_color = Color(c, 0.2)
@@ -97,6 +110,7 @@ func _place(k: String, p: Vector3, col: Color, text: String) -> void:
 	visible = true
 
 func clear() -> void:
+	_props.mesh = null
 	visible = false
 	kind = ""
 

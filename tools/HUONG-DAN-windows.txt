@@ -1,0 +1,24 @@
+CHẠY TẾT - bản Windows (10 trở lên, 64 bit)
+
+MỞ GAME
+  1. Giải nén cả thư mục ra, đừng chạy ngay trong tệp zip.
+  2. Bấm đúp ChayTet.exe.
+  3. Windows có thể báo "Windows protected your PC" vì game chưa mua chữ ký số.
+     Bấm "More info" rồi "Run anyway".
+
+CHỌN BẢN THEO MÁY
+  Cứ mở game bình thường: lần đầu game tự nhìn máy và chọn mức hợp lý.
+  Muốn tự chọn thì mở một trong bốn tệp:
+    0-may-khong-card      máy không có card rời, máy văn phòng, laptop cũ
+    1-may-vua             card tích hợp đời mới, card rời cũ
+    2-may-kha             card rời tầm trung
+    3-may-co-card-manh    đẹp nhất: đường ướt phản chiếu, sương bắt đèn (cần Vulkan)
+  Trong game bấm Esc cũng đổi được. Máy đuối thì game tự hạ độ nét, đỡ thì tự nâng lại.
+  Mức 3 không chạy được trên máy nào thì game tự quay về mức 2.
+
+LÁI XE
+  WASD hoặc phím mũi tên · P điện thoại · Esc tạm dừng · F11 toàn màn hình · F3 xem số hình mỗi giây
+
+GHI CHÚ
+  Không cần mạng. Bản cài chưa nối AI nên khách dùng câu viết sẵn.
+  Lượt chơi trên web và bản cài lưu riêng, không dùng chung.

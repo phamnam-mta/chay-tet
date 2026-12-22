@@ -35,7 +35,7 @@ func setup(m: CityMap, c: CityBuilder, b: Bike, t: Traffic) -> void:
 			for f in range(-1, STEPS):
 				_warm.append([k, v, f])
 	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://shaders/city.gdshader")
+	_mat.shader = Gfx.shader("res://shaders/city.gdshader")
 	_mat.set_shader_parameter("wall_tex_amount", 0.0)
 
 func set_night(f: float) -> void:
@@ -109,7 +109,7 @@ func spawn(kind: String, state: String, pos: Vector3, to: Vector3, speed: float)
 
 func want_count() -> int:
 	var h: float = fmod(Game.s.clock / 60.0, 24.0)
-	return 4 if h >= 22.0 or h < 6.0 else 13
+	return 4 if h >= 22.0 or h < 6.0 else int(13 * Gfx.q("crowd"))
 
 func _try_spawn() -> void:
 	# ưu tiên phía trước mặt người chơi

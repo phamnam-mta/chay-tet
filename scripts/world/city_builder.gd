@@ -4,8 +4,7 @@ extends Node3D
 ## và các khu nhà ống dựng dần theo ô 140 m quanh người chơi.
 
 const CHUNK := 140.0
-const LOAD_R := 470.0
-const UNLOAD_R := 640.0
+var load_r := 470.0
 
 var map: CityMap
 var mat_city: ShaderMaterial
@@ -52,10 +51,10 @@ func setup(m: CityMap) -> void:
 # ------------------------------------------------------------------ vật liệu
 func _make_materials() -> void:
 	mat_city = ShaderMaterial.new()
-	mat_city.shader = load("res://shaders/city.gdshader")
+	mat_city.shader = Gfx.shader("res://shaders/city.gdshader")
 	mat_city.set_shader_parameter("wall_tex", load("res://assets/textures/nha_vua.jpg"))
 	mat_road = ShaderMaterial.new()
-	mat_road.shader = load("res://shaders/road.gdshader")
+	mat_road.shader = Gfx.shader("res://shaders/road.gdshader")
 	mat_road.set_shader_parameter("asphalt", load("res://assets/textures/asphalt_01_diff_1k.jpg"))
 	mat_sign = ShaderMaterial.new()
 	mat_sign.shader = load("res://shaders/sign.gdshader")
@@ -439,17 +438,17 @@ func _build_bridges() -> void:
 func update_stream(focus: Vector3) -> void:
 	_focus = focus
 	var kc := _chunk_key(focus)
-	var r := int(ceil(LOAD_R / CHUNK))
+	var r := int(ceil(load_r / CHUNK))
 	for dz in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			var k := kc + Vector2i(dx, dz)
 			if chunks.has(k) or queue.has(k):
 				continue
-			if chunk_center(k).distance_to(Vector3(focus.x, 0, focus.z)) < LOAD_R:
+			if chunk_center(k).distance_to(Vector3(focus.x, 0, focus.z)) < load_r:
 				queue.append(k)
 	queue.sort_custom(func(a, b): return chunk_center(a).distance_squared_to(_focus) < chunk_center(b).distance_squared_to(_focus))
 	for k in chunks.keys():
-		if chunk_center(k).distance_to(Vector3(focus.x, 0, focus.z)) > UNLOAD_R:
+		if chunk_center(k).distance_to(Vector3(focus.x, 0, focus.z)) > load_r + 170.0:
 			chunks[k].queue_free()
 			chunks.erase(k)
 
@@ -489,6 +488,9 @@ func _start_chunk(k: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(k)
 	var job := {"k": k, "kit": MeshKit.new(), "fine": MeshKit.new(), "signs": MeshKit.new(), "rng": rng, "steps": []}
+	if Gfx.level == 0:
+		job.kit.detail = 0.6
+		job.fine.detail = 0.55
 	var st: Array = job.steps
 	for e in sides_by_chunk.get(k, []):
 		for side in [-1.0, 1.0]:
@@ -511,14 +513,29 @@ func _start_chunk(k: Vector2i) -> Dictionary:
 	job.root = Node3D.new()
 	job.root.name = "Chunk_%d_%d" % [k.x, k.y]
 	for w in [["kit", mat_city], ["fine", mat_city], ["signs", mat_sign]]:
+		var pack := {"task": -1, "arr": []}
 		st.append(func():
 			var part: MeshKit = job[w[0]]
 			if not part.is_empty():
+				# gộp đỉnh trùng ở luồng phụ: còn chừng một phần ba, máy yếu nhẹ hẳn (web không có luồng phụ)
+				if not OS.has_feature("web"):
+					if pack.task < 0:
+						pack.task = WorkerThreadPool.add_task(func(): pack.arr = part.packed())
+						return false
+					if not WorkerThreadPool.is_task_completed(pack.task):
+						return false
+					WorkerThreadPool.wait_for_task_completion(pack.task)
 				var mi := MeshInstance3D.new()
-				mi.mesh = part.to_mesh()
+				if pack.arr.is_empty():
+					mi.mesh = part.to_mesh()
+				else:
+					var am := ArrayMesh.new()
+					am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pack.arr)
+					mi.mesh = am
 				mi.material_override = w[1]
 				if w[0] == "fine":         # xe dựng, người ngồi, song sắt: xa thì khỏi vẽ
-					mi.visibility_range_end = 150.0
+					mi.visibility_range_end = Gfx.q("fine")
+					mi.add_to_group("fine")
 				elif w[0] == "signs":
 					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				job.root.add_child(mi)
@@ -655,8 +672,9 @@ func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side:
 				fine.wire(prev + off, p + off, 0.4 + wi * 0.12, Color("#1d1d1d"), 0.025, 4)
 		prev = p
 		# đèn đường trên đường chính
-		if ed.kind == CityMap.Kind.MAIN and rng.randf() < 0.5:
+		if (ed.kind == CityMap.Kind.MAIN and rng.randf() < 0.5) or (ed.kind == CityMap.Kind.STREET and CityMap.hash01(int(p.x), int(p.z), 7) < 0.6):
 			var lp = p + Vector3.UP * 7.2 - right * side * 1.5
+			kit.limb(Transform3D(), p + Vector3.UP * 6.9, lp + Vector3.UP * 0.1, 0.05, 0.035, pole_col, 5)
 			kit.boxp(lp, Vector3(0.5, 0.18, 1.0), Color("#ffe3a6"), atan2(dir.x, dir.z), 1.0)
 			lamps.append(lp)
 		s += rng.randf_range(22.0, 30.0)

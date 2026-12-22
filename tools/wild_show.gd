@@ -12,9 +12,37 @@ func snap(name: String) -> void:
 
 func wait(s: float) -> void: await get_tree().create_timer(s).timeout
 
+func roam() -> void:
+	## Từng cuộc gặp, máy quay đứng giữa đường nhìn vào vỉa hè. --half=0..2 chia ba cho nhanh.
+	m._on_free()
+	m.screens.close()
+	Game.s.clock = 9.5 * 60.0
+	m.bike.input_enabled = false
+	m.hud.visible = false
+	var half := 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--half="): half = int(a.split("=")[1])
+	m.cam.set_process(false)
+	for r in ContentWild.ROAM.slice(half * 4, half * 4 + 4):
+		var road: Vector3 = m.map.curb_point(m.map.nearest_edge(m.bike.position + m.bike.forward() * 20.0, false).point).road
+		m.wild.place_spot(r, road)
+		m.wild._mark._beam.visible = false
+		var st: Vector3 = m.director._stand_pos(road)
+		var out_: Vector3 = (st - road).normalized()
+		var x := Vector3.UP.cross(out_)
+		var c: Vector3 = st + x * 1.4
+		m.cam.global_position = c - out_ * 5.2 + Vector3.UP * 2.1
+		m.cam.look_at(c + Vector3.UP * 0.9)
+		await wait(0.4)
+		await snap(r.id)
+
 func run() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	DirAccess.make_dir_recursive_absolute(out)
+	if "--roam" in OS.get_cmdline_user_args():
+		await roam()
+		get_tree().quit()
+		return
 	m.screens.show_title(true)
 	await wait(0.6)
 	await snap("tieu_de")

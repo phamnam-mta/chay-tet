@@ -369,7 +369,7 @@ func _bike(p: Vector3, yaw: float) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = Models.scooter(Color("#c83a2c"), false)
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/city.gdshader")
+	m.shader = Gfx.shader("res://shaders/city.gdshader")
 	m.set_shader_parameter("wall_tex_amount", 0.0)
 	mi.material_override = m
 	mi.position = p
@@ -696,7 +696,7 @@ func _passing(z: float) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = Models.scooter([Color("#2a4f9a"), Color("#e8e6e0"), Color("#1d1d1f"), Color("#8a1f3c")][k], true, [Color("#16a085"), Color("#c0392b"), Color("#f1c40f"), Color("#8e44ad")][k])
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/city.gdshader")
+		m.shader = Gfx.shader("res://shaders/city.gdshader")
 		m.set_shader_parameter("wall_tex_amount", 0.0)
 		mi.material_override = m
 		mi.layers = L
