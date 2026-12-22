@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Thu sẵn giọng cho các câu thoại viết sẵn bằng Gemini TTS -> assets/voice/<md5>.mp3
+Cách dùng:
+  godot --headless -- --check-story --dump-voice=/đường/dẫn/voice.json
+  python3 tools/make_voices.py /đường/dẫn/voice.json [--limit N] [--only hung,linh]
+Khóa: đọc từ biến môi trường GEMINI_API_KEY nếu có; trong phiên đám mây thì proxy tự gắn khóa
+(Network secret cho generativelanguage.googleapis.com). Không ghi khóa vào tệp nào.
+Tệp đã có thì bỏ qua, nên chạy lại chỉ thu phần còn thiếu."""
+import sys, os, json, base64, time, subprocess, urllib.request, urllib.error, re
+from concurrent.futures import ThreadPoolExecutor
+API = "https://generativelanguage.googleapis.com/v1beta/"
+MODEL = os.environ.get("GEMINI_TTS_MODEL", "")
+OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "voice")
+# giọng Gemini + cách nói cho từng nhân vật
+V = {
+ "nav": ("Kore", "giọng chỉ đường nữ trẻ, rõ, ngắn gọn, giọng Hà Nội"),
+ "hung": ("Charon", "đàn ông 58 tuổi, trầm, mệt, kiệm lời, giọng Hà Nội"),
+ "linh": ("Leda", "cô gái 21 tuổi, nhanh nhảu, hay cười, hơi mệt"),
+ "bao": ("Puck", "người bán hàng livestream 35 tuổi, cực kỳ hào hứng, tếu táo, nói nhanh"),
+ "hanh": ("Achernar", "phụ nữ 32 tuổi, nói nhỏ, dè dặt, lo lắng"),
+ "thang": ("Algenib", "ông già 66 tuổi, khàn, cộc lốc, cau có"),
+ "mai": ("Gacrux", "phụ nữ nông thôn Bắc Bộ 55 tuổi, hiền, lo lắng"),
+ "lua": ("Vindemiatrix", "bà cụ 74 tuổi, chậm rãi, hiền từ, hơi run"),
+ "tamnga": ("Fenrir", "anh chồng 27 tuổi đang cuống quýt, thở gấp, nói nhanh"),
+ "viet": ("Iapetus", "đàn ông hơn 50 tuổi, xúc động, điềm đạm"),
+ "quan": ("Orus", "đàn ông 38 tuổi, điềm tĩnh, dò hỏi"),
+ "buonchuyen_f": ("Laomedeia", "bà cô buôn chuyện, hào hứng, kéo dài giọng, hài hước"),
+ "khoecon_m": ("Sadachbia", "ông bố tự hào, khoe con, vui vẻ"),
+ "gatrong_m": ("Umbriel", "anh nông dân vui tính, tỉnh bơ"),
+ "xemboi_f": ("Autonoe", "chị gái mê bói toán, bí hiểm mà hài hước"),
+ "bacxeom_m": ("Rasalgethi", "bác già xe ôm, khàn, khó tính mà hóm"),
+ "capdoi_m": ("Zubenelgenubi", "anh chồng khổ sở, rụt rè, hài hước"),
+ "cogiao_f": ("Sulafat", "cô giáo dạy văn, mực thước, ngao ngán một cách hài hước"),
+ "sinhvien_f": ("Aoede", "nữ sinh viên, vui vẻ"), "sinhvien_m": ("Achird", "nam sinh viên, vui vẻ"),
+ "vanphong_f": ("Despina", "nữ nhân viên văn phòng, mệt"), "vanphong_m": ("Schedar", "nam nhân viên văn phòng, mệt"),
+ "tatnien_m": ("Enceladus", "người đàn ông say, lè nhè, vui"), "lua_m": ("Zephyr", "thanh niên lấp lửng, nói nhỏ nhanh"),
+ "dao_f": ("Callirrhoe", "phụ nữ trung niên, xởi lởi"), "dao_m": ("Algieba", "đàn ông trung niên, xởi lởi"),
+ "meconbenhvien_f": ("Pulcherrima", "người mẹ già, lo lắng"), "nuocngoai_m": ("Alnilam", "khách du lịch nước ngoài nói tiếng Việt bập bẹ, vui"),
+}
+V["lua_m"] = ("Sadaltager", V["lua_m"][1])
+
+def call(path, body=None):
+    h = {"Content-Type": "application/json"}
+    if os.environ.get("GEMINI_API_KEY"): h["x-goog-api-key"] = os.environ["GEMINI_API_KEY"]
+    r = urllib.request.Request(API + path, json.dumps(body).encode() if body else None, h)
+    return json.load(urllib.request.urlopen(r, timeout=90))
+
+def pick_model():
+    names = [m["name"].split("/")[-1] for m in call("models?pageSize=1000")["models"]]
+    tts = sorted(n for n in names if "tts" in n)
+    print("model TTS có sẵn:", tts)
+    flash = [n for n in tts if "flash" in n]
+    return (flash or tts)[-1]
+
+def make(x):
+    out = os.path.join(OUT, x["file"])
+    if os.path.exists(out): return "có sẵn"
+    voice, style = V[x["voice"]]
+    body = {"contents": [{"parts": [{"text": f"Đọc câu sau bằng tiếng Việt, tự nhiên như đang nói chuyện trên xe máy ({style}). Chỉ đọc câu này: {x['text']}"}]}],
+            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+    for k in range(6):
+        try:
+            d = call(f"models/{MODEL}:generateContent", body)["candidates"][0]["content"]["parts"][0]["inlineData"]
+            rate = (re.search(r"rate=(\d+)", d["mimeType"]) or [0, "24000"])[1]
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", rate, "-ac", "1", "-i", "-", "-af",
+                "silenceremove=start_periods=1:start_threshold=-45dB,loudnorm=I=-17:TP=-2", "-ar", "24000", "-b:a", "40k", out],
+                input=base64.b64decode(d["data"]), check=True)
+            return "ok"
+        except urllib.error.HTTPError as e:
+            msg = e.read()[:300]
+            if e.code in (401, 403) or (e.code == 400 and k > 1): return f"HTTP {e.code} {msg}"
+            time.sleep(min(60, 5 * 2 ** k))
+        except (KeyError, IndexError, urllib.error.URLError, TimeoutError): time.sleep(3)
+    return "bỏ qua: " + x["text"]
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    items = [x for x in json.load(open(a[0])) if "{" not in x["text"]]
+    if "--only" in a: ks = a[a.index("--only") + 1].split(","); items = [x for x in items if x["voice"] in ks]
+    if "--limit" in a: items = items[: int(a[a.index("--limit") + 1])]
+    miss = {x["voice"] for x in items} - set(V)
+    assert not miss, miss
+    os.makedirs(OUT, exist_ok=True)
+    MODEL = MODEL or pick_model(); print("dùng", MODEL, "·", len(items), "câu")
+    from collections import Counter; c = Counter()
+    with ThreadPoolExecutor(4) as ex:
+        for r in ex.map(make, items):
+            c[r if r in ("ok", "có sẵn") else "lỗi"] += 1
+            if r not in ("ok", "có sẵn"): print(r)
+    print(dict(c))

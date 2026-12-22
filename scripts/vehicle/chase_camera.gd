@@ -45,9 +45,7 @@ func _process(delta: float) -> void:
 	if target == null:
 		return
 	var d: float = min(delta, 0.05)
-	_yaw_smooth = lerp_angle(_yaw_smooth, target.yaw, 1.0 - exp(-d * 5.0))
-	if Input.is_action_just_pressed("camera"):
-		mode = 1 - mode
+	_yaw_smooth = lerp_angle(_yaw_smooth, target.yaw, 1.0 - exp(-d * 3.6))
 	var want := _desired_pos()
 	_pos = _pos.lerp(want, 1.0 - exp(-d * 9.0))
 	var ahead: float = 5.0 + abs(target.speed) * 0.45

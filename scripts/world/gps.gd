@@ -24,7 +24,8 @@ var last_reroute_ms := 0.0
 var hint_alley := -1                  # ngõ khách chỉ, tạm thời cho phép dùng
 var next_turn_text := ""
 var next_turn_dist := 0.0
-var next_turn_dir := 0               # -1 trái, 1 phải, 0 thẳng
+var next_turn_dir := 0               # -1 trái, 1 phải, 0 thẳng, 2 quay đầu
+var _behind := false
 
 func setup(m: CityMap, t: Traffic, b: Bike) -> void:
 	map = m
@@ -68,30 +69,46 @@ func compute() -> void:
 		return
 	var ed: Dictionary = map.edges[ne.edge]
 	var fwd := bike.forward()
+	# đang ở cùng đoạn đường với điểm đến: đi thẳng tới, không vòng qua ngã tư
+	var direct: Vector3 = de.point - ne.point
+	if ne.edge == de.edge and (direct.length() < 25.0 or not map.is_wrong_way(ne.edge, direct.normalized())):
+		_set_route([], ne.point, de.point, t0)
+		return
 	var best: Array = []
 	var best_cost := INF
 	for start in [ed.a, ed.b]:
 		var to_start: Vector3 = map.nodes[start] - bike.position
-		var penalty: float = 0.0 if to_start.dot(fwd) > 0.0 else 60.0
+		var penalty: float = 0.0 if to_start.dot(fwd) > 0.0 else 150.0
 		if not map.can_travel(ne.edge, map.other(ne.edge, start)) and map.edges[ne.edge].oneway != 0:
 			penalty += 400.0
 		for goal in [map.edges[de.edge].a, map.edges[de.edge].b]:
 			var path := map.find_path(start, goal, known, cost)
 			if path.is_empty():
 				continue
+			# bỏ tuyến phải đi tới ngã tư rồi quay ngược lại đúng đoạn vừa đi, ở cả hai đầu
+			if path.size() > 1 and (path[1] == map.other(ne.edge, start) or path[path.size() - 2] == map.other(de.edge, goal)):
+				continue
 			var c := penalty + to_start.length() + _path_len(path) + map.nodes[goal].distance_to(dest)
 			if c < best_cost:
 				best_cost = c
 				best = path
 	if best.is_empty():
+		best = map.find_path(map.nearest_node(bike.position), map.nearest_node(dest), known, cost)
+	if best.is_empty():
 		return
+	_set_route(best, ne.point, de.point, t0)
+
+func _set_route(best: Array, from: Vector3, to: Vector3, t0: int) -> void:
 	route_nodes = best
 	route = PackedVector3Array()
-	route.append(ne.point)
+	route.append(from)
 	for n in best:
 		route.append(map.nodes[n])
-	route.append(de.point)
+	route.append(to)
 	_seg = 0
+	remaining = 0.0
+	for i in route.size() - 1:
+		remaining += route[i].distance_to(route[i + 1])
 	last_reroute_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	_rebuild_ribbon()
 	rerouted.emit()
@@ -116,6 +133,18 @@ func _closest_on_route(p: Vector3) -> Dictionary:
 		if d < best.d:
 			best = {"i": i, "d": d, "q": q, "t": t}
 	return best
+
+func route_heading() -> Vector3:
+	## Hướng cần đi ngay lúc này theo tuyến.
+	if not active or route.size() < 2:
+		return Vector3.ZERO
+	var c := _closest_on_route(bike.position)
+	for i in range(c.i + 1, route.size()):
+		var d: Vector3 = route[i] - c.q
+		d.y = 0.0
+		if d.length() > 1.0:
+			return d.normalized()
+	return Vector3.ZERO
 
 func assist_point(p: Vector3, ahead: float) -> Vector3:
 	if not active or route.size() < 2:
@@ -153,7 +182,7 @@ func _process(delta: float) -> void:
 		if _off_t > 0.9:
 			_off_t = 0.0
 			compute()
-			Voice.speak("Đang tìm đường mới", "nav")
+			Voice.speak("Đang tìm đường mới", "nav", "", "Đang tìm đường mới.")
 			return
 	else:
 		_off_t = 0.0
@@ -172,6 +201,17 @@ func _process(delta: float) -> void:
 func _update_turns(c: Dictionary) -> void:
 	next_turn_text = ""
 	next_turn_dir = 0
+	# tuyến nằm sau lưng xe: nhắc quay đầu trước, đừng đọc chỗ rẽ
+	var head := route_heading()
+	if remaining > 12.0 and head.dot(bike.forward()) < (-0.1 if _behind else -0.4):
+		next_turn_dir = 2
+		next_turn_text = "Quay đầu xe (dừng lại, nhấn R)"
+		next_turn_dist = 0.0
+		if not _behind:
+			_behind = true
+			Voice.speak("Quay đầu xe", "nav", "", "Quay đầu xe.")
+		return
+	_behind = false
 	var dist: float = c.q.distance_to(route[_seg + 1])
 	for i in range(_seg + 1, route.size() - 1):
 		var a := route[i - 1]
@@ -193,17 +233,17 @@ func _update_turns(c: Dictionary) -> void:
 			var key := "%d_%s" % [i, "far" if dist > 60.0 else "near"]
 			if dist < 130.0 and dist > 60.0 and not _announced.has(key):
 				_announced[key] = true
-				Voice.speak("%d mét nữa %s" % [int(round(dist / 10.0) * 10), next_turn_text.to_lower()], "nav")
+				Voice.speak("%d mét nữa %s" % [int(round(dist / 10.0) * 10), next_turn_text.to_lower()], "nav", "", "Sắp tới, rẽ %s." % dirw)
 			elif dist <= 35.0 and not _announced.has(key):
 				_announced[key] = true
-				Voice.speak(next_turn_text, "nav")
+				Voice.speak(next_turn_text, "nav", "", "Rẽ %s." % dirw)
 			return
 		dist += b.distance_to(n)
 	next_turn_text = "Đi thẳng tới " + dest_label
 	next_turn_dist = remaining
 	if remaining < 60.0 and not _announced.has("arrive"):
 		_announced["arrive"] = true
-		Voice.speak("Sắp đến nơi", "nav")
+		Voice.speak("Sắp đến nơi", "nav", "", "Sắp đến nơi.")
 
 func _rebuild_ribbon() -> void:
 	if route.size() < 2:

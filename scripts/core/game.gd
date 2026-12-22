@@ -86,7 +86,7 @@ func clock_text() -> String:
 	return "%02d:%02d" % [m / 60, m % 60]
 
 func phase_name() -> String:
-	return PHASES[s.phase].name
+	return "Đêm" if s.get("night_extended", false) else PHASES[s.phase].name
 
 func phase_end() -> int:
 	var e: int = PHASES[s.phase].end
@@ -149,7 +149,7 @@ func ticket_price() -> int:
 	return [420000, 450000, 480000, 520000, 580000, 650000, 750000, 0][clamp(s.day, 0, 7)]
 
 func surge() -> float:
-	return 1.0 + s.day * 0.08
+	return 1.0 + s.day * 0.08 + (0.35 if s.get("night_extended", false) else 0.0)
 
 # ------------------------------------------------------------------ sao, danh tiếng
 func stars() -> float:
@@ -225,6 +225,10 @@ func save() -> void:
 
 func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
+
+func clear_save() -> void:
+	if has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 
 func load_save() -> bool:
 	if not has_save():

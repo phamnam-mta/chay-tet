@@ -36,6 +36,22 @@ func close() -> void:
 	current = ""
 	closed.emit()
 
+func _focus_first() -> void:
+	# để dùng được phím mũi tên + Enter trong mọi bảng
+	for b in root.find_children("*", "Button", true, false):
+		if not b.is_queued_for_deletion() and b.is_visible_in_tree() and b.focus_mode == Control.FOCUS_ALL and not b.disabled:
+			b.grab_focus()
+			return
+
+func _input(event: InputEvent) -> void:
+	if current == "" or root.get_viewport().gui_get_focus_owner() != null:
+		return
+	for a in ["ui_down", "ui_up", "ui_left", "ui_right"]:
+		if event.is_action_pressed(a):
+			_focus_first()
+			get_viewport().set_input_as_handled()
+			return
+
 func _unhandled_input(event: InputEvent) -> void:
 	if current == "phone" and event.is_action_pressed("phone"):
 		close()
@@ -83,7 +99,7 @@ func show_title(has_save: bool) -> void:
 	v.add_child(UIKit.button("Tôi đã đủ 18 tuổi, vào game mới", func(): show_intro(), 26))
 	var ai := UIKit.label("Chế độ hội thoại: " + {"artifact": "AI qua trang web", "proxy": "AI qua máy chủ", "offline": "câu viết sẵn (không có AI)"}.get(AI.mode, AI.mode), 15, UIKit.MUTED)
 	v.add_child(ai)
-	v.add_child(UIKit.label("W/S ga phanh · A/D lái · ↑↓ chọn câu · Space xác nhận · T trò chuyện · P điện thoại · Tay cầm cũng dùng được.", 15, UIKit.MUTED))
+	v.add_child(UIKit.label("Lái bằng WASD hoặc phím mũi tên · 1 2 3 chọn câu trả lời · T trò chuyện · P điện thoại · Tay cầm cũng dùng được.", 15, UIKit.MUTED))
 
 func show_intro() -> void:
 	current = "intro"
@@ -109,7 +125,7 @@ func show_intro() -> void:
 			new_game_requested.emit(n, key), 22))
 
 # ------------------------------------------------------------------ điện thoại
-func show_phone(offers: Array, can_end: bool) -> void:
+func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
 	current = "phone"
 	_offers = offers
 	var v := _sheet("Điện thoại", 980)
@@ -168,6 +184,8 @@ func show_phone(offers: Array, can_end: bool) -> void:
 	wallet.add_child(UIKit.label("Lời hứa với nhà:", 19, UIKit.GOLD))
 	for k in [["ve", "Mua vé xe về quê"], ["qua_bo", "Quà cho %s" % Game.s.dad], ["ao_em", "Áo mới cho em"], ["lixi", "Tiền lì xì"]]:
 		wallet.add_child(UIKit.label(("☑ " if pr.get(k[0], false) else "☐ ") + k[1], 18))
+	tabs.add_child(_shop_tab(offers, can_end))
+	tabs.current_tab = tab
 	var bot := UIKit.hbox(12)
 	bot.add_child(UIKit.button("Đóng (P)", func():
 		close()
@@ -286,6 +304,69 @@ func show_phase_end(title: String, lines: Array, btn: String = "Tiếp", advance
 		close()
 		if advance:
 			phase_continue.emit(), 24))
+
+## Bảng kể chuyện có lựa chọn; cb nhận số thứ tự câu được chọn.
+func show_choice(title: String, lines: Array, options: Array, cb: Callable) -> void:
+	current = "choice"
+	var v := _sheet(title, 860)
+	for l in lines:
+		v.add_child(UIKit.label(str(l), 20))
+	v.add_child(HSeparator.new())
+	for i in options.size():
+		var idx: int = i
+		v.add_child(UIKit.button(str(options[i]), func():
+			close()
+			cb.call(idx), 21))
+
+func show_ending(e: Dictionary, cb: Callable) -> void:
+	current = "ending"
+	var v := _sheet(e.title, 980, Color("#140c0e"))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 660)
+	var lv := UIKit.vbox(12)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(lv)
+	v.add_child(sc)
+	for l in e.lines:
+		lv.add_child(UIKit.label(l, 21))
+	if not e.epilogue.is_empty():
+		lv.add_child(UIKit.label("Những người bạn đã chở", 25, UIKit.GOLD, true))
+		for l in e.epilogue:
+			lv.add_child(UIKit.label(l, 19))
+	lv.add_child(UIKit.label(e.summary, 18, UIKit.MUTED))
+	v.add_child(UIKit.button("Chúc mừng năm mới. Về màn chính", func():
+		close()
+		cb.call(), 23))
+
+func _shop_tab(offers: Array, can_end: bool) -> Control:
+	var box := UIKit.vbox(8)
+	box.name = "Mua sắm"
+	var again := func(): show_phone(offers, can_end, 3)
+	for it in Week.SHOP:
+		var item: Dictionary = it
+		var price: int = Game.ticket_price() if item.id == "ve" else int(item.price)
+		var owned: bool = item.id in Game.s.items
+		var sold: bool = item.id == "ve" and price == 0
+		var nm: String = Story.fill(item.name)
+		var b := UIKit.button("%s  ·  %s" % [nm, "đã mua" if owned else ("hết vé" if sold else Game.fmt_money(price))], func():
+			Game.add_money(-price, nm)
+			Game.s.items.append(item.id)
+			if item.has("promise"):
+				Game.s.promises[item.promise] = true
+			Game.set_flag(item.id + "_bought")
+			again.call(), 19)
+		b.disabled = owned or sold or Game.s.money < price
+		box.add_child(b)
+	if Game.s.rent_debt > 0:
+		var debt: int = Game.s.rent_debt
+		var rb := UIKit.button("Trả hết tiền nhà  ·  %s" % Game.fmt_money(debt), func():
+			Game.add_money(-debt, "Tiền nhà")
+			Game.s.rent_debt = 0
+			again.call(), 19)
+		rb.disabled = Game.s.money < debt
+		box.add_child(rb)
+	box.add_child(UIKit.label("Vé về quê đắt dần mỗi ngày, và hết vé vào sáng 30 Tết.", 16, UIKit.MUTED))
+	return box
 
 # ------------------------------------------------------------------ hỗ trợ
 func show_crisis() -> void:

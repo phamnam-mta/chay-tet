@@ -80,8 +80,8 @@ func update_time(minutes: float, day: int) -> void:
 	var day_hor := Color("#d9dccf") if not drizzle_today else Color("#c4c7c4")
 	var dusk_top := Color("#4b5d86")
 	var dusk_hor := Color("#f0a46a")
-	var night_top := Color("#0b1020")
-	var night_hor := Color("#2a2433")
+	var night_top := Color("#1b2440")
+	var night_hor := Color("#4a3f55")
 	var top := day_top.lerp(dusk_top, warm * 0.8)
 	var hor := day_hor.lerp(dusk_hor, warm * 0.85 * (1.0 - night))
 	top = top.lerp(night_top, night)
@@ -95,8 +95,8 @@ func update_time(minutes: float, day: int) -> void:
 	env.fog_density = 0.6
 	env.fog_depth_begin = 90.0 if drizzle_today else 140.0
 	env.fog_depth_end = 360.0 if drizzle_today else 440.0
-	env.ambient_light_energy = lerp(0.8, 0.35, night)
-	env.tonemap_exposure = lerp(0.92, 1.2, night)
+	env.ambient_light_energy = lerp(0.8, 1.5, night)
+	env.tonemap_exposure = lerp(0.92, 1.3, night)
 	wet = move_toward(wet, 1.0 if rain_amount > 0.1 else 0.0, 0.002)
 
 func set_rain(on: bool) -> void:

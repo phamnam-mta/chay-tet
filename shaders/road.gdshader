@@ -27,6 +27,8 @@ void fragment() {
 	if (kind > 0.5 && kind < 0.8) { base = mix(base, vec3(0.42, 0.40, 0.38), 0.6); }
 	vec3 col = mix(base, lc, line * 0.85);
 	ALBEDO = col;
+	// ban đêm: ánh đèn đường vàng nhẹ để mặt đường không đen kịt
+	EMISSION = (col * vec3(1.0, 0.82, 0.6) * 0.55 + vec3(0.012, 0.011, 0.014)) * night;
 	ROUGHNESS = mix(0.92, 0.15, wet);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.3, 0.8, wet);

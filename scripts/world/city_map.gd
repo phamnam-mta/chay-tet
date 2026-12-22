@@ -522,6 +522,11 @@ func edge_name_between(a: int, b: int) -> String:
 	var e := _find_edge(a, b)
 	return edges[e].name if e >= 0 else ""
 
+var landmark_curb := {}      # id -> chỗ tấp xe trước cửa, do CityBuilder tính khi đặt công trình
+
+func curb_of(id: String) -> Dictionary:
+	return landmark_curb.get(id, curb_point(landmark_pos(id)))
+
 func landmark_pos(id: String) -> Vector3:
 	var p: Vector2 = LANDMARKS[id].pos
 	return Vector3(p.x, 0, p.y)

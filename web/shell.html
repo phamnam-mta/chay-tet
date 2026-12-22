@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;background:#140c0e;color:#fbf3e4;font-family:syst
 #bar div{height:100%;width:0;background:#f2b41c;transition:width .2s}
 #go{font-size:22px;padding:14px 34px;border-radius:10px;border:2px solid #f2b41c;background:#d1202a;color:#fff;cursor:pointer;display:none}
 #status{font-size:14px;color:#c9b9a6}
-#fs{position:fixed;right:10px;bottom:10px;z-index:4;background:#0008;color:#fff;border:1px solid #fff4;border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer}
+#fs{position:fixed;left:50%;transform:translateX(-50%);top:4px;opacity:.6;z-index:4;background:#0008;color:#fff;border:1px solid #fff4;border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer}
 </style>
 $GODOT_HEAD_INCLUDE
 </head>
@@ -64,20 +64,26 @@ $GODOT_HEAD_INCLUDE
       } catch(e){ reply(id, null); }
     }
   };
-  // ---------------- giọng đọc: speechSynthesis tiếng Việt, nếu không có thì giọng Claude ----------------
+  // ---------------- giọng đọc cho câu không có tệp thu sẵn: giọng Claude trước (tự nhiên hơn), rồi mới tới giọng máy của trình duyệt ----------------
+  const WOMEN = ["linh", "lua", "hanh", "mai", "guest_f"], OLD = ["hung", "thang", "lua"];
   let viVoice = null;
   function pickVoice(){ const vs = speechSynthesis.getVoices(); viVoice = vs.find(v => /^vi/i.test(v.lang)) || null; }
   if (window.speechSynthesis){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   window.ctVoice = {
     speak(text, kind, who){
+      if (tts && kind === "npc"){
+        tts.speak(text, {language:"vi", voice: OLD.includes(who) ? "rounded" : (WOMEN.includes(who) ? "airy" : "buttery")})
+          .catch(e => { if (e && e.code === "not_granted") { tts = null; this.browser(text, kind, who); } });
+        return;
+      }
+      this.browser(text, kind, who);
+    },
+    browser(text, kind, who){
       if (window.speechSynthesis && viVoice){
         if (kind === "nav") speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text); u.voice = viVoice; u.lang = viVoice.lang;
-        u.rate = kind === "nav" ? 1.1 : 1.0; u.pitch = (who === "linh") ? 1.25 : (who === "hung" ? 0.8 : 1.0);
-        speechSynthesis.speak(u); return;
-      }
-      if (tts && kind === "npc"){
-        tts.speak(text, {language:"vi", voice: who === "linh" ? "airy" : (who === "hung" ? "rounded" : undefined)}).catch(()=>{});
+        u.rate = kind === "nav" ? 1.1 : 1.0; u.pitch = OLD.includes(who) ? 0.85 : (WOMEN.includes(who) ? 1.2 : 1.0);
+        speechSynthesis.speak(u);
       }
     },
     stop(){ if (window.speechSynthesis) speechSynthesis.cancel(); if (tts) try{ tts.stop(); }catch(e){} }

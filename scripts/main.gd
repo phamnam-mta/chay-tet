@@ -12,6 +12,8 @@ var gps: GPS
 var hud: HUD
 var director: RideDirector
 var screens: Screens
+var waypoint: Waypoint
+var police: Police
 
 var playing := false
 var offers: Array = []
@@ -24,6 +26,7 @@ var _phase_rides := 0
 var _last_result := {}
 var _chat_active := false
 var _shot := false
+var _bot := false
 var _test_ts := 1.0
 
 func _ready() -> void:
@@ -31,16 +34,27 @@ func _ready() -> void:
 	map = CityMap.new()
 	print("map: nodes=%d edges=%d (%d ms)" % [map.nodes.size(), map.edges.size(), Time.get_ticks_msec() - t0])
 	Story.map = map
+	if "--check-story" in OS.get_cmdline_user_args():
+		var chk: Node = load("res://tools/check_story.gd").new()
+		add_child(chk)
+		chk.run()
+		return
 	sky = DayNight.new()
 	add_child(sky)
 	city = CityBuilder.new()
 	add_child(city)
 	city.setup(map)
+	if "--check-lots" in OS.get_cmdline_user_args():
+		for id in city.lots:
+			print("%-14s tỉ lệ %.2f, lệch %.0f m" % [id, city.lots[id].scale, map.landmark_pos(id).distance_to(city.lots[id].center)])
+		get_tree().quit()
+		return
 	atlas = SignAtlas.new()
 	add_child(atlas)
-	atlas.build()
-	await atlas.built
-	city.set_sign_texture(SignAtlas.texture)
+	if DisplayServer.get_name() != "headless":
+		atlas.build()
+		await atlas.built
+		city.set_sign_texture(SignAtlas.texture)
 
 	bike = Bike.new()
 	bike.map = map
@@ -79,17 +93,44 @@ func _ready() -> void:
 	director.gps = gps
 	director.hud = hud
 	director.traffic = traffic
+	waypoint = Waypoint.new()
+	waypoint.bike = bike
+	add_child(waypoint)
+	director.waypoint = waypoint
+	hud.waypoint = waypoint
 	add_child(director)
+	police = Police.new()
+	add_child(police)
+	police.setup(map, city, bike)
+	police.pulled_over.connect(_on_pulled_over)
 
 	screens = Screens.new()
 	add_child(screens)
 
 	_connect()
-	city.build_all_near(bike.position)
+	_build_near()
 	cam.snap()
 	Sfx.start_loops()
 	_apply_time()
 	_parse_args()
+	if "--drive-test" in OS.get_cmdline_user_args():
+		_start_playing()
+		var dt: Node = load("res://tools/drive_test.gd").new()
+		dt.m = self
+		add_child(dt)
+		dt.run()
+		return
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--autoweek="):
+			var bot: Node = load("res://tools/autoweek.gd").new()
+			bot.m = self
+			_bot = true
+			seed(int(a.split("=")[1]))
+			bot.rng.seed = int(a.split("=")[1])
+			Story.rng.seed = int(a.split("=")[1])
+			add_child(bot)
+			_on_new_game("Tùng", "bac")
+			return
 	if not _shot:
 		screens.show_title(Game.has_save())
 		_menu_pause(true)
@@ -139,7 +180,7 @@ func _assist_point(p: Vector3, ahead: float) -> Vector3:
 	return ne.point + d * ahead + right * min(2.2, half * 0.4)
 
 func _place_at(id: String) -> void:
-	var home := map.curb_point(map.landmark_pos(id))
+	var home := map.curb_of(id)
 	bike.place(home.road, map.edge_dir(home.edge))
 
 func _parse_args() -> void:
@@ -149,7 +190,7 @@ func _parse_args() -> void:
 			Game.s.clock = float(a.split("=")[1]) * 60.0
 		elif a.begins_with("--at="):
 			_place_at(a.split("=")[1])
-			city.build_all_near(bike.position)
+			_build_near()
 			cam.snap()
 		elif a.begins_with("--yaw="):
 			bike.yaw += float(a.split("=")[1])
@@ -171,6 +212,21 @@ func _parse_args() -> void:
 			get_tree().create_timer(sec, true, false, true).timeout.connect(func():
 				print("[quit] state=", director.state, " progress=", director.progress(), " remaining=", gps.remaining)
 				get_tree().quit())
+		elif a.begins_with("--shots="):
+			_shots(a.split("=")[1])
+		elif a.begins_with("--day="):
+			Game.s.day = int(a.split("=")[1])
+		elif a.begins_with("--back="):
+			# lùi xe theo đường để thử cảnh tới đón khách
+			bike.back_to_road()
+			var ed: Dictionary = map.edges[bike.current_edge if bike.current_edge >= 0 else map.nearest_edge(bike.position).edge]
+			var from: Vector3 = map.nodes[ed.a] if map.nodes[ed.a].distance_to(bike.position) > map.nodes[ed.b].distance_to(bike.position) else map.nodes[ed.b]
+			var to_ride: Vector3 = (director.ride.pickup_pos - from).normalized()
+			bike.position -= to_ride * min(float(a.split("=")[1]), from.distance_to(bike.position) - 12.0)
+			bike.back_to_road(to_ride)
+			gps.compute()
+			_build_near()
+			cam.snap()
 		elif a.begins_with("--ride="):
 			_debug_ride(a.split("=")[1])
 	_apply_time()
@@ -182,6 +238,11 @@ func _parse_args() -> void:
 		Game.clock_running = true
 		Engine.time_scale = _test_ts
 
+func _shots(dir: String) -> void:
+	for i in 40:
+		await get_tree().create_timer(3.0, true, false, true).timeout
+		get_viewport().get_texture().get_image().save_png("%s/s%02d.png" % [dir, i])
+
 func _shot_later() -> void:
 	await get_tree().create_timer(1.5).timeout
 	var img := get_viewport().get_texture().get_image()
@@ -190,18 +251,17 @@ func _shot_later() -> void:
 	get_tree().quit()
 
 func _debug_ride(id: String) -> void:
-	for e in Content.ENCOUNTERS:
-		if e.id == id:
-			var o: Dictionary = Story._offer_from_encounter(e)
-			bike.place(o.pickup_pos, Vector3(0, 0, 1))
-			director.accept(o)
-			return
+	var e: Dictionary = Story.encounter(id)
+	if not e.is_empty():
+		var o: Dictionary = Story._offer_from_encounter(e)
+		bike.place(o.pickup_pos, Vector3(0, 0, 1))
+		director.accept(o)
 
 # ------------------------------------------------------------------ vào game
 func _on_new_game(name: String, home: String) -> void:
 	Game.new_game(name, home)
 	_place_at("phongtro")
-	city.build_all_near(bike.position)
+	_build_near()
 	cam.snap()
 	Game.add_message(Game.s.mom.capitalize(), "Con ơi, Tết này con về được không? Em nó hỏi mãi. %s con dạo này ho nhiều." % Game.s.dad.capitalize())
 	Game.add_message("Chủ trọ", "Phòng 204 còn thiếu 700 nghìn tiền nhà tháng này nhé, trước 30 Tết gửi cô.")
@@ -210,7 +270,8 @@ func _on_new_game(name: String, home: String) -> void:
 	screens.show_phase_end("23 tháng Chạp", [
 		"Sáng sớm. Khu trọ Triều Khúc còn ướt sương. Đạt đã đi làm, Sơn còn ngủ, chân thò ra khỏi chăn.",
 		"Bạn có bảy ngày. Tiền nhà còn nợ %s. Vé xe về quê bây giờ là %s." % [Game.fmt_money(Game.s.rent_debt), Game.fmt_money(Game.ticket_price())],
-		"Nhấn P để mở điện thoại nhận cuốc. Khách ngồi sau sẽ nói chuyện với bạn: chọn câu trả lời bằng ↑↓ và Space, hoặc nhấn T để tự nói.",
+		"Lái bằng WASD hoặc phím mũi tên. Nhận cuốc xong, đi theo vạch xanh tới cột sáng vàng: khách đứng đó vẫy tay. Dừng trong vòng tròn là khách tự lên xe.",
+		"Nhấn P để mở điện thoại nhận cuốc. Khách ngồi sau sẽ nói chuyện với bạn: bấm 1 2 3 hoặc chuột để chọn câu trả lời, hoặc nhấn T để tự nói.",
 	], "Dắt xe ra ngõ", false)
 	_menu_pause(true)
 
@@ -218,7 +279,7 @@ func _on_continue() -> void:
 	if not Game.load_save():
 		Game.new_game()
 	_place_at("phongtro")
-	city.build_all_near(bike.position)
+	_build_near()
 	cam.snap()
 	_start_playing()
 
@@ -228,6 +289,7 @@ func _start_playing() -> void:
 	_phase_rides = Game.s.rides
 	offers = []
 	_apply_time()
+	police.place_for_phase(Game.s.day, Game.s.phase)
 
 func _menu_pause(on: bool) -> void:
 	Game.paused = on
@@ -269,6 +331,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toast("Hỗ trợ giữ làn: " + ("bật" if bike.assist else "tắt"))
 	elif event.is_action_pressed("camera"):
 		cam.mode = 1 - cam.mode
+	elif event.is_action_pressed("reset"):
+		if bike.speed < 3.0:
+			# có tuyến thì dựng xe quay luôn về hướng cần đi
+			bike.back_to_road(gps.route_heading())
+			cam.snap()
+		else:
+			hud.toast("Dừng lại rồi mới dựng xe được")
 	elif event.is_action_pressed("debug"):
 		hud.debug_label.visible = not hud.debug_label.visible
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_F9:
@@ -371,43 +440,105 @@ func _end_phase() -> void:
 	var earned: int = Game.s.earned_total - _phase_money
 	var rides: int = Game.s.rides - _phase_rides
 	var lines: Array = ["Buổi %s: %d cuốc, kiếm được %s." % [Game.phase_name().to_lower(), rides, Game.fmt_money(earned)]]
-	var title := "Hết buổi " + Game.phase_name().to_lower()
 	match Game.s.phase:
 		"sang":
 			Game.add_money(-30000, "Cơm trưa")
 			lines.append("Cơm bụi trưa: 30.000đ. Bạn ngồi nghỉ dưới gầm cầu vượt, xem lại tin nhắn.")
 		"chieu":
+			if Game.s.day >= 7:
+				_show_ending()
+				return
 			Game.add_money(-35000, "Cơm tối")
 			lines.append("Bát phở vội: 35.000đ. Trời tối nhanh, đèn đường bật lên.")
 		"toi":
-			title = "Về phòng trọ"
-			lines.append_array(_room_scene())
-	screens.show_phase_end(title, lines, "Ngủ" if Game.s.phase == "toi" else "Đi tiếp")
+			if Game.s.get("night_extended", false):
+				lines.append("Bốn giờ sáng. Bạn dắt xe vào ngõ, cả khu trọ đang ngủ.")
+				screens.show_choice("Hết ca đêm", lines, ["Về phòng ngủ"], func(_i): _room_end())
+			elif Game.s.get("drank_tonight", false):
+				screens.show_choice("Hết buổi tối", lines, ["Về phòng trọ"], func(_i): _room_end())
+			else:
+				lines.append("Đêm vắng, giá cao hơn, nhưng sáng mai sẽ mệt. Nghe nói chợ Long Biên họp từ một giờ sáng.")
+				screens.show_choice("Hết buổi tối", lines, ["Về phòng trọ", "Chạy ca đêm tới 4 giờ sáng"], func(i):
+					if i == 1:
+						_start_night()
+					else:
+						_room_end())
+			_menu_pause(true)
+			return
+	screens.show_phase_end("Hết buổi " + Game.phase_name().to_lower(), lines, "Đi tiếp")
 	_menu_pause(true)
 
-func _room_scene() -> Array:
-	var out: Array = []
-	var d: int = Game.s.day
-	var dat := ["Đạt ngồi đếm tiền trong hộp bánh: “Tháng này tao đóng trước phần mày nhé, Tết trả.”",
-		"Đạt cởi đôi giày công trường. Giày khô cong, dù chiều nay mưa phùn suốt.",
-		"Đạt bảo mai làm ca đêm ở công trình, không về.",
-		"Đạt nấu nồi mì to, chia ba bát."]
-	var son := ["Sơn đang gọi video cho người yêu, nói nhỏ để khỏi ồn.",
-		"Sơn hỏi vay 200 nghìn, hứa mùng 2 trả.",
-		"Sơn ngồi sửa cái loa bluetooth, mở nhạc Xuân rất nhỏ.",
-		"Sơn kể hôm nay giao hàng bị khách bom ba đơn."]
-	out.append(dat[d % dat.size()])
-	if d == 1 and Game.s.roles.liar == "dat":
-		Game.set_flag("dat_dry_shoes")
-	out.append(son[(d + 1) % son.size()])
+func _start_night() -> void:
+	Game.s.night_extended = true
+	Game.s.clock = max(Game.s.clock, 24 * 60 + 15)
+	_phase_money = Game.s.earned_total
+	_phase_rides = Game.s.rides
+	offers = []
+	Game.save()
+	hud.toast("Ca đêm: giá cao hơn, tới 4 giờ sáng")
+
+func _room_end() -> void:
+	## Cuối ngày ở phòng trọ: góp tiền nhà, rồi các cảnh có lựa chọn, rồi đi ngủ.
 	var share := 100000
 	if Game.s.money > 300000 and Game.s.rent_debt > 0:
+		share = min(share, Game.s.rent_debt)
 		Game.add_money(-share, "Góp tiền nhà")
-		Game.s.rent_debt = max(0, Game.s.rent_debt - share)
-		out.append("Bạn góp %s tiền nhà. Còn nợ %s." % [Game.fmt_money(share), Game.fmt_money(Game.s.rent_debt)])
-	else:
-		out.append("Hôm nay chưa góp được tiền nhà.")
-	return out
+		Game.s.rent_debt -= share
+		hud.toast("Góp %s tiền nhà, còn nợ %s" % [Game.fmt_money(share), Game.fmt_money(Game.s.rent_debt)])
+	_play_events(Week.events(Game.s.day, "toi", "end"), _next_phase)
+
+func _play_events(list: Array, done: Callable) -> void:
+	if list.is_empty():
+		done.call()
+		return
+	var ev: Dictionary = list.pop_front()
+	Game.set_flag("ev_" + ev.id)
+	var opts: Array = ev.options.filter(func(o): return not o.has("if") or Story.cond(o["if"]))
+	var title: String = Story.fill(ev.title)
+	screens.show_choice(title, Story.fill_list(ev.lines), Story.fill_list(opts.map(func(o): return o.t)), func(i):
+		var o: Dictionary = opts[i]
+		var fx: Dictionary = o.get("fx", {})
+		_week_fx(fx)
+		if o.has("after"):
+			var btns: Array = ["Về phòng nghỉ luôn", "Vẫn dắt xe đi chạy"] if fx.has("drank") else ["Tiếp"]
+			screens.show_choice(title, Story.fill_list(o.after), btns, func(k):
+				if fx.has("drank") and k == 0:
+					_room_end()
+				else:
+					_play_events(list, done))
+			_menu_pause(true)
+		else:
+			_play_events(list, done))
+	_menu_pause(true)
+
+func _week_fx(fx: Dictionary) -> void:
+	if fx.has("money"):
+		Game.add_money(fx.money, fx.get("reason", "Chi tiêu"))
+	for k in fx.get("rel", {}):
+		Game.add_rel(k, fx.rel[k])
+	if fx.has("flag"):
+		for f in (fx.flag if fx.flag is Array else [fx.flag]):
+			Game.set_flag(f)
+	if fx.has("energy"):
+		Game.s.energy = clamp(Game.s.energy + fx.energy, 0.0, 100.0)
+	if fx.has("skip_to"):
+		Game.s.clock = max(Game.s.clock, float(fx.skip_to))
+	if fx.has("drank"):
+		Game.s.drank_tonight = true
+	if fx.has("item") and not (fx.item in Game.s.items):
+		Game.s.items.append(fx.item)
+	if fx.has("rent"):
+		Game.add_money(-Game.s.rent_debt + 50000, "Tiền nhà")
+		Game.s.rent_debt = 0
+	if fx.has("history"):
+		Game.log_history(Story.fill(fx.history))
+	if fx.has("alleys"):
+		var left: int = fx.alleys
+		var order := range(map.edges.size())
+		order.shuffle()
+		for e in order:
+			if left > 0 and map.edges[e].hidden and Game.know_alley(e):
+				left -= 1
 
 func _next_phase() -> void:
 	if not playing:
@@ -420,50 +551,69 @@ func _next_phase() -> void:
 			Game.s.phase = "toi"
 			Game.s.clock = 18 * 60 + 30
 		"toi":
+			var night: bool = Game.s.get("night_extended", false)
+			Game.s.night_extended = false
+			Game.s.drank_tonight = false
 			Game.s.day += 1
-			if Game.s.day > 7:
-				Game.s.day = 7
-				_show_ending()
-				return
 			Game.s.phase = "sang"
 			Game.s.clock = 6 * 60 + 30
-			Game.s.energy = 85.0
+			Game.s.energy = 50.0 if night else 85.0
 			Game.s.ai_turns_day = 0
+			if Week.MOM_MSGS.has(Game.s.day):
+				Game.add_message(Game.s.mom.capitalize(), Story.fill(Week.MOM_MSGS[Game.s.day]))
 			_place_at("phongtro")
-			city.build_all_near(bike.position)
+			_build_near()
 			cam.snap()
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides
 	offers = []
+	police.place_for_phase(Game.s.day, Game.s.phase)
 	Game.phase_changed.emit(Game.s.day, Game.s.phase)
-	Game.save()
 	hud.toast("%s · %s" % [Game.day_label(), Game.phase_name()])
+	_menu_pause(false)
+	_play_events(Week.events(Game.s.day, Game.s.phase, "start"), func(): Game.save())
+
+func _on_pulled_over(reason: String, fine: int, lines: Array) -> void:
+	Sfx.play("whistle", -4.0)
+	bike.speed = 0.0
+	if fine > 0:
+		Game.add_money(-fine, "Nộp phạt")
+		Game.s.fines += 1
+		Game.advance(8.0)
+	else:
+		Game.advance(1.0)
+	screens.show_choice("Cảnh sát giao thông", lines, ["Nộp phạt" if fine > 0 else "Đi tiếp"], func(_i):
+		if reason == "alcohol":
+			director.cancel()
+			_room_end())
+	_menu_pause(true)
 
 func _show_ending() -> void:
 	playing = false
-	var lines: Array = [
-		"Ba mươi Tết. Bạn đã chạy %d cuốc, giúp %d người, có %d khách quen." % [Game.s.rides, Game.s.helped, Game.s.regulars.size()],
-		"(Bản thử nghiệm: phần kết đầy đủ đang được viết.)",
-	]
-	for h in Game.s.history.slice(max(0, Game.s.history.size() - 6)):
-		lines.append("– " + h.text)
-	screens.show_phase_end("Hết năm", lines, "Về màn chính")
-	screens.phase_continue.connect(func(): get_tree().reload_current_scene(), CONNECT_ONE_SHOT)
+	Game.clear_save()
+	screens.show_ending(Week.ending(), func(): get_tree().reload_current_scene())
+	get_tree().paused = true
 
 # ------------------------------------------------------------------ mỗi khung hình
+func _build_near() -> void:
+	if not _bot:
+		city.build_all_near(bike.position)
+
 func _apply_time() -> void:
 	sky.update_time(Game.s.clock, Game.s.day)
 	city.set_night(sky.night, sky.wet)
 	bike.set_night(sky.night)
+	waypoint.set_night(sky.night)
 	Sfx.set_rain(sky.rain_amount)
 
 func _process(delta: float) -> void:
 	if bike == null or hud == null:
 		return
-	city.update_stream(bike.position)
-	city.build_next(5.0)
+	if not _bot:
+		city.update_stream(bike.position)
+		city.build_next(5.0)
 	_apply_time()
-	Sfx.set_engine(clamp(abs(bike.speed) / Bike.MAX_SPEED, 0.0, 1.0), Input.get_action_strength("throttle"))
+	Sfx.set_engine(clamp(abs(bike.speed) / Bike.MAX_SPEED, 0.0, 1.0), Inputs.drive("throttle"))
 	if not playing or get_tree().paused:
 		return
 	bike.wobble = 0.0 if Game.s.energy > 20.0 else (20.0 - Game.s.energy) / 20.0
@@ -497,6 +647,8 @@ func _check_road_rules(delta: float) -> void:
 			_last_node = n
 			if abs(bike.speed) > 3.0 and traffic.light_state(n, bike.forward()) == "red":
 				director.on_red_light()
+				if police.on_red_light():
+					return
 				hud.toast("Vượt đèn đỏ!", UIKit.RED)
 				Sfx.play("whistle", -14.0)
 		elif not inside and n == _last_node and map.nodes[n].distance_to(p) > r + 6.0:
@@ -507,6 +659,8 @@ func _check_road_rules(delta: float) -> void:
 			director.on_wrong_way(delta)
 			if _wrong_edge != e:
 				_wrong_edge = e
+				if police.on_wrong_way():
+					return
 				hud.toast("Đường một chiều: bạn đang đi ngược chiều", UIKit.RED)
 		elif _wrong_edge == e and not map.is_wrong_way(e, bike.forward()):
 			_wrong_edge = -1
@@ -522,7 +676,7 @@ func _update_status() -> void:
 		"idle":
 			t = "Đang rảnh · nhấn P để nhận cuốc"
 		"to_pickup":
-			t = "Đi đón %s · %s" % [director.ride.name, director.ride.pickup_label]
+			t = "Đi đón %s · %s · còn %d m" % [director.ride.name, director.ride.pickup_label, int(gps.remaining)]
 		"riding":
 			t = "Đang chở %s → %s" % [director.ride.name, director.ride.drop_label]
 		"detour":

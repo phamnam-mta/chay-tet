@@ -1,0 +1,112 @@
+extends Node
+## Soát dữ liệu truyện: godot --headless -- --check-story [--dump-voice=<tệp.json>]
+## Kiểm tra địa danh, điều kiện, manh mối, độ dài câu; chạy thử mọi cảnh ngoài cuốc xe và mọi kiểu kết.
+var bad := 0
+var lines := {}
+
+func fail(t: String) -> void:
+	bad += 1
+	print("LỖI: ", t)
+
+func run() -> void:
+	var flags_set := {}
+	var flags_read := {}
+	for e in Story.encounters():
+		for k in ["pickup", "drop"]:
+			if not CityMap.LANDMARKS.has(e[k]): fail("%s: %s không có trên bản đồ" % [e.id, e[k]])
+		if not Story.chars().has(e.char): fail(e.id + ": thiếu nhân vật")
+		_beats(e.id, e.char, e.beats, flags_set, flags_read)
+		for c in e.get("clues", []): _fx(e.id, c.get("fx", {}), flags_set)
+		for c in e.when.get("req", []): _cond(c, flags_read)
+		Story._offer_from_encounter(e)
+	for id in Story.chars():
+		var ch: Dictionary = Story.chars()[id]
+		_extra(id, ch)
+		for k in ["line_bump", "line_red", "line_crash", "line_lock", "line_harass"]:
+			_line(id, ch.get(k, {"line_bump": "Ối! Đi chậm thôi em, xóc quá.", "line_lock": "Để qua đoạn này đã em.", "line_harass": "Thôi, cho tôi xuống đây.", "line_red": "Ơ, đèn đỏ mà…", "line_crash": "Trời ơi! Cẩn thận chứ!"}[k]))
+	for g in Story.guests():
+		for sex in (["f" if g.female else "m"] if g.has("female") else ["f", "m"]):
+			var key: String = g.id + "_" + sex
+			_beats(g.id, key, g.beats, flags_set, flags_read)
+			_extra(key, g)
+			_line(key, g.get("line_bump", "Ối, xóc quá!"))
+			_line(key, g.get("line_red", "Ơ, đèn đỏ mà…"))
+			_line(key, g.get("line_crash", "Trời ơi! Cẩn thận chứ!"))
+	for l in ["Rẽ trái.", "Rẽ phải.", "Sắp tới, rẽ trái.", "Sắp tới, rẽ phải.", "Đang tìm đường mới.", "Sắp đến nơi.", "Quay đầu xe."]:
+		_line("nav", l)
+	for t in ["khoa", "son"]:
+		for l in ["dat", "son"]:
+			Game.new_game()
+			Game.s.roles = {"t_link": t, "liar": l}
+			for f in ["liar_noticed", "liar_asked", "liar_job", "son_t_known", "hung_reunite_try"]: Game.set_flag(f)
+			for e in Week._all_events():
+				if e.has("req"): _cond(e.req, flags_read)
+				var n := 0
+				for o in e.options:
+					_fx(e.id, o.get("fx", {}), flags_set)
+					if o.has("if"): _cond(o["if"], flags_read); Story.cond(o["if"])
+					else: n += 1
+				if n == 0: fail(e.id + ": có thể không còn lựa chọn nào")
+				for x in Story.fill_list(e.lines) + [Story.fill(e.title)]:
+					if x.contains("{"): fail("chưa thay chỗ trống: " + x)
+	for f in ["ve_bought", "hung_phone", "linh_t", "hung_busstop", "linh_saw_man"]: flags_set[f] = true
+	for f in flags_read:
+		if not flags_set.has(f): fail("cờ được đọc mà không nơi nào bật: " + f)
+	for pr in [{"ve": true}, {}]:
+		Game.new_game("Tùng", "trung")
+		Game.s.promises.merge(pr, true)
+		print("KẾT: ", Week.ending().title, " | ", Week.ending().summary)
+		for f in flags_set: Game.set_flag(f)
+		var en: Dictionary = Week.ending()
+		for x in en.lines + en.epilogue:
+			if x.contains("{"): fail("chưa thay chỗ trống: " + x)
+	print("câu thoại cần giọng: ", lines.size(), " · lỗi: ", bad)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--dump-voice="):
+			var out: Array = lines.values()
+			FileAccess.open(a.split("=")[1], FileAccess.WRITE).store_string(JSON.stringify(out, " "))
+	get_tree().quit(1 if bad else 0)
+
+func _line(key: String, t: String) -> void:
+	if t.length() > 230: fail("câu quá dài: " + t)
+	var p := Voice.clip_path(key, t)
+	lines[p] = {"file": p.get_file(), "voice": key, "text": t}
+
+func _extra(key: String, d: Dictionary) -> void:
+	for f in d.get("free", []): _line(key, f.line)
+	for f in d.get("deflect", []): _line(key, f)
+	for f in Story.generic_free(): _line(key, f.line)
+
+func _cond(c: String, read: Dictionary) -> void:
+	for part in c.replace("||", "&&").split("&&"):
+		var p := part.strip_edges().trim_prefix("!")
+		if not (p.contains(">") or p.contains("<") or p.contains("=")): read[p] = true
+
+func _fx(id: String, fx: Dictionary, st: Dictionary) -> void:
+	if fx.has("flag"):
+		for f in (fx.flag if fx.flag is Array else [fx.flag]): st[f] = true
+	if fx.has("drop") and not CityMap.LANDMARKS.has(fx.drop): fail(id + ": điểm trả lạ")
+
+func _beats(id: String, key: String, bs: Array, st: Dictionary, rd: Dictionary) -> void:
+	for b in bs:
+		if b.has("say"): _line(key, b.say)
+		if b.has("alley_hint"): _line(key, b.alley_hint)
+		if b.has("fx"): _fx(id, b.fx, st)
+		if b.has("if"): _cond(b["if"], rd)
+		if b.has("detour"):
+			if not CityMap.LANDMARKS.has(b.detour.to): fail(id + ": điểm ghé lạ")
+			for k in ["say", "say_after"]:
+				if b.detour.has(k): _line(key, b.detour[k])
+		for k in ["then", "else"]:
+			if b.has(k): _beats(id, key, b[k], st, rd)
+		if b.has("silent"):
+			_fx(id, b.silent.get("fx", {}), st)
+			_beats(id, key, b.silent.get("then", []), st, rd)
+		if b.has("choice"):
+			var free := 0
+			for o in b.choice:
+				_fx(id, o.get("fx", {}), st)
+				if o.has("if"): _cond(o["if"], rd)
+				else: free += 1
+				_beats(id, key, o.get("then", []), st, rd)
+			if free == 0: fail(id + ": lựa chọn có thể trống")

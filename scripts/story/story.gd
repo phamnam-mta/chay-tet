@@ -14,8 +14,31 @@ const GUEST_NAMES_M := ["anh Tuấn", "anh Hải", "chú Bình", "anh Dũng", "c
 const GUEST_NAMES_F := ["chị Thu", "cô Hoa", "chị Lan", "em Trang", "chị Ngọc", "bà Sáu", "chị Hằng", "em Vy", "cô Liên", "chị Thảo"]
 const SHIRTS := [Color("#c0392b"), Color("#2c6fbb"), Color("#f1c40f"), Color("#e67e22"), Color("#7f8c8d"), Color("#16a085"), Color("#8e44ad"), Color("#ecf0f1"), Color("#34495e"), Color("#d35400")]
 
+var _chars := {}
+var _encounters: Array = []
+var _guests: Array = []
+
 func _ready() -> void:
 	rng.randomize()
+	_chars = Content.CHARS.duplicate()
+	_chars.merge(ContentWeek.CHARS)
+	_encounters = Content.ENCOUNTERS + ContentWeek.ENCOUNTERS
+	_guests = Content.GUESTS + ContentWeek.GUESTS
+
+func chars() -> Dictionary:
+	return _chars
+
+func encounters() -> Array:
+	return _encounters
+
+func guests() -> Array:
+	return _guests
+
+func encounter(id: String) -> Dictionary:
+	for e in _encounters:
+		if e.id == id:
+			return e
+	return {}
 
 func fill(t: String) -> String:
 	if not t.contains("{"):
@@ -42,7 +65,7 @@ func _curb(p: Vector3) -> Vector3:
 
 func _pos_of(where) -> Vector3:
 	if where is String and CityMap.LANDMARKS.has(where):
-		return _curb(map.landmark_pos(where))
+		return map.curb_of(where).road
 	if where is Vector2:
 		return _curb(Vector3(where.x, 0, where.y))
 	return Vector3.ZERO
@@ -65,7 +88,7 @@ func fare_for(a: Vector3, b: Vector3) -> int:
 
 func available_encounters() -> Array:
 	var out: Array = []
-	for e in Content.ENCOUNTERS:
+	for e in _encounters:
 		if Game.flag("done_" + e.id):
 			continue
 		var w: Dictionary = e.get("when", {})
@@ -80,20 +103,30 @@ func available_encounters() -> Array:
 				break
 		if ok:
 			out.append(e)
+	# cuốc sắp hết hạn (ngày cuối của khung) lên trước
+	out.sort_custom(func(a, b): return _last_day(a) < _last_day(b))
 	return out
+
+func _last_day(e: Dictionary) -> int:
+	var d: Array = e.get("when", {}).get("days", [7])
+	return int(d.max())
 
 func make_offers(from: Vector3, n: int = 3) -> Array:
 	var offers: Array = []
+	var seen := {}
 	for e in available_encounters():
-		if offers.size() >= 1:
+		if offers.size() >= 2:
 			break
+		if seen.has(e.char):
+			continue
+		seen[e.char] = true
 		offers.append(_offer_from_encounter(e))
 	while offers.size() < n:
 		offers.append(make_guest(from))
 	return offers
 
 func _offer_from_encounter(e: Dictionary) -> Dictionary:
-	var ch: Dictionary = Content.CHARS.get(e.char, {})
+	var ch: Dictionary = _chars.get(e.char, {})
 	var o := {
 		"id": e.id, "char": e.char, "name": ch.get("name", "Khách"), "shirt": ch.get("shirt", Color("#c0392b")),
 		"hat": ch.get("hat", "helmet"), "older": ch.get("older", false),
@@ -129,9 +162,9 @@ func _offer_from_encounter(e: Dictionary) -> Dictionary:
 
 func make_guest(from: Vector3) -> Dictionary:
 	_guest_n += 1
-	var arch: Dictionary = Content.GUESTS[rng.randi() % Content.GUESTS.size()]
+	var arch: Dictionary = _guests[rng.randi() % _guests.size()]
 	for i in 6:
-		var a: Dictionary = Content.GUESTS[rng.randi() % Content.GUESTS.size()]
+		var a: Dictionary = _guests[rng.randi() % _guests.size()]
 		var h: float = fmod(Game.s.clock / 60.0, 24.0)
 		if a.get("hours", [0, 24])[0] <= h and h <= a.get("hours", [0, 24])[1]:
 			arch = a
@@ -160,7 +193,7 @@ func make_guest(from: Vector3) -> Dictionary:
 	var pne := map.nearest_edge(pk, false)
 	var beats: Array = arch.beats.duplicate(true)
 	return {
-		"id": "guest_%d" % _guest_n, "char": "guest", "archetype": arch.id, "name": name,
+		"id": "guest_%d" % _guest_n, "char": "guest", "female": female, "archetype": arch.id, "name": name,
 		"shirt": SHIRTS[rng.randi() % SHIRTS.size()], "hat": arch.get("hat", "helmet"), "older": arch.get("older", false),
 		"weights": arch.get("weights", {}), "talk_pref": arch.get("talk_pref", 0.0), "suggest": arch.get("suggest", []),
 		"beats": beats, "comments": arch.get("comments", {}), "clues": [], "after": arch.get("after", {}),
@@ -169,7 +202,7 @@ func make_guest(from: Vector3) -> Dictionary:
 		"pickup_pos": pk, "pickup_label": map.edges[pne.edge].name if pne.edge >= 0 else "điểm đón",
 		"drop_pos": drop, "drop_label": drop_label,
 		"fare": int(fare_for(pk, drop) * arch.get("fare_mult", 1.0)),
-		"line_bump": arch.get("line_bump", "Ối, xóc quá!"), "line_red": arch.get("line_red", "Ơ, đèn đỏ mà…"), "slack": arch.get("slack", 1.5),
+		"line_bump": arch.get("line_bump", "Ối, xóc quá!"), "line_red": arch.get("line_red", "Ơ, đèn đỏ mà…"), "line_crash": arch.get("line_crash", "Trời ơi! Cẩn thận chứ!"), "slack": arch.get("slack", 1.5),
 		"outcomes": ["none", "tip_small", "talk_more", "go_quiet"],
 	}
 
@@ -190,7 +223,7 @@ func generic_free() -> Array:
 func secrets_allowed(ride: Dictionary) -> Array:
 	## Bí mật nhân vật được phép nói trong lượt này (theo cờ đã mở).
 	var out: Array = []
-	var ch: Dictionary = Content.CHARS.get(ride.get("char", ""), {})
+	var ch: Dictionary = _chars.get(ride.get("char", ""), {})
 	for sct in ch.get("secrets", []):
 		if cond(sct.when):
 			out.append(sct.id)

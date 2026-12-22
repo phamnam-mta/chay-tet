@@ -29,6 +29,9 @@ var sub_pin_hint: Label
 var choices_box: VBoxContainer
 var choices_panel: PanelContainer
 var choice_timer: ProgressBar
+var choice_hint: Label
+var waypoint: Waypoint
+var way_label: Label
 var chat_panel: PanelContainer
 var chat_edit: LineEdit
 var chat_sugg: HBoxContainer
@@ -65,7 +68,7 @@ func _ready() -> void:
 	_build_chat()
 	_build_mirror()
 	_build_toasts()
-	hints = UIKit.label("P điện thoại · M bản đồ · J sổ tay · T trò chuyện · N ghi câu vừa nghe · G hỗ trợ lái · Esc tạm dừng", 15, Color(1, 1, 1, 0.55))
+	hints = UIKit.label("P điện thoại · M bản đồ · J sổ tay · T trò chuyện · N ghi câu vừa nghe · G hỗ trợ lái · R dựng lại xe khi kẹt · Esc tạm dừng", 15, Color(1, 1, 1, 0.55))
 	hints.position = Vector2(24, 0)
 	hints.anchor_top = 1.0
 	hints.anchor_bottom = 1.0
@@ -73,6 +76,11 @@ func _ready() -> void:
 	hints.offset_left = 24
 	hints.offset_right = 1300
 	root.add_child(hints)
+	way_label = UIKit.label("", 24, Color.WHITE, true)
+	way_label.add_theme_constant_override("outline_size", 8)
+	way_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	way_label.visible = false
+	root.add_child(way_label)
 	debug_label = UIKit.label("", 14, Color(0.7, 1, 0.7))
 	debug_label.position = Vector2(24, 250)
 	debug_label.visible = false
@@ -127,7 +135,7 @@ func _build_turn() -> void:
 	turn_panel = UIKit.panel(Color(0.05, 0.25, 0.3, 0.85), 14, 14)
 	turn_panel.anchor_left = 1.0
 	turn_panel.anchor_right = 1.0
-	turn_panel.offset_left = -560
+	turn_panel.offset_left = -640
 	turn_panel.offset_right = -320
 	turn_panel.offset_top = 24
 	root.add_child(turn_panel)
@@ -138,7 +146,8 @@ func _build_turn() -> void:
 	turn_arrow.custom_minimum_size = Vector2(44, 0)
 	h.add_child(turn_arrow)
 	turn_text = UIKit.label("", 18, Color.WHITE)
-	turn_text.custom_minimum_size = Vector2(160, 0)
+	turn_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	turn_text.custom_minimum_size = Vector2(220, 0)
 	h.add_child(turn_text)
 	turn_panel.visible = false
 
@@ -208,8 +217,8 @@ func _build_choices() -> void:
 	root.add_child(choices_panel)
 	var v := UIKit.vbox(8)
 	choices_panel.add_child(v)
-	var t := UIKit.label("Trả lời (↑ ↓ rồi Space, hoặc bấm chuột)", 14, UIKit.MUTED)
-	v.add_child(t)
+	choice_hint = UIKit.label("Trả lời: phím 1 2 3, hoặc bấm chuột", 14, UIKit.MUTED)
+	v.add_child(choice_hint)
 	choices_box = UIKit.vbox(6)
 	v.add_child(choices_box)
 	choice_timer = ProgressBar.new()
@@ -295,10 +304,11 @@ func _process(delta: float) -> void:
 	# chỉ dẫn rẽ
 	if gps and gps.active and gps.next_turn_text != "":
 		turn_panel.visible = true
-		turn_arrow.text = "↱" if gps.next_turn_dir > 0 else ("↰" if gps.next_turn_dir < 0 else "↑")
-		turn_text.text = "%s\n%s" % [_dist_text(gps.next_turn_dist), gps.next_turn_text]
+		turn_arrow.text = "↓" if gps.next_turn_dir == 2 else "↱" if gps.next_turn_dir > 0 else ("↰" if gps.next_turn_dir < 0 else "↑")
+		turn_text.text = gps.next_turn_text if gps.next_turn_dir == 2 else "%s\n%s" % [_dist_text(gps.next_turn_dist), gps.next_turn_text]
 	else:
 		turn_panel.visible = false
+	_update_way()
 	# phụ đề chạy chữ
 	if sub_panel.visible:
 		_type_t += delta * 45.0
@@ -315,6 +325,37 @@ func _process(delta: float) -> void:
 		if _choice_time <= 0.0:
 			_pick(-1)
 
+func _update_way() -> void:
+	## Mũi tên ở mép màn hình chỉ về phía khách / điểm đến khi chỗ đó nằm ngoài khung nhìn.
+	way_label.visible = false
+	if waypoint == null or not waypoint.visible:
+		return
+	var d := bike.position.distance_to(waypoint.position)
+	if d < 5.0:
+		return
+	way_label.modulate = UIKit.TEAL if waypoint.kind == "drop" else UIKit.GOLD
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var p := waypoint.position + Vector3.UP * 2.7
+	var vs := root.size
+	var sp := cam.unproject_position(p) * (vs / Vector2(get_viewport().get_visible_rect().size))
+	var behind := cam.is_position_behind(p)
+	if not behind and sp.x > 60.0 and sp.x < vs.x - 60.0:
+		way_label.text = "%s · %s" % [waypoint.title, _dist_text(d)]
+		way_label.size = Vector2.ZERO
+		way_label.position = Vector2(clamp(sp.x - way_label.get_minimum_size().x * 0.5, 20.0, vs.x - 340.0), clamp(sp.y - 44.0, 150.0, vs.y - 330.0))
+		way_label.visible = true
+		return
+	if d > 140.0:
+		return
+	var rel := cam.global_transform.basis.inverse() * (p - cam.global_position)
+	var right := rel.x > 0.0
+	var what := "Khách" if waypoint.kind == "pickup" else "Điểm dừng"
+	way_label.text = ("%s %s →" if right else "← %s %s") % [what, _dist_text(d)]
+	way_label.visible = true
+	way_label.position = Vector2(vs.x - 330.0 if right else 40.0, vs.y * 0.42)
+
 func _dist_text(d: float) -> String:
 	if d >= 1000.0:
 		return "%.1f km" % (d / 1000.0)
@@ -322,6 +363,12 @@ func _dist_text(d: float) -> String:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _choice_active and not chat_panel.visible:
+		for k in _choices.size():
+			if k < 4 and event.is_action_pressed("pick_%d" % (k + 1)):
+				_pick(k)
+				return
+		if Inputs.arrows_mode and event is InputEventKey and not event.is_action_pressed("reply_ok"):
+			return    # mũi tên đang dùng để lái
 		if event.is_action_pressed("reply_prev"):
 			_choice_sel = (_choice_sel - 1 + _choices.size()) % _choices.size()
 			_highlight()
@@ -368,6 +415,8 @@ func show_choices(options: Array, timeout: float) -> void:
 	_choice_total = timeout
 	_choice_time = timeout
 	_choice_active = true
+	Inputs.choice_open = true
+	choice_hint.text = "Trả lời: phím 1 2 3, hoặc bấm chuột" if Inputs.arrows_mode else "Trả lời: phím 1 2 3, hoặc ↑ ↓ rồi Space, hoặc bấm chuột"
 	choices_panel.visible = true
 	if "--log" in OS.get_cmdline_user_args():
 		print("[choices] ", options)
@@ -382,11 +431,13 @@ func _pick(i: int) -> void:
 	if not _choice_active:
 		return
 	_choice_active = false
+	Inputs.choice_open = false
 	choices_panel.visible = false
 	choice_made.emit(i)
 
 func cancel_choices() -> void:
 	_choice_active = false
+	Inputs.choice_open = false
 	choices_panel.visible = false
 
 func choices_open() -> bool:
@@ -395,6 +446,7 @@ func choices_open() -> bool:
 # ------------------------------------------------------------------ chat
 func open_chat(suggestions: Array) -> void:
 	chat_panel.visible = true
+	Inputs.typing = true
 	chat_edit.text = ""
 	chat_edit.grab_focus()
 	UIKit.clear(chat_sugg)
@@ -407,6 +459,7 @@ func open_chat(suggestions: Array) -> void:
 
 func close_chat() -> void:
 	chat_panel.visible = false
+	Inputs.typing = false
 	chat_edit.release_focus()
 
 func chat_open() -> bool:

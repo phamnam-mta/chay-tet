@@ -241,7 +241,7 @@ const GUESTS := [
 		"big_tip": 30000,
 	},
 	{
-		"id": "dao", "hours": [6, 18],
+		"id": "dao", "female": true, "hours": [6, 18],
 		"messages": ["Chở hộ chị cành đào về nhà nhé, cành to, đi cẩn thận giúp chị.", "Mua được cây quất rồi, em chở giúp anh về với."],
 		"talk_pref": 0.3, "fare_mult": 1.3,
 		"weights": {"smooth": 0.5, "ontime": 0.1, "safe": 0.15, "talk": 0.15, "kind": 0.1},
@@ -260,7 +260,7 @@ const GUESTS := [
 		"comments": {"high": "Không rụng bông nào! Cảm ơn em.", "low": "Rụng mất bao nhiêu hoa…"},
 	},
 	{
-		"id": "nuocngoai", "hours": [8, 20],
+		"id": "nuocngoai", "female": false, "hours": [8, 20],
 		"messages": ["Hello, flower market please. Chợ hoa? Thank you!", "Hi, I want to see Tết market. Can you take me?"],
 		"drops": ["chohoa"], "name": "Tom", "talk_pref": 0.6,
 		"suggest": ["Where are you from?", "Tết là năm mới, new year!"],

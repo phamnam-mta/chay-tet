@@ -12,7 +12,6 @@ const MAX_SPEED := 15.5      # m/s ~ 56 km/h
 const ACCEL := 3.4
 const BRAKE := 8.5
 const DRAG := 0.55
-const REVERSE_MAX := 2.0
 const RADIUS := 0.45
 
 var map: CityMap
@@ -29,6 +28,7 @@ var assist_target := Callable() # trả về điểm phía trước trên tuyế
 var input_enabled := true
 var autopilot_speed := -1.0  # >0 khi xe tự chạy (cảnh chậm, cắt cảnh)
 var has_passenger := false
+var near_stop := false        # đang ở sát điểm đón / trả
 var current_edge := -1
 var last_decel := 0.0
 var wobble := 0.0            # mệt thì tay lái chao
@@ -83,6 +83,21 @@ func place(p: Vector3, heading: Vector3) -> void:
 	yaw = atan2(heading.x, heading.z)
 	speed = 0.0
 
+func back_to_road(heading: Vector3 = Vector3.ZERO) -> void:
+	## Phím R: dựng xe lại giữa làn phải khi bị kẹt.
+	var ne := map.nearest_edge(position)
+	if ne.edge < 0:
+		return
+	var d := map.edge_dir(ne.edge)
+	var want := heading if heading != Vector3.ZERO else forward()
+	if d.dot(want) < 0.0:
+		d = -d
+	if map.is_wrong_way(ne.edge, d):
+		d = -d
+	var off := CityMap.WIDTH[map.edges[ne.edge].kind] * (0.0 if map.edges[ne.edge].oneway != 0 else 0.22) as float
+	place(ne.point + d.cross(Vector3.UP) * off, d)
+	steer = 0.0
+
 func kmh() -> float:
 	return speed * 3.6
 
@@ -93,9 +108,13 @@ func _physics_process(delta: float) -> void:
 	var brk := 0.0
 	var st := 0.0
 	if input_enabled:
-		thr = Input.get_action_strength("throttle")
-		brk = Input.get_action_strength("brake")
-		st = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+		thr = Inputs.drive("throttle")
+		brk = Inputs.drive("brake")
+		st = Inputs.drive("steer_right") - Inputs.drive("steer_left")
+		if Inputs.typing and speed > 1.5:
+			# đang gõ chữ: xe tự chạy chậm, giữ làn
+			thr = 0.5 if speed < 4.5 else 0.0
+			brk = 0.25 if speed > 6.0 else 0.0
 	if autopilot_speed >= 0.0:
 		thr = 0.6 if speed < autopilot_speed else 0.0
 		brk = 0.5 if speed > autopilot_speed + 1.0 else 0.0
@@ -110,7 +129,11 @@ func _physics_process(delta: float) -> void:
 			var diff := wrapf(want - yaw, -PI, PI)
 			st = clamp(-diff * 2.2, -1.0, 1.0)
 	# đánh lái: dương = phải
-	steer = move_toward(steer, st, delta * 4.0)
+	# vào lái từ từ, trả lái nhanh hơn, để nhấp phím không bị giật
+	var rate := 2.2 if abs(st) > abs(steer) and st * steer >= 0.0 else 4.0
+	if using_assist and abs(st) > 0.0:
+		rate = 4.0
+	steer = move_toward(steer, st, delta * rate)
 	if wobble > 0.0:
 		steer += sin(Time.get_ticks_msec() * 0.0021) * wobble * 0.12
 	# tốc độ
@@ -118,18 +141,19 @@ func _physics_process(delta: float) -> void:
 	if thr > 0.0:
 		accel += ACCEL * thr * (1.0 - clamp(speed / MAX_SPEED, 0.0, 1.0) * 0.85)
 	if brk > 0.0:
-		if speed > 0.3:
-			accel -= BRAKE * brk
-		else:
-			accel -= 1.5 * brk
+		accel -= BRAKE * brk
+	elif near_stop and thr == 0.0 and speed > 0.0:
+		accel -= 3.2      # tới gần khách, nhả ga là xe tự dừng êm
 	accel -= DRAG * speed * 0.12 + (0.4 if thr == 0.0 and speed > 0.0 else 0.0)
-	speed = clamp(speed + accel * delta, -REVERSE_MAX, MAX_SPEED)
+	speed = clamp(speed + accel * delta, 0.0, MAX_SPEED)   # không có số lùi
 	if thr == 0.0 and brk == 0.0 and abs(speed) < 0.15:
 		speed = 0.0
 	# rẽ
-	var turn_rate: float = lerp(2.3, 0.95, clamp(speed / MAX_SPEED, 0.0, 1.0)) * clamp(abs(speed) / 2.2, 0.0, 1.0)
-	yaw -= steer * turn_rate * delta * sign(speed if speed != 0.0 else 1.0)
-	lean = lerp(lean, steer * clamp(speed / MAX_SPEED, 0.0, 1.0) * 0.42, delta * 6.0)
+	var turn_rate: float = lerp(1.5, 0.5, pow(clamp(speed / MAX_SPEED, 0.0, 1.0), 0.8))
+	# gần như đứng yên mà vẫn giữ ga: chống chân xoay xe tại chỗ (thay cho số lùi)
+	turn_rate *= clamp(max(speed / 2.2, 0.75 if thr > 0.0 else 0.0), 0.0, 1.0)
+	yaw -= steer * turn_rate * delta
+	lean = lerp(lean, steer * clamp(speed / MAX_SPEED, 0.0, 1.0) * 0.42, delta * 4.0)
 	_lean_node.rotation = Vector3(0, yaw, lean)
 	# di chuyển
 	var nxt := position + forward() * speed * delta

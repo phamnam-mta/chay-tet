@@ -79,36 +79,75 @@ func set_night(f: float, wet: float) -> void:
 	mat_sign.set_shader_parameter("night", f)
 
 # ------------------------------------------------------------------ chuẩn bị
+const LM_SIZE := {"busstation": Vector2(90, 70), "station": Vector2(100, 34), "market": Vector2(70, 50),
+	"flowers": Vector2(60, 40), "hospital": Vector2(70, 50), "offices": Vector2(50, 40), "tower": Vector2(34, 30),
+	"factory": Vector2(110, 70)}
+var lots := {}       # id -> {center, out, scale}: chỗ đặt công trình, không lấn đường nào
+
 func _reserve_landmarks() -> void:
-	var sizes := {"busstation": Vector2(90, 70), "station": Vector2(100, 34), "market": Vector2(70, 50),
-		"flowers": Vector2(60, 40), "hospital": Vector2(70, 50), "offices": Vector2(50, 40), "tower": Vector2(34, 30),
-		"factory": Vector2(110, 70)}
 	for id in CityMap.LANDMARKS:
 		var lm: Dictionary = CityMap.LANDMARKS[id]
-		var key := _chunk_key(Vector3(lm.pos.x, 0, lm.pos.y))
+		var c := map.landmark_pos(id)
+		if LM_SIZE.has(lm.kind):
+			var lot := _find_lot(id, LM_SIZE[lm.kind])
+			lots[id] = lot
+			c = lot.center
+			var s: Vector2 = LM_SIZE[lm.kind] * lot.scale
+			var ax: Vector3 = lot.out
+			# hộp bao theo trục của khuôn viên đã xoay
+			var w: float = absf(ax.z) * s.x + absf(ax.x) * s.y
+			var h: float = absf(ax.x) * s.x + absf(ax.z) * s.y
+			reserved.append(Rect2(Vector2(c.x - w * 0.5, c.z - h * 0.5), Vector2(w, h)))
+		var key := _chunk_key(c)
 		if not landmarks_by_chunk.has(key):
 			landmarks_by_chunk[key] = []
 		landmarks_by_chunk[key].append(id)
-		if sizes.has(lm.kind):
-			var s: Vector2 = sizes[lm.kind]
-			var p := _landmark_lot_center(id)
-			reserved.append(Rect2(Vector2(p.x, p.z) - s * 0.5, s))
+
+func _find_lot(id: String, size: Vector2) -> Dictionary:
+	## Thử các đoạn đường quanh mốc, hai bên lề, thu nhỏ dần công trình
+	## cho tới khi cả khuôn viên nằm gọn trong ô phố. Khách sẽ đứng ngay trước cửa.
+	var p := map.landmark_pos(id)
+	var best := {}
+	var best_cost := INF
+	for e in map.edges.size():
+		var ed: Dictionary = map.edges[e]
+		if ed.hidden or ed.kind == CityMap.Kind.BRIDGE:
+			continue
+		var a: Vector3 = map.nodes[ed.a]
+		var b: Vector3 = map.nodes[ed.b]
+		if ((a + b) * 0.5).distance_to(p) > 230.0:
+			continue
+		for sc in [1.0, 0.85, 0.7, 0.55, 0.45]:
+			for side in [-1.0, 1.0]:
+				for t in [0.5, 0.4, 0.6, 0.3, 0.7]:
+					var out: Vector3 = map.edge_dir(e).cross(Vector3.UP) * side
+					var road := a.lerp(b, t)
+					var center: Vector3 = road + out * (map.half_corridor(e) + 1.0 + size.y * 0.5 * sc)
+					var cost: float = center.distance_to(p) + (1.0 - sc) * 160.0
+					if cost < best_cost and _lot_clear(center, out, size * sc):
+						best_cost = cost
+						best = {"center": center, "out": out, "scale": sc}
+						map.landmark_curb[id] = {"pos": road + out * (CityMap.WIDTH[ed.kind] * 0.5 + 1.0),
+							"road": road + out * (CityMap.WIDTH[ed.kind] * 0.5 - 1.6), "edge": e, "side": side}
+	if best.is_empty():
+		push_warning("không có chỗ cho " + id)
+		best = {"center": p, "out": Vector3.BACK, "scale": 0.4}
+	return best
+
+func _lot_clear(c: Vector3, out: Vector3, s: Vector2) -> bool:
+	var x := Vector3.UP.cross(out)
+	for i in 7:
+		for j in 7:
+			var q := c + x * s.x * (i / 6.0 - 0.5) + out * s.y * (j / 6.0 - 0.5)
+			if map.is_drivable(q, 0.0) or map.is_water(Vector2(q.x, q.z), 2.0):
+				return false
+			for r in reserved:
+				if r.has_point(Vector2(q.x, q.z)):
+					return false
+	return true
 
 func _landmark_lot_center(id: String) -> Vector3:
-	## Đặt khuôn viên công trình lùi vào sau lề đường gần nhất.
-	var p := map.landmark_pos(id)
-	var ne := map.nearest_edge(p, false)
-	if ne.edge < 0:
-		return p
-	var e: int = ne.edge
-	var off: Vector3 = p - ne.point
-	off.y = 0
-	if off.length() < 1.0:
-		off = map.edge_dir(e).cross(Vector3.UP)
-	var kind: String = CityMap.LANDMARKS[id].kind
-	var depth := {"busstation": 35.0, "station": 17.0, "market": 25.0, "flowers": 20.0, "hospital": 25.0,
-		"offices": 20.0, "tower": 15.0, "factory": 35.0}.get(kind, 0.0)
-	return ne.point + off.normalized() * (map.half_corridor(e) + 1.0 + depth)
+	return lots[id].center if lots.has(id) else map.landmark_pos(id)
 
 func _chunk_key(p: Vector3) -> Vector2i:
 	return Vector2i(floor(p.x / CHUNK), floor(p.z / CHUNK))

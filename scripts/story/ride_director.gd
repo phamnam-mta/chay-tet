@@ -31,6 +31,12 @@ var _moved := 0.0
 var _prev_pos := Vector3.ZERO
 var _wrong_t := 0.0
 var _in_node := -1
+var waypoint: Waypoint
+var _board_t := -1.0         # >= 0: khách đang bước ra xe
+var _arrived := false        # đã dừng ở điểm trả, khách nói nốt rồi mới xuống
+var _hint_t := 0.0
+
+const STOP_R := 16.0         # dừng trong bán kính này là đón / trả được
 
 const MOOD_WORD := {"kho_chiu": -8, "khó chịu": -8, "binh_thuong": 0, "bình thường": 0, "vui": 4, "rat_vui": 8, "rất vui": 8}
 
@@ -43,12 +49,32 @@ func accept(offer: Dictionary) -> void:
 	state = "to_pickup"
 	gps.set_destination(ride.pickup_pos, ride.pickup_label)
 	hud.minimap.markers = [{"pos": ride.pickup_pos, "color": UIKit.GOLD}, {"pos": ride.drop_pos, "color": Color(1, 1, 1, 0.35)}]
+	_board_t = -1.0
+	_arrived = false
+	if waypoint:
+		waypoint.show_pickup(ride.pickup_pos, _stand_pos(ride.pickup_pos), "%s đang vẫy" % ride.name, ride.shirt, ride.get("hat", ""), ride.get("older", false))
 	hud.toast("Đã nhận cuốc: đón %s ở %s" % [ride.name, ride.pickup_label])
+	hud.toast("Đi theo vạch xanh tới cột sáng vàng, rồi dừng cạnh khách")
 	state_changed.emit(state)
+
+func _stand_pos(road: Vector3) -> Vector3:
+	# khách đứng trên mép vỉa hè, ngay cạnh chỗ xe tấp vào
+	var ne := map.nearest_edge(road, false)
+	if ne.edge < 0:
+		return road
+	var out: Vector3 = road - ne.point
+	out.y = 0
+	return road + out.normalized() * 2.0
 
 func cancel() -> void:
 	if state == "idle":
 		return
+	_board_t = -1.0
+	_arrived = false
+	bike.near_stop = false
+	bike.input_enabled = bike.autopilot_speed < 0.0
+	if waypoint:
+		waypoint.clear()
 	gps.clear()
 	hud.minimap.markers = []
 	if state == "riding":
@@ -76,6 +102,8 @@ func _board() -> void:
 	hud.mirror.mood = 0.0
 	gps.set_destination(ride.drop_pos, ride.drop_label)
 	hud.minimap.markers = [{"pos": ride.drop_pos, "color": UIKit.TEAL}]
+	if waypoint:
+		waypoint.show_drop(ride.drop_pos, ride.drop_label)
 	_stack = [[ride.beats, 0]]
 	_wait = {}
 	_busy = false
@@ -104,7 +132,25 @@ func _route_len_to(p: Vector3) -> float:
 func progress() -> float:
 	if state != "riding" or not ride.has("route_len"):
 		return 0.0
-	return clamp(1.0 - gps.remaining / ride.route_len, 0.0, 1.0)
+	var p0: float = ride.get("p0", 0.0)
+	return clamp(p0 + (1.0 - p0) * (1.0 - gps.remaining / ride.route_len), 0.0, 1.0)
+
+func _rebase() -> void:
+	## Điểm đến vừa đổi hoặc vừa ghé dọc đường: giữ tiến độ thoại, tính lại quãng đường và giờ hẹn.
+	ride.p0 = ride.get("p_last", 0.0)
+	ride.route_len = max(_route_len_to(ride.drop_pos), 60.0)
+	ride.deadline = max(ride.deadline, Game.s.clock + ride.route_len / 8.0 * Game.GAME_MIN_PER_SEC * ride.get("slack", 1.45) + 2.0)
+
+func _near(p: Vector3) -> bool:
+	return Vector2(bike.position.x - p.x, bike.position.z - p.z).length() < STOP_R
+
+func _hint_stop(p: Vector3, text: String, rd: float) -> void:
+	# tới gần mà chưa dừng: nhắc cách dừng, và để xe tự hãm nhẹ khi nhả ga
+	bike.near_stop = _near(p)
+	_hint_t -= rd
+	if _hint_t <= 0.0 and bike.position.distance_to(p) < 40.0 and bike.speed > 1.6:
+		_hint_t = 7.0
+		hud.toast(text, UIKit.GOLD)
 
 # ------------------------------------------------------------------ vòng lặp
 func _process(delta: float) -> void:
@@ -113,17 +159,43 @@ func _process(delta: float) -> void:
 	var rd = delta / max(0.05, Engine.time_scale)   # thời gian thật, không bị cảnh chậm ảnh hưởng
 	match state:
 		"to_pickup":
-			if bike.position.distance_to(ride.pickup_pos) < 10.0 and abs(bike.speed) < 1.6:
-				_board()
+			_hint_stop(ride.pickup_pos, "Khách đứng ở vòng tròn vàng: nhả ga và phanh (S hoặc ↓) để dừng", rd)
+			if _board_t >= 0.0:
+				_board_t += rd
+				bike.speed = move_toward(bike.speed, 0.0, 6.0 * delta)
+				if _board_t > 1.8:
+					_board_t = -1.0
+					bike.input_enabled = bike.autopilot_speed < 0.0
+					bike.near_stop = false
+					_board()
+			elif _near(ride.pickup_pos) and bike.speed < 2.0:
+				_board_t = 0.0
+				bike.input_enabled = false
+				if waypoint:
+					waypoint.walk_to_bike()
 		"riding":
 			_track(delta)
+			ride.p_last = max(ride.get("p_last", 0.0), progress())
+			if state == "riding":
+				_hint_stop(ride.drop_pos, "Sắp tới: dừng ở vòng tròn xanh để trả khách", rd)
+			if not ride.get("detour_active", false):
+				var here := _near(ride.drop_pos) and bike.speed < 1.6
+				if here and not _arrived:
+					_arrived = true
+					if not ride.has("arrive_clock"):
+						ride.arrive_clock = Game.s.clock
+				elif not _near(ride.drop_pos):
+					_arrived = false
+				if _arrived and not _busy and Input.is_action_just_pressed("reply_ok"):
+					_say_t = 0.0      # Space: nghe nhanh câu cuối
 			_run_beats(rd)
-			if not ride.get("detour_active", false) and bike.position.distance_to(ride.drop_pos) < 12.0 and abs(bike.speed) < 1.6 and not _busy:
+			if _arrived and state == "riding" and not _busy and not _ai_waiting and _stack.is_empty() and _say_t <= 0.0:
 				_finish()
 		"detour":
 			_track(delta)
 			var d: Dictionary = ride.detour
-			if bike.position.distance_to(d.pos) < 12.0 and abs(bike.speed) < 1.2:
+			_hint_stop(d.pos, "Dừng ở vòng tròn vàng để khách ghé vào", rd)
+			if _near(d.pos) and bike.speed < 1.6:
 				_detour_wait += rd
 				if _detour_wait > 0.4 and not d.get("arrived", false):
 					d.arrived = true
@@ -138,9 +210,11 @@ func _process(delta: float) -> void:
 					Game.advance(d.get("minutes", 15))
 					gps.set_destination(ride.drop_pos, ride.drop_label)
 					hud.minimap.markers = [{"pos": ride.drop_pos, "color": UIKit.TEAL}]
+					if waypoint:
+						waypoint.show_drop(ride.drop_pos, ride.drop_label)
+					_rebase()
 					if d.has("say_after"):
 						_say(d.say_after)
-			_run_beats(rd)
 	_update_lock()
 
 func _track(delta: float) -> void:
@@ -194,6 +268,7 @@ func on_wrong_way(delta: float) -> void:
 
 # ------------------------------------------------------------------ kịch bản
 func _say(text: String, tags: Array = [], interrupt: bool = false) -> void:
+	var raw := text
 	text = Story.fill(text)
 	if ride.has("stats"):
 		var log: Array = ride.get("chat_log", [])
@@ -202,7 +277,7 @@ func _say(text: String, tags: Array = [], interrupt: bool = false) -> void:
 			log = log.slice(log.size() - 16)
 		ride.chat_log = log
 	hud.say(ride.get("name", ""), text, tags)
-	Voice.speak(text, "npc", ride.get("char", "guest"))
+	Voice.speak(text, "npc", ride.get("char", "guest"), raw, ride)
 	if not interrupt:
 		_say_t = 2.2 + text.length() * 0.052
 
@@ -227,6 +302,8 @@ func _run_beats(rd: float) -> void:
 	_exec(b)
 
 func _wait_done(rd: float) -> bool:
+	if _arrived:
+		return true       # tới nơi rồi: nói nốt phần còn lại
 	match _wait.type:
 		"progress":
 			return progress() >= _wait.v
@@ -247,7 +324,7 @@ func _exec(b: Dictionary) -> void:
 		hud.say("Bạn", Story.fill(b.me))
 		_say_t = 1.4 + b.me.length() * 0.04
 	elif b.has("narr"):
-		hud.narrate(Story.fill(b.narr))
+		hud.narrate(Story.fill(b.narr), b.get("tags", []))
 		_say_t = 2.5 + b.narr.length() * 0.05
 	elif b.has("wait"):
 		_wait = {"type": b.wait, "v": b.get("v", 0.0), "max": b.get("max", 40.0)}
@@ -296,13 +373,15 @@ func _exec(b: Dictionary) -> void:
 		state = "detour"
 		_detour_wait = 0.0
 		gps.set_destination(d.pos, d.get("label", ""))
+		if waypoint:
+			waypoint.show_stop(d.pos, d.get("label", "Ghé một chút"))
 		hud.minimap.markers = [{"pos": d.pos, "color": UIKit.GOLD}, {"pos": ride.drop_pos, "color": Color(1, 1, 1, 0.35)}]
 	elif b.has("alley_hint"):
 		_alley_hint(b.alley_hint)
 
 func _resolve_pos(to) -> Vector3:
 	if to is String and CityMap.LANDMARKS.has(to):
-		return map.curb_point(map.landmark_pos(to)).road
+		return map.curb_of(to).road
 	if to is Vector2:
 		return map.curb_point(Vector3(to.x, 0, to.y)).road
 	return ride.drop_pos
@@ -347,7 +426,8 @@ func cond(expr: String) -> bool:
 		if expr.contains(op):
 			var parts := expr.split(op)
 			var lhs := _value(parts[0].strip_edges())
-			var rhs := float(parts[1].strip_edges())
+			var r := parts[1].strip_edges()
+			var rhs: float = float(r) if r.is_valid_float() else _value(r)
 			match op:
 				">=": return lhs >= rhs
 				"<=": return lhs <= rhs
@@ -361,6 +441,8 @@ func _value(k: String) -> float:
 		return float(Game.s.rel.get(k.substr(4), 0))
 	if k.begins_with("met."):
 		return float(Game.s.encounters.get(k.substr(4), 0))
+	if k.begins_with("pin."):
+		return float(Game.pinned_tags().get(k.substr(4), 0))
 	if k.begins_with("count."):
 		return float(Game.count(k.substr(6)))
 	match k:
@@ -368,6 +450,8 @@ func _value(k: String) -> float:
 		"talk": return float(ride.get("stats", {}).get("talk", 0))
 		"day": return float(Game.s.day)
 		"money": return float(Game.s.money)
+		"rent": return float(Game.s.rent_debt)
+		"hour": return fmod(Game.s.clock, 1440.0) / 60.0
 		"rep": return float(Game.s.reputation)
 		"energy": return float(Game.s.energy)
 		"answers": return float(ride.get("stats", {}).get("answers", 0))
@@ -409,6 +493,11 @@ func _apply(fx: Dictionary) -> void:
 		ride.drop_label = CityMap.LANDMARKS.get(fx.drop, {}).get("name", ride.drop_label)
 		gps.set_destination(ride.drop_pos, ride.drop_label)
 		hud.minimap.markers = [{"pos": ride.drop_pos, "color": UIKit.TEAL}]
+		if waypoint:
+			waypoint.show_drop(ride.drop_pos, ride.drop_label)
+		_arrived = false
+		ride.erase("arrive_clock")
+		_rebase()
 	if fx.has("deadline"):
 		ride.deadline += fx.deadline
 	if fx.has("energy"):
@@ -596,7 +685,7 @@ func components() -> Dictionary:
 	var smooth: float = clamp(100.0 - st.bumps * 9.0 - st.hard * 6.0 - st.crash * 35.0 - st.speeding * 1.5, 0.0, 100.0)
 	var late := 0.0
 	if ride.has("deadline"):
-		late = max(0.0, Game.s.clock - ride.deadline)
+		late = max(0.0, ride.get("arrive_clock", Game.s.clock) - ride.deadline)
 	var ontime: float = clamp(100.0 - late * 3.5, 0.0, 100.0)
 	var safe: float = clamp(100.0 - st.red * 30.0 - st.wrong * 4.0, 0.0, 100.0)
 	var tp: float = ride.get("talk_pref", 0.0)
@@ -609,6 +698,8 @@ func score_now() -> float:
 	if c.is_empty():
 		return 60.0
 	var w: Dictionary = ride.get("weights", {"smooth": 0.25, "ontime": 0.25, "safe": 0.15, "talk": 0.25, "kind": 0.1})
+	if w.is_empty():
+		w = {"smooth": 0.25, "ontime": 0.25, "safe": 0.15, "talk": 0.25, "kind": 0.1}
 	var tot := 0.0
 	var ws := 0.0
 	for k in w:
@@ -670,8 +761,10 @@ func _finish(kicked: bool = false) -> void:
 		"regular": became_regular, "components": components(), "kicked": kicked}
 	if ride.has("after"):
 		_apply(ride.after)
-	if key != "guest":
-		Game.s.encounters[key] = int(Game.s.encounters.get(key, 0)) + 1
+	bike.near_stop = false
+	_arrived = false
+	if waypoint:
+		waypoint.clear()
 	gps.clear()
 	hud.minimap.markers = []
 	bike.set_passenger(false)

@@ -5,6 +5,10 @@ extends RefCounted
 
 static func _frame(cb: CityBuilder, id: String) -> Transform3D:
 	## Khung cục bộ: gốc ở tâm khuôn viên, -z cục bộ nhìn ra con đường gần nhất.
+	if cb.lots.has(id):
+		var lot: Dictionary = cb.lots[id]
+		var k: float = lot.scale
+		return Transform3D(Basis(Vector3.UP.cross(lot.out) * k, Vector3.UP * k, lot.out * k), lot.center)
 	var c := cb._landmark_lot_center(id)
 	var ne := cb.map.nearest_edge(c, false)
 	var to_road := Vector3.FORWARD

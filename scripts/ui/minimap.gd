@@ -101,7 +101,7 @@ func _draw() -> void:
 			var lm: Dictionary = CityMap.LANDMARKS[id]
 			if lm.kind in ["plain"]:
 				continue
-			var p := _to_screen(Vector3(lm.pos.x, 0, lm.pos.y))
+			var p := _to_screen(map.curb_of(id).road)
 			draw_circle(p, 4.0, UIKit.GOLD)
 			draw_string_outline(f, p + Vector2(7, 5), lm.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color.BLACK)
 			draw_string(f, p + Vector2(7, 5), lm.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UIKit.INK)

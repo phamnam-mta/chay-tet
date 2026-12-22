@@ -1,5 +1,6 @@
 extends Node
-## Giọng nói: chỉ đường và lời khách. Trên web gọi lớp JS (giọng Claude khi chạy trong
+## Giọng nói: chỉ đường và lời khách. Ưu tiên tệp thu sẵn trong assets/voice
+## (tạo bằng tools/make_voices.py). Câu không có tệp (lời AI tự nghĩ) thì trên web gọi lớp JS (giọng Claude khi chạy trong
 ## trang artifact, hoặc giọng tiếng Việt của trình duyệt); bản cài dùng TTS của hệ điều hành.
 
 var nav_enabled := true
@@ -7,16 +8,39 @@ var npc_enabled := true
 var _vi_voice := ""
 var _web := false
 var _last_nav := ""
+var _player: AudioStreamPlayer
+var _nav_player: AudioStreamPlayer
+
+static func voice_key(who: String, ride: Dictionary) -> String:
+	## Nhân vật chính có giọng riêng; khách vãng lai theo kiểu khách và giới tính.
+	if who != "guest":
+		return who
+	return "%s_%s" % [ride.get("archetype", "guest"), "f" if ride.get("female", false) else "m"]
+
+static func clip_path(key: String, raw: String) -> String:
+	return "res://assets/voice/%s.mp3" % (key + "|" + raw).md5_text()
+
+func _play_clip(p: AudioStreamPlayer, path: String) -> bool:
+	if not ResourceLoader.exists(path):
+		return false
+	p.stream = load(path)
+	p.play()
+	return true
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_player = AudioStreamPlayer.new()
+	_player.volume_db = 3.0
+	add_child(_player)
+	_nav_player = AudioStreamPlayer.new()
+	add_child(_nav_player)
 	_web = OS.has_feature("web")
 	if not _web and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		var vs := DisplayServer.tts_get_voices_for_language("vi")
 		if vs.size() > 0:
 			_vi_voice = vs[0]
 
-func speak(text: String, kind: String = "npc", who: String = "") -> void:
+func speak(text: String, kind: String = "npc", who: String = "", raw: String = "", ride: Dictionary = {}) -> void:
 	if kind == "nav" and not nav_enabled:
 		return
 	if kind == "npc" and not npc_enabled:
@@ -25,6 +49,14 @@ func speak(text: String, kind: String = "npc", who: String = "") -> void:
 		if text == _last_nav:
 			return
 		_last_nav = text
+	if kind == "nav":
+		if _player.playing or _play_clip(_nav_player, clip_path("nav", raw)):
+			return        # đang nghe khách nói thì chỉ hiện mũi tên trên màn hình
+	else:
+		stop()
+		if _play_clip(_player, clip_path(voice_key(who, ride), raw if raw != "" else text)):
+			return
+		who = who if who != "guest" else ("guest_f" if ride.get("female", false) else "guest_m")
 	if _web:
 		var js := "window.ctVoice && window.ctVoice.speak(%s, %s, %s)" % [JSON.stringify(text), JSON.stringify(kind), JSON.stringify(who)]
 		JavaScriptBridge.eval(js, true)
@@ -34,6 +66,7 @@ func speak(text: String, kind: String = "npc", who: String = "") -> void:
 		DisplayServer.tts_speak(text, _vi_voice, 60, 1.0, 1.05 if kind == "nav" else 1.0)
 
 func stop() -> void:
+	_player.stop()
 	if _web:
 		JavaScriptBridge.eval("window.ctVoice && window.ctVoice.stop()", true)
 	elif _vi_voice != "":

@@ -14,7 +14,16 @@ const MAP := {
 	"reply_next": [["k", KEY_DOWN], ["b", JOY_BUTTON_DPAD_DOWN]],
 	"reply_1": [["k", KEY_LEFT], ["b", JOY_BUTTON_DPAD_LEFT]],
 	"reply_3": [["k", KEY_RIGHT], ["b", JOY_BUTTON_DPAD_RIGHT]],
-	"reply_ok": [["k", KEY_SPACE], ["b", JOY_BUTTON_A]],
+	"arrow_up": [["k", KEY_UP]],
+	"arrow_down": [["k", KEY_DOWN]],
+	"arrow_left": [["k", KEY_LEFT]],
+	"arrow_right": [["k", KEY_RIGHT]],
+	"pick_1": [["k", KEY_1], ["k", KEY_KP_1]],
+	"pick_2": [["k", KEY_2], ["k", KEY_KP_2]],
+	"pick_3": [["k", KEY_3], ["k", KEY_KP_3]],
+	"pick_4": [["k", KEY_4], ["k", KEY_KP_4]],
+	"reset": [["k", KEY_R]],
+	"reply_ok": [["k", KEY_SPACE], ["k", KEY_ENTER], ["b", JOY_BUTTON_A]],
 	"chat": [["k", KEY_T], ["b", JOY_BUTTON_Y]],
 	"phone": [["k", KEY_P], ["k", KEY_TAB], ["b", JOY_BUTTON_BACK]],
 	"map": [["k", KEY_M]],
@@ -26,6 +35,37 @@ const MAP := {
 	"camera": [["k", KEY_C], ["b", JOY_BUTTON_RIGHT_STICK]],
 	"debug": [["k", KEY_F3]],
 }
+
+## Phím mũi tên cũng lái xe. Khi có câu trả lời hiện ra:
+## - đang lái bằng mũi tên: mũi tên vẫn lái, chọn câu bằng 1 2 3 hoặc chuột;
+## - đang lái bằng WASD: mũi tên dùng để chọn câu.
+var arrows_mode := false
+var choice_open := false
+var typing := false
+
+func _process(_d: float) -> void:
+	if choice_open or typing:
+		return
+	for a in ["arrow_up", "arrow_down", "arrow_left", "arrow_right"]:
+		if Input.is_action_pressed(a):
+			arrows_mode = true
+			return
+	for k in [KEY_W, KEY_A, KEY_S, KEY_D]:
+		if Input.is_physical_key_pressed(k):
+			arrows_mode = false
+
+func arrows_drive() -> bool:
+	return arrows_mode or not choice_open
+
+func drive(action: String) -> float:
+	## Lực ga / phanh / lái, gộp WASD, mũi tên và tay cầm. Đang gõ chữ thì không lái.
+	if typing:
+		return 0.0
+	var v := Input.get_action_strength(action)
+	if arrows_drive():
+		var ar: String = {"throttle": "arrow_up", "brake": "arrow_down", "steer_left": "arrow_left", "steer_right": "arrow_right"}[action]
+		v = max(v, Input.get_action_strength(ar))
+	return v
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS

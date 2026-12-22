@@ -41,3 +41,11 @@ Có ba chế độ, tự chọn khi chạy:
 
 ## Tài sản
 Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC0 từ Poly Haven; phông Be Vietnam Pro (OFL).
+
+## Kiểm tra tự động
+- `godot --headless -- --check-story`: soát dữ liệu truyện (địa danh, cờ, điều kiện, chỗ trống).
+- `godot --headless --fixed-fps 10 -- --autoweek=1 [keen]`: người chơi máy đi hết 7 ngày.
+- `godot --headless --fixed-fps 60 -- --drive-test`: đo cảm giác lái bằng phím mũi tên.
+
+## Giọng thu sẵn
+`tools/make_voices.py` thu các câu viết sẵn bằng Gemini TTS vào `assets/voice/`. Khóa không nằm trong kho hay trong game. Câu chưa có tệp thì trên trang Claude dùng giọng Claude, nơi khác dùng giọng của máy.
