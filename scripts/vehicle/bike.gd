@@ -7,6 +7,8 @@ signal bumped(strength: float)          # sập ổ gà, va quẹt
 signal crashed(strength: float)         # đâm tường, đâm xe
 signal hard_brake
 signal honked
+signal hit_vehicle(v: Dictionary, rel: float)
+signal hit_person(ent: Dictionary, at_speed: float)
 
 const MAX_SPEED := 15.5      # m/s ~ 56 km/h
 const ACCEL := 3.4
@@ -16,6 +18,9 @@ const RADIUS := 0.45
 
 var map: CityMap
 var traffic: Node = null
+var street: StreetLife = null
+var frozen := 0.0             # vừa va chạm: đứng lại nói chuyện
+var top_mult := 1.0          # xe hỏng thì chạy chậm hơn
 var potholes: Array[Vector3] = []
 
 var speed := 0.0
@@ -118,6 +123,10 @@ func _physics_process(delta: float) -> void:
 	if autopilot_speed >= 0.0:
 		thr = 0.6 if speed < autopilot_speed else 0.0
 		brk = 0.5 if speed > autopilot_speed + 1.0 else 0.0
+	if frozen > 0.0:
+		frozen -= delta
+		thr = 0.0
+		brk = 1.0
 	# hỗ trợ lái: bám vạch dẫn nếu người chơi không tự đánh lái
 	var using_assist := (assist or forced_assist) and assist_target.is_valid()
 	if using_assist and abs(st) < 0.15:
@@ -145,6 +154,8 @@ func _physics_process(delta: float) -> void:
 	elif near_stop and thr == 0.0 and speed > 0.0:
 		accel -= 3.2      # tới gần khách, nhả ga là xe tự dừng êm
 	accel -= DRAG * speed * 0.12 + (0.4 if thr == 0.0 and speed > 0.0 else 0.0)
+	if speed > MAX_SPEED * top_mult:
+		accel = min(accel, -2.0)
 	speed = clamp(speed + accel * delta, 0.0, MAX_SPEED)   # không có số lùi
 	if thr == 0.0 and brk == 0.0 and abs(speed) < 0.15:
 		speed = 0.0
@@ -211,5 +222,16 @@ func _collide_world(nxt: Vector3, delta: float) -> Vector3:
 				_crash_cd = 1.0
 				crashed.emit(clamp(abs(speed) / MAX_SPEED, 0.2, 1.0))
 				Sfx.play("crash")
+				hit_vehicle.emit(res.v, res.rel)
 			speed *= 0.3
+	if street:
+		var pr: Dictionary = street.push(nxt, forward(), speed)
+		if pr.hit:
+			nxt = pr.pos
+			if _crash_cd <= 0.0 and speed > 2.0:
+				_crash_cd = 1.0
+				crashed.emit(clamp(speed / MAX_SPEED, 0.2, 1.0))
+				Sfx.play("crash", -10.0)
+				hit_person.emit(pr.ent, speed)
+			speed *= 0.2
 	return nxt

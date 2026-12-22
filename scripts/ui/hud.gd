@@ -48,6 +48,10 @@ var _choice_time := 0.0
 var _choice_total := 0.0
 var _choice_active := false
 var _typer: Typer
+var _bubble: PanelContainer
+var _bubble_label: Label
+var _bubble_pos := Vector3.ZERO
+var _bubble_t := 0.0
 signal skip_line                      # Space khi câu đã hiện hết: sang câu tiếp
 var _sub_hide_t := 0.0
 var last_line := {"text": "", "who": "", "tags": []}
@@ -68,7 +72,7 @@ func _ready() -> void:
 	_build_chat()
 	_build_mirror()
 	_build_toasts()
-	hints = UIKit.label("P điện thoại · M bản đồ · J sổ tay · T trò chuyện · N ghi câu vừa nghe · G hỗ trợ lái · R dựng lại xe khi kẹt · Esc tạm dừng", 15, Color(1, 1, 1, 0.55))
+	hints = UIKit.label("P điện thoại · H còi · M bản đồ · J sổ tay · T trò chuyện · N ghi câu vừa nghe · G hỗ trợ lái · R dựng lại xe khi kẹt · Esc tạm dừng", 15, Color(1, 1, 1, 0.55))
 	hints.position = Vector2(24, 0)
 	hints.anchor_top = 1.0
 	hints.anchor_bottom = 1.0
@@ -302,6 +306,8 @@ func _process(delta: float) -> void:
 	energy_bar.value = s.energy
 	(energy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = UIKit.GREEN if s.energy > 35 else (UIKit.GOLD if s.energy > 15 else UIKit.RED)
 	speed_label.text = str(int(abs(bike.kmh())))
+	speed_label.modulate = Color("#ff6a5a") if bike.kmh() > 50.0 else Color.WHITE
+	_update_bubble(delta)
 	# chỉ dẫn rẽ
 	if gps and gps.active and gps.next_turn_text != "":
 		turn_panel.visible = true
@@ -325,6 +331,37 @@ func _process(delta: float) -> void:
 		choice_timer.value = 100.0 * _choice_time / _choice_total
 		if _choice_time <= 0.0:
 			_pick(-1)
+
+func bubble(text: String, pos: Vector3) -> void:
+	## Bong bóng lời của người đi đường, bám theo chỗ người đó đứng.
+	if _bubble == null:
+		_bubble = UIKit.panel(Color(0.98, 0.95, 0.88, 0.94), 14, 10)
+		_bubble_label = UIKit.label("", 19, Color("#2a1a16"), true)
+		_bubble.add_child(_bubble_label)
+		root.add_child(_bubble)
+	_bubble_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_bubble_label.text = text
+	_bubble.size = Vector2.ZERO
+	_bubble_pos = pos + Vector3.UP * 2.2
+	_bubble_t = 2.2 + text.length() * 0.045
+
+func _update_bubble(delta: float) -> void:
+	if _bubble == null:
+		return
+	_bubble_t -= delta
+	_bubble.visible = _bubble_t > 0.0
+	if not _bubble.visible:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var vs := root.size
+	var w := _bubble.get_minimum_size()
+	var sp := cam.unproject_position(_bubble_pos) * (vs / Vector2(get_viewport().get_visible_rect().size))
+	if cam.is_position_behind(_bubble_pos):
+		sp = Vector2(vs.x * 0.5, vs.y * 0.62)      # người nói đã ở sau lưng
+	_bubble.position = Vector2(clamp(sp.x - w.x * 0.5, 30.0, vs.x - w.x - 30.0), clamp(sp.y - w.y, 210.0, vs.y - 320.0))
+	_bubble.modulate.a = clamp(_bubble_t * 3.0, 0.0, 1.0)
 
 func _update_way() -> void:
 	## Mũi tên ở mép màn hình chỉ về phía khách / điểm đến khi chỗ đó nằm ngoài khung nhìn.

@@ -45,6 +45,7 @@ func new_game(name: String = "Tùng", home: String = "Nam Định", call_idx: in
 		"money": 650000,
 		"rent_debt": 700000,          # phần tiền nhà còn nợ chủ trọ
 		"energy": 85.0,
+		"bike_hp": 100.0,             # độ bền xe: va chạm thì giảm, sửa trong mục Mua sắm
 		"stars_sum": 4.6 * 20.0,      # coi như đã có 20 cuốc trước đó, trung bình 4.6
 		"stars_n": 20,
 		"reputation": 0,

@@ -45,6 +45,8 @@ Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC
 ## Kiểm tra tự động
 - `godot --headless -- --check-story`: soát dữ liệu truyện (địa danh, cờ, điều kiện, chỗ trống).
 - `godot --headless --fixed-fps 10 -- --autoweek=1 [keen]`: người chơi máy đi hết 7 ngày.
+- `godot --headless --fixed-fps 60 -- --street-test --log`: thử chuyện ngoài đường (nhường người đi bộ, va chạm, còi, lấn làn, vỉa hè, tốc độ, cảnh sát, đèn đếm giây).
+- `-- --street-show=<thư mục>`: chụp hình các loại xe, người và bảng va chạm. Lời thoại đường phố nằm trong `scripts/story/content_street.gd`.
 - `godot --headless --fixed-fps 60 -- --drive-test`: đo cảm giác lái bằng phím mũi tên.
 
 ## Giọng thu sẵn

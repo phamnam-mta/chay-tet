@@ -17,6 +17,12 @@ MODEL = os.environ.get("GEMINI_TTS_MODEL", "")
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "voice")
 # giọng Gemini + cách nói cho từng nhân vật
 V = {
+ "pho_nam": ("Algenib", "người đàn ông ngoài đường 40 tuổi, giọng Hà Nội, nói to, bực mà hài hước"),
+ "pho_nu": ("Laomedeia", "chị bán hàng ngoài đường 45 tuổi, giọng Hà Nội, đanh đá mà duyên"),
+ "pho_gia": ("Rasalgethi", "ông cụ 70 tuổi, giọng Hà Nội, khàn, tếu táo"),
+ "pho_gia_nu": ("Vindemiatrix", "bà cụ 75 tuổi, hiền, hóm hỉnh, thở hơi gấp"),
+ "pho_tre": ("Achird", "thanh niên 20 tuổi, nhanh nhảu, dí dỏm"),
+ "congan": ("Orus", "cảnh sát giao thông 40 tuổi, nghiêm, điềm tĩnh, dứt khoát"),
  "nav": ("Kore", "giọng chỉ đường nữ trẻ, rõ, ngắn gọn, giọng Hà Nội"),
  "hung": ("Charon", "đàn ông 58 tuổi, trầm, mệt, kiệm lời, giọng Hà Nội"),
  "linh": ("Leda", "cô gái 21 tuổi, nhanh nhảu, hay cười, hơi mệt"),

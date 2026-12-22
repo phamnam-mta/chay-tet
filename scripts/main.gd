@@ -14,6 +14,8 @@ var director: RideDirector
 var screens: Screens
 var waypoint: Waypoint
 var police: Police
+var street: StreetLife
+var streets: StreetDirector
 
 var playing := false
 var offers: Array = []
@@ -103,16 +105,42 @@ func _ready() -> void:
 	add_child(police)
 	police.setup(map, city, bike)
 	police.pulled_over.connect(_on_pulled_over)
+	street = StreetLife.new()
+	add_child(street)
+	street.setup(map, city, bike, traffic)
+	bike.street = street
 
 	screens = Screens.new()
 	add_child(screens)
 
+	streets = StreetDirector.new()
+	add_child(streets)
+	streets.setup(self)
+	streets.log_on = "--log" in OS.get_cmdline_user_args()
 	_connect()
 	_build_near()
 	cam.snap()
 	Sfx.start_loops()
 	_apply_time()
 	_parse_args()
+	if "--street-test" in OS.get_cmdline_user_args():
+		Game.new_game()
+		_start_playing()
+		var st: Node = load("res://tools/street_test.gd").new()
+		st.m = self
+		add_child(st)
+		st.run()
+		return
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--street-show="):
+			Game.new_game()
+			_start_playing()
+			var sh: Node = load("res://tools/street_show.gd").new()
+			sh.m = self
+			sh.out = a.split("=")[1]
+			add_child(sh)
+			sh.run()
+			return
 	if "--drive-test" in OS.get_cmdline_user_args():
 		_start_playing()
 		var dt: Node = load("res://tools/drive_test.gd").new()
@@ -295,6 +323,7 @@ func _start_playing() -> void:
 	offers = []
 	_apply_time()
 	police.place_for_phase(Game.s.day, Game.s.phase)
+	street.clear()
 
 func _menu_pause(on: bool) -> void:
 	Game.paused = on
@@ -573,6 +602,7 @@ func _next_phase() -> void:
 	_phase_rides = Game.s.rides
 	offers = []
 	police.place_for_phase(Game.s.day, Game.s.phase)
+	street.clear()
 	Game.phase_changed.emit(Game.s.day, Game.s.phase)
 	hud.toast("%s · %s" % [Game.day_label(), Game.phase_name()])
 	_menu_pause(false)
@@ -581,6 +611,9 @@ func _next_phase() -> void:
 func _on_pulled_over(reason: String, fine: int, lines: Array) -> void:
 	Sfx.play("whistle", -4.0)
 	bike.speed = 0.0
+	if fine > 0 and reason != "alcohol":
+		streets.police_scene(reason, fine, lines, func(): pass)
+		return
 	if fine > 0:
 		Game.add_money(-fine, "Nộp phạt")
 		Game.s.fines += 1
@@ -609,6 +642,7 @@ func _apply_time() -> void:
 	city.set_night(sky.night, sky.wet)
 	bike.set_night(sky.night)
 	waypoint.set_night(sky.night)
+	street.set_night(sky.night)
 	Sfx.set_rain(sky.rain_amount)
 
 func _process(delta: float) -> void:
@@ -626,7 +660,13 @@ func _process(delta: float) -> void:
 		# chế độ tự lái để kiểm thử: dừng hẳn khi tới điểm đón / trả
 		var tgt: Vector3 = director.ride.get("pickup_pos", Vector3.ZERO) if director.state == "to_pickup" else director.ride.get("drop_pos", Vector3.ZERO)
 		bike.autopilot_speed = 0.0 if (director.state != "idle" and bike.position.distance_to(tgt) < 9.0) else 10.0
+	streets.enabled = bike.input_enabled
+	streets.tick(delta)
+	if get_tree().paused:
+		return
 	_check_road_rules(delta)
+	if get_tree().paused:
+		return
 	_update_status()
 	# hết giờ buổi
 	if Game.s.clock >= Game.phase_end() and director.state == "idle" and not screens.is_open():
@@ -655,6 +695,7 @@ func _check_road_rules(delta: float) -> void:
 				if police.on_red_light():
 					return
 				hud.toast("Vượt đèn đỏ!", UIKit.RED)
+				streets.shout("vuot_den", p + bike.forward() * 6.0)
 				Sfx.play("whistle", -14.0)
 		elif not inside and n == _last_node and map.nodes[n].distance_to(p) > r + 6.0:
 			_last_node = -1

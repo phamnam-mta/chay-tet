@@ -24,6 +24,7 @@ func _ready() -> void:
 	streams.tick = _make_thud(0.04, 900.0, 0.3)
 	streams.coin = _make_ding([1046.0, 1568.0, 2093.0])
 	streams.whistle = _make_whistle()
+	streams.bark = _make_bark()
 	engine = AudioStreamPlayer.new()
 	engine.stream = streams.engine
 	engine.volume_db = -14.0
@@ -126,6 +127,20 @@ func _make_horn() -> AudioStreamWAV:
 		var env: float = min(1.0, t * 60.0) * min(1.0, (0.35 - t) * 30.0)
 		var a = sign(sin(TAU * 415.0 * t)) * 0.25 + sign(sin(TAU * 523.0 * t)) * 0.2
 		s[i] = a * env * 0.7
+	return _wav(s, false)
+
+func _make_bark() -> AudioStreamWAV:
+	## Hai tiếng sủa ngắn.
+	var n := int(RATE * 0.5)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := fmod(t, 0.26)
+		var env: float = min(1.0, u * 90.0) * exp(-u * 22.0)
+		ph += TAU * (520.0 - u * 1700.0) / RATE
+		s[i] = (sin(ph) + 0.5 * sin(ph * 2.0) + (randf() - 0.5) * 0.7) * env * 0.6
 	return _wav(s, false)
 
 func _make_thud(dur: float, freq: float, amp: float) -> AudioStreamWAV:

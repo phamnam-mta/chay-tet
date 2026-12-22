@@ -26,6 +26,11 @@ var _heads := {}           # màu -> MultiMesh
 var _head_slots := []      # [{node, axis, pos, yaw}]
 var _last_phase_key := ""
 var horn_cd := 0.0
+var obstacles: Array[Dictionary] = []   # người sang đường, xe đỗ: {pos, r}
+var wrong_lane := false                 # người chơi đang ở làn ngược chiều: xe đối diện nháy đèn
+var _flash: Array[MeshInstance3D] = []
+var _count: Array[Label3D] = []         # số giây đếm ngược ở ngã tư gần nhất
+signal shout(cat: String, pos: Vector3)
 var _mat: ShaderMaterial
 
 func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
@@ -49,6 +54,40 @@ func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
 	for col in [Color("#f4f4f2"), Color("#1f1f22"), Color("#a7adb3"), Color("#8b1e24")]:
 		_add_kind(Models.car(col), 8, 4.4, 1.15, 12.5, 1.0, false)
 	_add_kind(Models.bus_mesh(), 3, 10.8, 1.5, 10.0, 0.35, false)
+	for i in range(6, kinds.size()):
+		kinds[i].tag = "car"
+	kinds[-1].tag = "bus"
+	# xe chở hàng Tết: cồng kềnh, chạy chậm
+	_add_kind(Models.tet_bike(true), 3, 2.3, 0.85, 7.5, 0.45, true)
+	kinds[-1].tag = "quat"
+	_add_kind(Models.tet_bike(false), 3, 2.3, 0.85, 7.5, 0.45, true)
+	kinds[-1].tag = "quat"
+	_add_kind(Models.tricycle(), 3, 3.2, 0.95, 6.5, 0.4, false)
+	kinds[-1].tag = "bagac"
+	for i in 2:
+		var fm := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.28
+		sm.height = 0.56
+		sm.radial_segments = 8
+		sm.rings = 4
+		var m2 := StandardMaterial3D.new()
+		m2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m2.albedo_color = Color(2.4, 2.3, 1.9)
+		sm.material = m2
+		fm.mesh = sm
+		fm.visible = false
+		add_child(fm)
+		_flash.append(fm)
+	for i in 6:
+		var lb := Label3D.new()
+		lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lb.font_size = 96
+		lb.pixel_size = 0.016
+		lb.outline_size = 18
+		lb.visible = false
+		add_child(lb)
+		_count.append(lb)
 	light_nodes = c.lights_nodes
 	for n in light_nodes:
 		_light_offset[n] = CityMap.hash01(n, 3, 9) * LIGHT_CYCLE
@@ -64,7 +103,7 @@ func _add_kind(mesh: Mesh, cap: int, length: float, radius: float, max_speed: fl
 	mi.multimesh = mm
 	mi.material_override = _mat
 	add_child(mi)
-	kinds.append({"mm": mm, "cap": cap, "len": length, "radius": radius, "max_speed": max_speed, "weight": weight, "alley": alley, "used": 0})
+	kinds.append({"mm": mm, "cap": cap, "len": length, "radius": radius, "max_speed": max_speed, "weight": weight, "alley": alley, "used": 0, "tag": "bike"})
 
 func set_night(f: float) -> void:
 	_mat.set_shader_parameter("night", f)
@@ -122,11 +161,48 @@ func light_state(n: int, approach_dir: Vector3) -> String:
 		return "red"
 	return "green" if local < GREEN else "yellow"
 
+func light_left(n: int, approach_dir: Vector3) -> int:
+	## Số giây còn lại của màu đèn hiện tại.
+	if not _light_offset.has(n):
+		return 0
+	var t := fmod(time + _light_offset[n], LIGHT_CYCLE)
+	var ns_phase := t < GREEN + YELLOW
+	var local := t if ns_phase else t - (GREEN + YELLOW)
+	var axis_ns: bool = abs(approach_dir.z) > abs(approach_dir.x)
+	if ns_phase != axis_ns or local >= GREEN:
+		return int(ceil(GREEN + YELLOW - local))
+	return int(ceil(GREEN - local))
+
+func _update_count() -> void:
+	var near := -1
+	var bd := 95.0
+	for n in light_nodes:
+		var d: float = map.nodes[n].distance_to(player.position)
+		if d < bd:
+			bd = d
+			near = n
+	var i := 0
+	if near >= 0:
+		for h in _head_slots:
+			if h.node != near or i >= _count.size():
+				continue
+			var dir := Vector3(sin(h.yaw), 0, cos(h.yaw)) * -1.0
+			var st := light_state(near, dir)
+			_count[i].text = str(light_left(near, dir))
+			_count[i].modulate = {"red": Color("#ff5545"), "yellow": Color("#ffcf3a"), "green": Color("#5fe39a")}.get(st, Color.WHITE)
+			_count[i].position = h.pos + Vector3.UP * 1.15
+			_count[i].visible = true
+			i += 1
+	while i < _count.size():
+		_count[i].visible = false
+		i += 1
+
 func _update_light_visuals() -> void:
 	var key := str(int(time * 2.0))
 	if key == _last_phase_key:
 		return
 	_last_phase_key = key
+	_update_count()
 	var hidden := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0))
 	for i in _head_slots.size():
 		var h: Dictionary = _head_slots[i]
@@ -187,7 +263,17 @@ func _spawn() -> void:
 			lane = rng.randf_range(-0.8, 0.8) * half
 		var v := {"kind": ki, "e": e, "from": from, "s": ne.t * ed.len if from == ed.a else (1.0 - ne.t) * ed.len,
 			"lane": lane, "speed": 0.0, "vmax": kd.max_speed * rng.randf_range(0.8, 1.1), "len": kd.len,
-			"radius": kd.radius, "yaw": 0.0, "pos": Vector3.ZERO, "blocked": 0.0, "stopline": false}
+			"radius": kd.radius, "yaw": 0.0, "pos": Vector3.ZERO, "blocked": 0.0, "stopline": false,
+			"habit": "", "shift": 0.0, "shift_to": 0.0, "shift_t": 0.0, "stun": 0.0, "fall": 0.0}
+		# một số ít người đi ẩu: vượt đèn, đi ngược chiều sát lề, leo vỉa hè giờ tắc
+		if kd.tag == "bike":
+			var hx := rng.randf()
+			if hx < 0.05:
+				v.habit = "red"
+			elif hx < 0.08 and ed.oneway == 0 and ed.kind != CityMap.Kind.ALLEY:
+				v.habit = "wrong"
+			elif hx < 0.14 and Game.rush_factor() > 1.3:
+				v.habit = "walk"
 		_place(v)
 		# tránh đè lên xe khác và người chơi
 		if v.pos.distance_to(player.position) < 25.0:
@@ -211,7 +297,14 @@ func _place(v: Dictionary) -> void:
 	var b: Vector3 = map.nodes[to]
 	var dir := (b - a).normalized()
 	var right := dir.cross(Vector3.UP)
-	v.pos = a + dir * v.s + right * v.lane
+	var lane: float = v.lane + v.shift
+	var half: float = CityMap.WIDTH[ed.kind] * 0.5
+	if v.habit == "wrong" and ed.oneway == 0 and ed.kind != CityMap.Kind.ALLEY:
+		lane = -half * 0.93
+	elif v.habit == "walk" and ed.kind in [CityMap.Kind.MAIN, CityMap.Kind.STREET] and v.s > 14.0 and v.s < ed.len - 14.0:
+		lane = half + 1.1
+	v.at_lane = lerp(v.get("at_lane", lane), lane, 0.08)
+	v.pos = a + dir * v.s + right * v.at_lane
 	v.dir = dir
 	v.to = to
 	v.target_yaw = atan2(dir.x, dir.z)
@@ -246,6 +339,7 @@ func _choose_next(v: Dictionary) -> bool:
 	var old_half: float = CityMap.WIDTH[map.edges[v.e].kind] * 0.5
 	var nh: float = CityMap.WIDTH[map.edges[pick].kind] * 0.5
 	v.lane = clamp(v.lane / max(0.1, old_half) * nh, -nh * 0.9, nh * 0.9)
+	v.shift_t = 0.0
 	if not kd.alley:
 		v.lane = abs(v.lane) if map.edges[pick].oneway == 0 else v.lane
 	v.e = pick
@@ -284,7 +378,18 @@ func _process(delta: float) -> void:
 		edge_load[v.e] = edge_load.get(v.e, 0) + 1
 	var rush: float = Game.rush_factor()
 	var slow: float = clamp(1.25 - rush * 0.28, 0.45, 1.0)
+	var flash_i := 0
+	var blink := fmod(time, 0.36) < 0.2
 	for v in vehicles:
+		# vừa bị đâm: đứng lại, xe đổ rồi dựng dậy
+		if v.stun > 0.0:
+			v.stun -= delta
+			v.speed = 0.0
+			v.fall = move_toward(v.fall, 1.15 if v.get("down", false) and v.stun > 1.0 else 0.0, delta * 3.5)
+			continue
+		v.fall = 0.0
+		v.shift_t -= delta
+		v.shift = move_toward(v.shift, v.shift_to if v.shift_t > 0.0 else 0.0, delta * 1.7)
 		var ed: Dictionary = map.edges[v.e]
 		var len: float = ed.len
 		var desired: float = v.vmax * (slow if ed.kind == CityMap.Kind.MAIN else 0.85)
@@ -294,7 +399,9 @@ func _process(delta: float) -> void:
 		var stop_at := INF
 		var r := city.node_radius(v.to)
 		var st := light_state(v.to, v.dir)
-		if st == "red" or (st == "yellow" and len - v.s > r + 6.0):
+		if v.habit == "red" and st == "red":
+			desired *= 0.7
+		elif st == "red" or (st == "yellow" and len - v.s > r + 6.0):
 			stop_at = len - r - 1.5
 		# xe phía trước cùng chiều
 		var key: int = v.e * 2 + (0 if v.from == ed.a else 1)
@@ -302,8 +409,18 @@ func _process(delta: float) -> void:
 			if o == v:
 				continue
 			var gap: float = o.s - v.s
-			if gap > 0.0 and gap < 18.0 and abs(o.lane - v.lane) < (o.radius + v.radius + 0.25):
+			if gap > 0.0 and gap < 18.0 and abs(o.at_lane - v.at_lane) < (o.radius + v.radius + 0.25):
 				stop_at = min(stop_at, v.s + gap - (o.len + v.len) * 0.5 - 1.2)
+		# người sang đường, xe đỗ phía trước
+		for o in obstacles:
+			var od: Vector3 = o.pos - v.pos
+			var of := od.dot(v.dir)
+			if of > 0.0 and of < 16.0:
+				var ol: float = od.dot(v.dir.cross(Vector3.UP))
+				if absf(ol) < v.radius + o.r + 0.5:
+					stop_at = min(stop_at, v.s + of - v.len * 0.5 - o.r - 1.2)
+					if v.speed < 1.0 and o.r > 0.9 and v.shift_t <= 0.0:
+						_dodge(v, ol, ed)       # xe đỗ chắn lối: lách qua
 		# người chơi phía trước
 		var to_p: Vector3 = player.position - v.pos
 		var fwd_d := to_p.dot(v.dir)
@@ -311,12 +428,20 @@ func _process(delta: float) -> void:
 		if fwd_d > 0.0 and fwd_d < 14.0 and lat_d < v.radius + 0.9:
 			stop_at = min(stop_at, v.s + fwd_d - v.len * 0.5 - 1.6)
 			v.blocked += delta
+			# bị chắn lâu: xe máy tìm đường lách
+			if v.blocked > 1.0 and kinds[v.kind].len < 2.5 and v.shift_t <= 0.0 and st != "red":
+				_dodge(v, to_p.dot(v.dir.cross(Vector3.UP)), ed)
 			if v.blocked > 1.6 and horn_cd <= 0.0 and fwd_d < 9.0:
 				horn_cd = 4.0
 				v.blocked = 0.0
 				Sfx.play("horn", -16.0 - fwd_d, rng.randf_range(0.8, 1.2))
 		else:
 			v.blocked = 0.0
+		# người chơi lấn làn: xe đối diện nháy đèn
+		if wrong_lane and flash_i < _flash.size() and fwd_d > 4.0 and fwd_d < 45.0 and lat_d < 5.0 and v.dir.dot(player.forward()) < -0.6:
+			_flash[flash_i].visible = blink
+			_flash[flash_i].position = v.pos + v.dir * (v.len * 0.5 + 0.15) + Vector3.UP * 0.9
+			flash_i += 1
 		var target_v := desired
 		if stop_at != INF:
 			var dist_to_stop: float = stop_at - v.s
@@ -334,6 +459,9 @@ func _process(delta: float) -> void:
 				v.speed = 0.0
 		_place(v)
 		v.yaw = lerp_angle(v.yaw, v.target_yaw, 1.0 - exp(-delta * 7.0))
+	while flash_i < _flash.size():
+		_flash[flash_i].visible = false
+		flash_i += 1
 	# cập nhật MultiMesh
 	var counts := []
 	counts.resize(kinds.size())
@@ -342,13 +470,55 @@ func _process(delta: float) -> void:
 		var kd: Dictionary = kinds[v.kind]
 		var i: int = counts[v.kind]
 		counts[v.kind] = i + 1
-		kd.mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, v.yaw), v.pos))
+		kd.mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, v.yaw) * Basis(Vector3.BACK, v.fall), v.pos))
 	for i in kinds.size():
 		kinds[i].mm.visible_instance_count = counts[i]
 
+func _dodge(v: Dictionary, other_lat: float, ed: Dictionary) -> void:
+	## Lách sang bên còn trống, không vượt quá mép đường.
+	var half: float = CityMap.WIDTH[ed.kind] * 0.5
+	var here: float = v.lane + v.shift
+	var lo := -half * 0.85 if ed.oneway != 0 else (-half * 0.3)
+	var hi := half * 0.92
+	var left := here + other_lat - 2.3
+	var right := here + other_lat + 2.3
+	var to := left
+	if left < lo or (right <= hi and absf(right - here) < absf(left - here)):
+		to = right
+	if to < lo or to > hi:
+		return
+	v.shift_to = to - v.lane
+	v.shift_t = 3.2
+
+func honk(p: Vector3, fwd: Vector3) -> String:
+	## Người chơi bấm còi. Xe ngay trước dạt sang phải (hoặc trái nếu hết chỗ).
+	## Trả về "red" nếu xe trước đang chờ đèn đỏ, "ok" nếu có xe nhường, "" nếu không có ai.
+	var res := ""
+	for v in vehicles:
+		var d: Vector3 = v.pos - p
+		var f := d.dot(fwd)
+		if f < 0.5 or f > 20.0 or v.dir.dot(fwd) < 0.7 or v.stun > 0.0:
+			continue
+		if absf(d.dot(fwd.cross(Vector3.UP))) > 1.9:
+			continue
+		if light_state(v.to, v.dir) == "red" and v.speed < 1.0:
+			shout.emit("coi_dendo", v.pos)
+			return "red"
+		if v.shift_t <= 0.0:
+			_dodge(v, -d.dot(v.dir.cross(Vector3.UP)), map.edges[v.e])
+			res = "ok"
+	return res
+
+func stun(v: Dictionary, sec: float, down: bool) -> void:
+	v.stun = sec
+	v.down = down and kinds[v.kind].len < 2.5
+
+func tag_of(v: Dictionary) -> String:
+	return kinds[v.kind].tag
+
 func push_player(p: Vector3, fwd: Vector3, speed: float) -> Dictionary:
 	## Va chạm đơn giản giữa xe người chơi (hình tròn) và xe khác (hình viên thuốc).
-	var res := {"hit": false, "pos": p}
+	var res := {"hit": false, "pos": p, "v": {}, "rel": 0.0}
 	for v in vehicles:
 		var d: Vector3 = p - v.pos
 		if d.length_squared() > 64.0:
@@ -363,6 +533,8 @@ func push_player(p: Vector3, fwd: Vector3, speed: float) -> Dictionary:
 			p = closest + n * min_d
 			res.hit = true
 			res.pos = p
+			res.v = v
+			res.rel = (fwd * speed - v.dir * v.speed).dot(-n)
 	return res
 
 func congestion(e: int) -> float:

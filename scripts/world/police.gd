@@ -1,13 +1,14 @@
 class_name Police
 extends Node3D
 ## Chốt cảnh sát giao thông: mỗi buổi đặt vài chốt trên đường lớn, gần chỗ người chơi hay qua.
-## Vượt đèn đỏ hay đi ngược chiều trong tầm nhìn của chốt thì bị dừng xe và phạt.
+## Vượt đèn đỏ, ngược chiều, lấn làn, leo vỉa hè, quá tốc độ trong tầm nhìn của chốt thì bị dừng xe và phạt.
 ## Buổi tối có chốt kiểm tra nồng độ cồn.
 
 signal pulled_over(reason: String, fine: int, lines: Array)
 
 const SEE_RANGE := 85.0
-const FINES := {"red": 800000, "wrong": 300000, "alcohol": 2000000}
+const FINES := {"red": 800000, "wrong": 300000, "alcohol": 2000000,
+	"lane": 300000, "speed": 400000, "sidewalk": 300000, "hit_run": 1500000}
 
 var map: CityMap
 var city: CityBuilder
@@ -85,27 +86,22 @@ func _near_post() -> Dictionary:
 			return p
 	return {}
 
-func on_red_light() -> bool:
-	var p := _near_post()
-	if p.is_empty() or _cool > 0.0:
+func near_post() -> bool:
+	return not _near_post().is_empty()
+
+func pull(reason: String) -> bool:
+	## Dừng xe nếu có chốt gần đó nhìn thấy. Trả về true khi bị dừng.
+	if _cool > 0.0 or not near_post():
 		return false
 	_cool = 60.0
-	pulled_over.emit("red", FINES.red, [
-		"Tiếng còi rít. Một anh cảnh sát giơ gậy chỉ vào lề.",
-		"“Anh vừa vượt đèn đỏ ở ngã tư. Cho xem giấy tờ xe.”",
-		"Biên bản: vượt đèn đỏ, phạt %s." % Game.fmt_money(FINES.red)])
+	pulled_over.emit(reason, FINES[reason], ["Tiếng còi rít. Một anh cảnh sát giơ gậy chỉ vào lề.", "“" + ContentStreet.POLICE_OPEN[reason] + "”"])
 	return true
 
+func on_red_light() -> bool:
+	return pull("red")
+
 func on_wrong_way() -> bool:
-	var p := _near_post()
-	if p.is_empty() or _cool > 0.0:
-		return false
-	_cool = 60.0
-	pulled_over.emit("wrong", FINES.wrong, [
-		"Cảnh sát ra hiệu dừng xe.",
-		"“Đường này một chiều. Biển to thế kia anh không thấy à?”",
-		"Biên bản: đi ngược chiều, phạt %s." % Game.fmt_money(FINES.wrong)])
-	return true
+	return pull("wrong")
 
 func _process(delta: float) -> void:
 	_cool = max(0.0, _cool - delta)

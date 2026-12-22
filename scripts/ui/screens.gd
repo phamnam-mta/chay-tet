@@ -176,7 +176,7 @@ func show_title(has_save: bool) -> void:
 	v.add_child(UIKit.button("Tôi đã đủ 18 tuổi, vào game mới", func(): show_intro(), 26))
 	var ai := UIKit.label("Chế độ hội thoại: " + {"artifact": "AI qua trang web", "proxy": "AI qua máy chủ", "offline": "câu viết sẵn (không có AI)"}.get(AI.mode, AI.mode), 15, UIKit.MUTED)
 	v.add_child(ai)
-	v.add_child(UIKit.label("Lái bằng WASD hoặc phím mũi tên · 1 2 3 chọn câu trả lời · T trò chuyện · P điện thoại · Tay cầm cũng dùng được.", 15, UIKit.MUTED))
+	v.add_child(UIKit.label("Lái bằng WASD hoặc phím mũi tên · 1 2 3 chọn câu trả lời · T trò chuyện · P điện thoại · H còi · Tay cầm cũng dùng được.", 15, UIKit.MUTED))
 
 func show_intro() -> void:
 	current = "intro"
@@ -515,6 +515,15 @@ func _shop_tab(offers: Array, can_end: bool) -> Control:
 			again.call(), 19)
 		b.disabled = owned or sold or Game.s.money < price
 		box.add_child(b)
+	var worn: float = 100.0 - Game.s.get("bike_hp", 100.0)
+	if worn >= 5.0:
+		var fix: int = int(ceil(worn * 0.4)) * 10000
+		var fb := UIKit.button("Sửa xe (còn %d%%)  ·  %s" % [int(100.0 - worn), Game.fmt_money(fix)], func():
+			Game.add_money(-fix, "Sửa xe")
+			Game.s.bike_hp = 100.0
+			again.call(), 19)
+		fb.disabled = Game.s.money < fix
+		box.add_child(fb)
 	if Game.s.rent_debt > 0:
 		var debt: int = Game.s.rent_debt
 		var rb := UIKit.button("Trả hết tiền nhà  ·  %s" % Game.fmt_money(debt), func():

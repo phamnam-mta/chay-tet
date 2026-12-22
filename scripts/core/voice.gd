@@ -10,6 +10,7 @@ var _web := false
 var _last_nav := ""
 var _player: AudioStreamPlayer
 var _nav_player: AudioStreamPlayer
+var _street_player: AudioStreamPlayer
 
 static func voice_key(who: String, ride: Dictionary) -> String:
 	## Nhân vật chính có giọng riêng; khách vãng lai theo kiểu khách và giới tính.
@@ -36,6 +37,8 @@ func _ready() -> void:
 	add_child(_player)
 	_nav_player = AudioStreamPlayer.new()
 	add_child(_nav_player)
+	_street_player = AudioStreamPlayer.new()
+	add_child(_street_player)
 	_web = OS.has_feature("web")
 	if not _web and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		var vs := DisplayServer.tts_get_voices_for_language("vi")
@@ -69,6 +72,13 @@ func speak(text: String, kind: String = "npc", who: String = "", raw: String = "
 		if kind == "nav":
 			DisplayServer.tts_stop()
 		DisplayServer.tts_speak(text, _vi_voice, 60, 1.0, 1.05 if kind == "nav" else 1.0)
+
+func street(key: String, text: String, dist: float) -> void:
+	## Người đi đường nói với vào; nhường cho khách nếu khách đang nói. Chỉ dùng tệp thu sẵn.
+	if not npc_enabled or _player.playing:
+		return
+	_street_player.volume_db = clampf(1.0 - dist * 0.5, -14.0, 1.0)
+	_play_clip(_street_player, clip_path(key, text))
 
 func clip_length() -> float:
 	## Độ dài tệp giọng đang phát, để chữ chạy khớp với tiếng; 0 nếu không có tệp.

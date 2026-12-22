@@ -34,6 +34,12 @@ func run() -> void:
 			_line(key, g.get("line_crash", "Trời ơi! Cẩn thận chứ!"))
 	for l in ["Rẽ trái.", "Rẽ phải.", "Sắp tới, rẽ trái.", "Sắp tới, rẽ phải.", "Đang tìm đường mới.", "Sắp đến nơi.", "Quay đầu xe."]:
 		_line("nav", l)
+	for vl in ContentStreet.voice_lines():
+		_line(vl[0], vl[1])
+	for c in ContentStreet.CRASHES:
+		if c.options.size() < 2: fail(c.id + ": ít lựa chọn")
+		for o in c.options:
+			if o.after.is_empty() or not o.has("fx"): fail(c.id + ": thiếu kết quả")
 	for t in ["khoa", "son"]:
 		for l in ["dat", "son"]:
 			Game.new_game()

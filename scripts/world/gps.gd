@@ -245,6 +245,37 @@ func _update_turns(c: Dictionary) -> void:
 		_announced["arrive"] = true
 		Voice.speak("Sắp đến nơi", "nav", "", "Sắp đến nơi.")
 
+func _to_right_lane(pts: Array[Vector3]) -> Array[Vector3]:
+	## Dời vạch dẫn từ tim đường sang làn bên phải (đường hai chiều); ở góc rẽ lấy giao điểm hai đoạn đã dời.
+	var clean: Array[Vector3] = []
+	for p in pts:
+		if clean.is_empty() or clean[-1].distance_to(p) > 0.5:
+			clean.append(p)
+	if clean.size() < 2:
+		return pts
+	var dirs: Array[Vector3] = []
+	var offs: Array[Vector3] = []
+	for i in clean.size() - 1:
+		var d := (clean[i + 1] - clean[i]).normalized()
+		var ne := map.nearest_edge((clean[i] + clean[i + 1]) * 0.5)
+		var off := 0.0
+		if ne.edge >= 0 and map.edges[ne.edge].oneway == 0 and map.edges[ne.edge].kind != CityMap.Kind.ALLEY:
+			off = CityMap.WIDTH[map.edges[ne.edge].kind] * 0.25
+		dirs.append(d)
+		offs.append(d.cross(Vector3.UP) * off)
+	var out: Array[Vector3] = [clean[0] + offs[0]]
+	for i in range(1, clean.size() - 1):
+		var a := clean[i] + offs[i - 1]
+		var b := clean[i] + offs[i]
+		var den := dirs[i - 1].x * dirs[i].z - dirs[i - 1].z * dirs[i].x
+		if absf(den) > 0.35:
+			var k := ((b.x - a.x) * dirs[i].z - (b.z - a.z) * dirs[i].x) / den
+			out.append(a + dirs[i - 1] * k)
+		else:
+			out.append(clean[i] + (offs[i - 1] + offs[i]) * 0.5)
+	out.append(clean[-1] + offs[-1])
+	return out
+
 func _rebuild_ribbon() -> void:
 	if route.size() < 2:
 		_ribbon.mesh = null
@@ -259,6 +290,7 @@ func _rebuild_ribbon() -> void:
 		pts.append(p)
 		if total > 380.0:
 			break
+	pts = _to_right_lane(pts)
 	var vacc := 0.0
 	var w := 1.1
 	for i in pts.size() - 1:
