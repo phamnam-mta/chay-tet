@@ -275,7 +275,9 @@ func tick(delta: float) -> void:
 			m.street.keep_clear.append(m.director.ride[k])
 	_rules(delta)
 
-const CAM_FINE := 150000      # phạt nguội, nhẹ hơn bị chốt dừng tận nơi
+const CAM_FINE := 30000       # phạt nguội: bằng khoảng một cuốc ngắn, đủ để ý chứ không làm hỏng cả ngày
+const CAM_FREE := 3           # số lần mỗi lỗi chỉ bị nhắc trong một ngày
+const CAM_MAX := 3            # một ngày phạt nguội nhiều nhất từng này lần
 var _side := 0
 var _side_edge := -1
 var _line_t := 0.0
@@ -297,7 +299,7 @@ func _on_jam(street: String) -> void:
 		m.director.ride.deadline += 3.0      # khách cũng thấy là tắc, không bắt lỗi chuyện ấy
 
 func _offend(kind: String, what: String) -> bool:
-	## Một lần phạm luật. Có chốt thì bị dừng xe (trả về true). Không có chốt: lần đầu trong ngày nhắc, từ lần sau camera ghi phạt nguội.
+	## Một lần phạm luật. Có chốt thì bị dừng xe (trả về true). Không có chốt: vài lần đầu trong ngày chỉ nhắc, cố tình mãi camera mới ghi, và mỗi ngày có trần.
 	if m.police.pull(kind):
 		return true
 	if Game.s.get("cam_day", -1) != Game.s.day:
@@ -305,14 +307,16 @@ func _offend(kind: String, what: String) -> bool:
 		Game.s.cam = {}
 	var n: int = int(Game.s.cam.get(kind, 0)) + 1
 	Game.s.cam[kind] = n
-	_kind(-1)
-	Game.add_rep(-1)
-	if n == 1:
+	var paid: int = int(Game.s.cam.get("paid", 0))
+	if n == CAM_FREE and paid < CAM_MAX:
 		m.hud.toast("%s! Lần sau camera ghi phạt nguội" % what, UIKit.RED)
-	elif Time.get_ticks_msec() - _cam_ms < 40000:
-		m.hud.toast("%s!" % what, UIKit.RED)      # vừa phạt xong thì chỉ nhắc
+	elif n < CAM_FREE or paid >= CAM_MAX or Time.get_ticks_msec() - _cam_ms < 40000:
+		m.hud.toast("%s!" % what, UIKit.GOLD)
 	else:
 		_cam_ms = Time.get_ticks_msec()
+		Game.s.cam.paid = paid + 1
+		_kind(-1)
+		Game.add_rep(-1)
 		_log("phạt nguội " + kind)
 		var e: int = m.map.nearest_edge(m.bike.position).edge
 		Game.add_money(-CAM_FINE, "Phạt nguội: " + what.to_lower())

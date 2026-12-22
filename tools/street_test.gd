@@ -185,7 +185,7 @@ func run() -> void:
 	# 9c. cắt ngang vạch liền: lần đầu nhắc, lần sau phạt nguội
 	Game.s.cam_day = -1
 	var cut_ok := []
-	for i in 2:
+	for i in 8:
 		m.streets._cam_ms = -100000
 		m.streets._line_cd = 0.0
 		reset(2.0, 6.0, 50.0); no_spawn()
@@ -196,7 +196,7 @@ func run() -> void:
 		await wait(0.3)
 		cut_ok.append(Game.s.money - mon)
 	var main_road: bool = m.map.edges[edge].kind == CityMap.Kind.MAIN
-	check("vạch liền: nhắc rồi phạt nguội", cut_ok == ([0, -150000] if main_road else [0, 0]), str(cut_ok))
+	check("vạch liền: nhắc ba lần, phạt nguội có trần", main_road and cut_ok == [0, 0, 0, -30000, -30000, -30000, 0, 0], str(cut_ok))
 
 	# 9d. tắc đường: hàng xe dồn lại, nhích chậm, bản đồ tô đỏ
 	reset(2.0, 0.0, 60.0)

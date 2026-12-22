@@ -8,7 +8,7 @@ signal pulled_over(reason: String, fine: int, lines: Array)
 
 const SEE_RANGE := 85.0
 const FINES := {"red": 800000, "wrong": 300000, "alcohol": 2000000,
-	"lane": 300000, "speed": 400000, "sidewalk": 300000, "line": 300000, "hit_run": 1500000}
+	"lane": 100000, "speed": 400000, "sidewalk": 100000, "line": 100000, "hit_run": 1500000}
 
 var map: CityMap
 var city: CityBuilder
