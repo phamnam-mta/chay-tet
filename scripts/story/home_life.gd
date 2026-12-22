@@ -90,6 +90,20 @@ static func scene(ev: Dictionary) -> Dictionary:
 			return {"view": "chat", "at": ["phong", room]}
 		"d6_flowers":
 			return {"view": "chat", "after": [["cho_hoa", {"act": "chon"}], ["phong", {"act": "noi", "dao": true}]]}
+		"d1_xuong", "d3_hang", "d5_hang2":
+			return {"view": "chat"}
+		"d5_medat":
+			return {"at": ["phong", {"act": "mi", "dao": dao, "bac": true, "son_anim": "eat"}]}
+		"d6_nga":
+			return {"at": ["vien", {}]}
+		"d6_boa", "d6_bob":
+			return {"view": "call", "at": ["que", {"who": "bo", "call": true}]}
+		"d6_luong":
+			return {"at": ["phong", room.merged({"dat_anim": "phone" if liar == "dat" else "talk", "son_anim": "phone" if liar == "son" else "laugh"})]}
+		"d6_sonve":
+			return {"at": ["ban_cong", {}]}
+		"d6_congan":
+			return {"at": ["phuong", {"cua": true}]}
 		"d6_room":
 			return {"at": ["phong", {"act": "noi", "dao": dao, "son_anim": "idle", "dat_anim": "idle"}]}
 	return {}

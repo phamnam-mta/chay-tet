@@ -149,6 +149,9 @@ func morning(done: Callable) -> void:
 		Chats.topic(x[0], x[1])
 		later(at, Chats.who(x[0]), Story.fill(x[2]))
 		at += 3.2
+	for x in ContentDeep.news():
+		later(at, x[0], Story.fill(x[1]))
+		at += 3.2
 	m.stage.open("phong", {"time": "sang", "dao": Game.s.items.has("dao")})
 	m.stage.pan([[0.0, 0], [4.2, 2], [8.5, 0]])
 	_enter()

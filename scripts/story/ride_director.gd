@@ -105,7 +105,8 @@ func _board() -> void:
 	hud.minimap.markers = [{"pos": ride.drop_pos, "color": UIKit.TEAL}]
 	if waypoint:
 		waypoint.show_drop(ride.drop_pos, ride.drop_label)
-	_stack = [[ride.beats, 0]]
+	var again := ContentDeep.memory(ride.get("char", ""))      # khách nhớ chuyến trước
+	_stack = [[([{"say": again}] if again != "" else []) + ride.beats, 0]]
 	_wait = {}
 	_busy = false
 	_prev_pos = bike.position
@@ -461,6 +462,7 @@ func _value(k: String) -> float:
 		"hour": return fmod(Game.s.clock, 1440.0) / 60.0
 		"rep": return float(Game.s.reputation)
 		"energy": return float(Game.s.energy)
+		"fines": return float(Game.s.fines)
 		"answers": return float(ride.get("stats", {}).get("answers", 0))
 	return float(Game.count(k))
 
@@ -615,6 +617,7 @@ func submit_chat(text: String) -> void:
 		"allowed_outcomes": ride.get("outcomes", ["none", "tip_small", "talk_more", "go_quiet"]),
 		"secrets_allowed": Story.secrets_allowed(ride),
 		"clues": ride.get("clues", []).map(func(c): return c.id),
+		"facts": ContentDeep.facts(ride.get("char", "")),
 	}
 	AI.ask(payload, func(res):
 		_ai_waiting = false
@@ -768,6 +771,9 @@ func _finish(kicked: bool = false) -> void:
 	Game.add_rep(1 if sc >= 70.0 else (-1 if sc < 40.0 else 0))
 	var res := {"ride": ride, "score": sc, "stars": stars, "fare": fare, "fee": fee, "tip": tip, "comment": Story.fill(comment),
 		"regular": became_regular, "components": components(), "kicked": kicked}
+	if key != "guest":
+		Game.s.last = Game.s.get("last", {})
+		Game.s.last[key] = {"crash": float(ride.stats.crash) > 0.0, "late": components().ontime < 85.0, "good": stars >= 4}
 	if ride.has("after"):
 		_apply(ride.after)
 	bike.near_stop = false

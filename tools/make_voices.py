@@ -26,6 +26,8 @@ V = {
  "son": ("Achird", "thanh niên 23 tuổi, giọng Hà Nội, mồm mép, nhanh, hay đùa"),
  "cuong": ("Algenib", "anh xe ôm 45 tuổi, giọng Hà Nội, to, hào sảng, vui vẻ"),
  "chohoa": ("Laomedeia", "cô bán hoa chợ Tết 50 tuổi, giọng Bắc, xởi lởi, đanh đá mà duyên"),
+ "medat": ("Gacrux", "phụ nữ nông thôn Bắc Bộ 58 tuổi, hiền, hóm hỉnh, nói chậm, ấm"),
+ "khoa": ("Enceladus", "thanh niên 21 tuổi, nói nhỏ, ngập ngừng, buồn"),
  "congan": ("Orus", "cảnh sát giao thông 40 tuổi, nghiêm, điềm tĩnh, dứt khoát"),
  "narr": ("Sulafat", "người phụ nữ 35 tuổi kể chuyện, giọng Hà Nội nhẹ, ấm, thủ thỉ"),
  "nav": ("Kore", "giọng chỉ đường nữ trẻ, rõ, ngắn gọn, giọng Hà Nội"),

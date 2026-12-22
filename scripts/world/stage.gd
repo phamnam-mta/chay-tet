@@ -590,6 +590,11 @@ func _phong(o: Dictionary) -> void:
 		if eat:
 			d.hold(-1.0, "bowl")
 			d.hold(1.0, "sticks")
+	if o.get("bac", false):
+		var b := _actor({"shirt": Color("#5b6e58"), "pants": Color("#2a2426"), "female": true, "hair": Color("#8a847c"), "scarf": true, "smile": true, "pose": "floor", "anim": "talk", "at": Vector3(0.22, 0, -0.95), "yaw": 0.1})
+		b.hold(1.0, "sticks")
+		for k in 3:
+			_ball(Vector3(-0.28 + k * 0.1, 0.03, 0.2), 0.045, Color("#f3d79a"), Vector3(1, 1.2, 1))
 	if o.get("son", true):
 		var s := _actor({"shirt": SON, "pose": "floor", "anim": o.get("son_anim", "phone"), "at": Vector3(-0.55, 0.0, -0.62), "yaw": 0.45, "hair": Color("#5b3a22")})
 		if s.anim == "phone":
@@ -864,6 +869,10 @@ func _que(o: Dictionary) -> void:
 		_actor({"at": Vector3(-0.72, 0, -1.0), "pose": "stool", "anim": "cough", "shirt": Color("#54616b"), "hair": Color("#8c8780"), "yaw": 0.4})
 		_stool(Vector3(-0.72, 0, -1.0), Color("#8a6a4a"))
 		_shots = [[Vector3(0.0, 1.12, 1.75), Vector3(0.0, 0.92, 0.0), 48.0]]
+	elif o.who == "bo":
+		_actor({"at": Vector3(0, 0.0, 0.0), "pose": "stool", "anim": "talk", "yaw": 0.08, "shirt": Color("#cfc8b8") if south else Color("#54616b"), "pants": Color("#2a2426"), "hair": Color("#8c8780")})
+		_stool(Vector3(0, 0, 0), Color("#8a6a4a"))
+		_shots = [[Vector3(0.05, 1.12, 1.35), Vector3(0.0, 0.95, 0.0), 46.0]]
 	else:
 		# về tới nhà
 		_actor({"at": Vector3(-0.15, 0, -0.45), "anim": "wave", "yaw": 0.1}.merged(mom))
@@ -872,6 +881,8 @@ func _que(o: Dictionary) -> void:
 		_me({"at": Vector3(0.62, 0, 0.95), "yaw": PI + 0.35, "anim": "idle"})
 		_box(Vector3(0.62, 0.95, 1.18), Vector3(0.36, 0.46, 0.2), Color("#2c4a78"))
 		_dao(Vector3(-1.7, 0, -0.9), 1.6, 60)
+		if Game.flag("bring_son"):
+			_actor({"at": Vector3(1.25, 0, 0.55), "yaw": PI + 0.75, "shirt": SON, "hair": Color("#5b3a22"), "anim": "wave"})
 		_shots = [[Vector3(-0.3, 1.6, 2.6), Vector3(0, 0.95, -0.3), 50.0]]
 	_air(Color("#2a1c14"), Color("#c9a888"), 0.5)
 	_spot(Vector3(-1.2, 2.6, 1.8), Vector3(0, 0.8, 0), Color("#ffe2b8"), 4.5, 6.0, 42.0)
@@ -1075,3 +1086,143 @@ func _fall_curve() -> Curve:
 	c.add_point(Vector2(0.6, 0.8))
 	c.add_point(Vector2(1, 0))
 	return c
+
+# ------------------------------------------------------------------ các kết riêng
+func _vien(_o: Dictionary) -> void:
+	## Phòng bệnh: mình nằm giường, bạn cùng phòng ngồi cạnh.
+	StageActor.tex = "gach"
+	_box(Vector3(0, -0.05, 0.4), Vector3(5.6, 0.1, 5.0), Color("#c8d2cf"))
+	StageActor.tex = "vua"
+	_box(Vector3(0, 1.4, -1.9), Vector3(5.6, 2.8, 0.1), Color("#dfe8e2"))
+	_box(Vector3(-2.8, 1.4, 0.4), Vector3(0.1, 2.8, 5.0), Color("#d3ded8"))
+	_box(Vector3(2.8, 1.4, 0.4), Vector3(0.1, 2.8, 5.0), Color("#d3ded8"))
+	StageActor.tex = ""
+	_box(Vector3(0, 0.5, -1.84), Vector3(5.6, 1.0, 0.02), Color("#8fbcae"))
+	_box(Vector3(1.5, 1.75, -1.83), Vector3(1.1, 0.95, 0.03), Color("#2a3558"), 0.5)
+	for x in [-1.3, 1.45]:      # hai giường
+		_box(Vector3(x, 0.42, -0.7), Vector3(0.95, 0.08, 2.05), Color("#e6ebee"))
+		_soft(Vector3(x, 0.52, -0.7), Vector3(0.9, 0.14, 2.0), Color("#f4f6f6"))
+		_box(Vector3(x, 0.72, -1.72), Vector3(0.95, 0.65, 0.05), Color("#b8c4ca"))
+		for q in [Vector3(-0.42, 0.2, -0.95), Vector3(0.42, 0.2, -0.95), Vector3(-0.42, 0.2, 0.95), Vector3(0.42, 0.2, 0.95)]:
+			_cyl(Vector3(x, 0, -0.7) + q, 0.022, 0.4, Color("#9aa6ad"))
+	var a := _sleeper(Vector3(0, 0.6, 0), Color("#a9c6d8"), Color("#e9efe9"))
+	a.position = Vector3(-1.3, 0.58, 0.16)
+	a.rotation.y = 0.0
+	_cyl(Vector3(-0.65, 1.0, -1.3), 0.015, 2.0, Color("#9aa6ad"))      # cọc truyền
+	_soft(Vector3(-0.65, 1.85, -1.3), Vector3(0.14, 0.24, 0.06), Color("#dff0f7"))
+	StageActor.limb(_set, Vector3(-0.65, 1.72, -1.3), Vector3(-1.0, 0.72, -1.0), 0.006, Color("#cfe4ee"))
+	_table(Vector3(-0.35, 0, -0.55), Vector2(0.42, 0.42), 0.62, Color("#cfd6d8"))
+	_cyl(Vector3(-0.35, 0.75, -0.55), 0.08, 0.2, Color("#d6553a"))
+	_dao(Vector3(0.1, 0.0, -1.55), 1.1, 34)
+	for q in [["dat", DAT, Vector3(-0.1, 0, -0.05), -1.35, Color("#1d1917")], ["son", SON, Vector3(-0.35, 0, 0.75), -2.2, Color("#5b3a22")]]:
+		_stool(q[2], Color("#2c7bd6"))
+		_join(q[0], _actor({"shirt": q[1], "pose": "stool", "at": q[2], "yaw": q[3], "anim": "talk" if q[0] == "dat" else "idle", "hair": q[4]}))
+	_air(Color("#1a2230"), Color("#b9c8d6"), 0.5)
+	_spot(Vector3(-0.2, 2.7, 0.6), Vector3(-0.8, 0.4, -0.6), Color("#f1f7ff"), 4.6, 6.0, 62.0)
+	_omni(Vector3(1.2, 2.0, 1.2), Color("#dfeaff"), 0.8, 4.5)
+	_shots = [[Vector3(1.0, 1.95, 1.9), Vector3(-0.85, 0.65, -0.65), 47.0]]
+
+func _phuong(o: Dictionary) -> void:
+	## Phòng trực công an phường; o.cua: hai anh công an đứng ngoài hành lang khu trọ.
+	var blue := Color("#3b5a3c")      # sắc phục
+	if o.get("cua", false):
+		_box(Vector3(0, -0.05, 0), Vector3(7, 0.1, 3.4), Color("#8d8a84"))
+		StageActor.tex = "vua"
+		_box(Vector3(0, 1.4, -1.5), Vector3(7, 2.8, 0.1), Color("#c3ccb8"))
+		StageActor.tex = "go"
+		for x in [-2.4, 0.5, 2.9]:
+			_box(Vector3(x, 1.02, -1.43), Vector3(0.9, 2.04, 0.06), Color("#5e4a38"))
+		StageActor.tex = ""
+		_text(Vector3(0.5, 1.7, -1.38), "204", 26, Color("#f4efe0"))
+		for q in [Vector3(-0.35, 0, 0.0), Vector3(-1.05, 0, 0.12)]:
+			var c := _actor({"shirt": blue, "pants": blue.darkened(0.15), "at": q, "yaw": 1.35, "anim": "talk" if q.x > -0.5 else "idle"})
+			_ball(c.head.global_position - global_position + Vector3(0, 0.3, 0), 0.17, blue.darkened(0.2), Vector3(1, 0.32, 1.05))
+		_me({"at": Vector3(0.62, 0, -0.35), "yaw": -1.2, "shirt": Color("#efe9da"), "long_sleeve": false})
+		_air(Color("#0d1120"), Color("#6c78a0"), 0.45)
+		_spot(Vector3(0.0, 2.7, 0.8), Vector3(0, 0.8, -0.3), Color("#ffe2b0"), 5.0, 6.0, 52.0)
+		_shots = [[Vector3(0.2, 1.55, 2.9), Vector3(-0.1, 1.0, -0.2), 46.0]]
+		return
+	StageActor.tex = "gach"
+	_box(Vector3(0, -0.05, 0.4), Vector3(5.0, 0.1, 4.6), Color("#b9a98e"))
+	StageActor.tex = "vua"
+	_box(Vector3(0, 1.4, -1.8), Vector3(5.0, 2.8, 0.1), Color("#ece3c8"))
+	_box(Vector3(-2.5, 1.4, 0.4), Vector3(0.1, 2.8, 4.6), Color("#e2d8bb"))
+	_box(Vector3(2.5, 1.4, 0.4), Vector3(0.1, 2.8, 4.6), Color("#e2d8bb"))
+	StageActor.tex = ""
+	_box(Vector3(1.35, 1.7, -1.73), Vector3(0.95, 1.0, 0.03), Color("#2a3558"), 0.5)
+	_box(Vector3(-0.4, 1.8, -1.73), Vector3(1.5, 0.3, 0.02), Color("#b3272d"))
+	_text(Vector3(-0.4, 1.8, -1.71), "PHÒNG TRỰC BAN", 24, Color("#ffe08a"))
+	_table(Vector3(0, 0, -0.35), Vector2(1.5, 0.7), 0.74, Color("#8a6238"))
+	_box(Vector3(-0.35, 0.76, -0.3), Vector3(0.22, 0.012, 0.3), Color("#f7f4ea"))
+	_box(Vector3(0.42, 0.79, -0.3), Vector3(0.17, 0.07, 0.17), Color("#3f7a35"))
+	_box(Vector3(0.42, 0.79, -0.3), Vector3(0.175, 0.072, 0.02), Color("#e6d9a4"))
+	_cyl(Vector3(0.12, 0.82, -0.45), 0.035, 0.1, Color("#e9e4d6"))
+	_stool(Vector3(0, 0, -1.05), Color("#6b5a48"))
+	_join("ca", _actor({"shirt": blue, "pants": blue.darkened(0.15), "pose": "stool", "at": Vector3(0, 0.08, -1.05), "anim": "talk"}))
+	_stool(Vector3(-0.35, 0, 0.45), Color("#6b5a48"))
+	_join("me", _me({"pose": "stool", "at": Vector3(-0.35, 0.08, 0.45), "yaw": PI - 0.35, "anim": "idle"}))
+	_dao(Vector3(2.0, 0, -1.3), 1.4, 46)
+	_air(Color("#1a1620"), Color("#c9bfa8"), 0.45)
+	_spot(Vector3(0, 2.7, 0.4), Vector3(0, 0.6, -0.5), Color("#fff1d0"), 5.0, 6.0, 60.0)
+	_shots = [[Vector3(1.5, 1.6, 2.2), Vector3(-0.05, 0.9, -0.5), 46.0]]
+
+func _bai_giua(o: Dictionary) -> void:
+	## Nhà nổi bà Lựu ở bãi giữa, dưới bóng cầu Long Biên, đêm giao thừa.
+	_box(Vector3(0, -0.45, -16), Vector3(90, 0.1, 40), Color("#16223c"))
+	StageActor.tex = "go"
+	_box(Vector3(0, -0.05, 0.3), Vector3(5.2, 0.12, 4.2), Color("#8a6a48"))
+	for x in [-2.4, 2.4]:
+		_cyl(Vector3(x, 1.15, -1.5), 0.05, 2.4, Color("#6b4e34"))
+	_box(Vector3(0, 2.4, -0.7), Vector3(5.4, 0.08, 2.2), Color("#75593c"))
+	StageActor.tex = ""
+	for k in 13:      # cầu Long Biên phía xa
+		var x := -30.0 + k * 5.0
+		_box(Vector3(x, 4.2, -26), Vector3(5.0, 0.28, 0.5), Color("#2c3246"))
+		StageActor.limb(_set, Vector3(x - 2.5, 4.3, -26), Vector3(x, 7.4 if k % 3 == 1 else 5.8, -26), 0.12, Color("#2c3246"))
+		StageActor.limb(_set, Vector3(x, 7.4 if k % 3 == 1 else 5.8, -26), Vector3(x + 2.5, 4.3, -26), 0.12, Color("#2c3246"))
+		_ball(Vector3(x, 4.7, -25.6), 0.09, Color("#ffce7a"), Vector3.ONE, 4.0)
+		if k % 3 == 0:
+			_box(Vector3(x, 1.8, -26), Vector3(1.0, 4.8, 1.2), Color("#262b3c"))
+	_table(Vector3(0, 0, 0), Vector2(1.0, 0.75), 0.32, Color("#9a734c"))
+	_cyl(Vector3(0, 0.42, -0.02), 0.19, 0.18, Color("#8d9498"))
+	_ball(Vector3(0, 0.5, -0.02), 0.17, Color("#6f8f3a"), Vector3(1, 0.22, 1))
+	_steam(Vector3(0, 0.6, -0.02), 1.6)
+	for q in [Vector3(-0.32, 0.36, 0.18), Vector3(0.32, 0.36, 0.18), Vector3(0.34, 0.36, -0.22)]:
+		_bowl(q, Color("#7d9a44"), 0.085)
+	_join("lua", _actor({"shirt": Color("#6b4f3a"), "pants": Color("#2a2426"), "female": true, "scarf": true, "smile": true, "hair": Color("#d5d1c8"), "pose": "floor", "at": Vector3(0.05, 0.02, -0.8), "anim": "talk", "size": 0.94}))
+	var m := _me({"pose": "floor", "at": Vector3(-0.85, 0.02, 0.15), "yaw": 1.25, "anim": "eat"})
+	m.hold(-1.0, "bowl")
+	m.hold(1.0, "sticks")
+	_join("me", m)
+	if o.get("viet", false):
+		var v := _actor({"shirt": Color("#1f3d5c"), "hair": Color("#6e6862"), "pose": "floor", "at": Vector3(0.88, 0.02, 0.0), "yaw": -1.25, "anim": "eat"})
+		v.hold(-1.0, "bowl")
+		_join("viet", v)
+	_ball(Vector3(0.9, 2.0, -0.9), 0.09, Color("#ffcf8e"), Vector3.ONE, 5.0)
+	var glow := _omni(Vector3(0, 6, -8), Color.WHITE, 0.0, 18.0)
+	var bursts: Array = []
+	for k in 3:
+		var c: Color = [Color("#ff5a4a"), Color("#ffd24a"), Color("#5ad7ff")][k]
+		var dots: Array = []
+		for i in 26:
+			dots.append(_ball(Vector3(0, -50, 0), 0.13, c, Vector3.ONE, 5.0))
+		bursts.append({"dots": dots, "c": c, "at": Vector3(-9 + k * 8.0, 12.0 + k % 2 * 2.5, -30)})
+	_ticks.append(func(t, _d):
+		glow.light_energy *= 0.96
+		for k in 3:
+			var u := fmod(t + k * 1.3, 3.9)
+			var b: Dictionary = bursts[k]
+			if u < 0.05:
+				glow.light_color = b.c
+				glow.light_energy = 1.6
+			for i in 26:
+				var n: MeshInstance3D = b.dots[i]
+				var a := i * 2.399
+				var y := 1.0 - 2.0 * (i + 0.5) / 26.0
+				var rr := sqrt(1.0 - y * y)
+				n.visible = u < 1.8
+				n.position = b.at + Vector3(cos(a) * rr, y, sin(a) * rr) * 4.2 * (1.0 - exp(-u * 2.6)) - Vector3(0, u * u * 0.7, 0)
+				n.scale = Vector3.ONE * maxf(0.05, 1.0 - u / 1.8))
+	_air(Color("#0c1226"), Color("#6a78aa"), 0.5)
+	_spot(Vector3(1.0, 2.3, 0.4), Vector3(0, 0.3, -0.1), Color("#ffc57a"), 6.0, 5.0, 60.0)
+	_shots = [[Vector3(0.55, 1.35, 3.0), Vector3(0, 0.95, -1.2), 50.0]]

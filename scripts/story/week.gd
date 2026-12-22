@@ -138,8 +138,8 @@ static func _all_events() -> Array:
 			{"t": "“Năm nay chắc anh không về được.”", "fx": {"rel": {"me": -3}, "flag": "told_not_home"}, "after": ["Nó im lặng, rồi bảo: “Thế anh gọi video lúc giao thừa nhé.”"]},
 		]})
 	evs.append({"id": "d5_job", "day": 5, "phase": "toi", "at": "end", "req": "liar_job && hung_reunite_try", "title": "Tin nhắn",
-		"lines": ["Ông Hưng nhắn: “Công ty tôi cần người kho. Ra Giêng bảo bạn cậu đến gặp phòng nhân sự. Nói là người quen của tôi.”"],
-		"options": [{"t": "Chuyển tin cho %s." % L, "fx": {"flag": "liar_job_ok", "rel": {_liar(): 10}, "history": "Ông Hưng nhận %s vào làm ra Giêng." % L}, "after": ["%s đọc xong, đứng dậy đi rửa mặt hai lần." % L]}]})
+		"lines": ["Ông Hưng nhắn: “Chỗ bạn cũ của tôi cần người trông kho, trả lương đúng ngày. Ra Giêng bảo bạn cậu đến gặp họ, nói là người quen của tôi.”"],
+		"options": [{"t": "Chuyển tin cho %s." % L, "fx": {"flag": "liar_job_ok", "rel": {_liar(): 10}, "history": "Ông Hưng giới thiệu việc cho %s ra Giêng." % L}, "after": ["%s đọc xong, đứng dậy đi rửa mặt hai lần." % L]}]})
 	# ---------------------------------------------------------------- ngày 6
 	evs.append({"id": "d6_flowers", "day": 6, "phase": "chieu", "at": "start", "title": "Tin nhắn nhóm “Phòng 204”",
 		"lines": ["Đạt: “Chiều nay đi chợ hoa không? Mua cành đào cho phòng. Năm nay phòng mình phải có đào.”"],
@@ -154,7 +154,8 @@ static func _all_events() -> Array:
 			{"t": "Trả hết tiền nhà cho cô chủ.", "if": "rent>0 && money>=rent", "fx": {"rent": true}, "after": ["Cô chủ trọ đếm tiền, rút lại một tờ năm mươi nghìn đưa bạn: “Lì xì sớm.”"]},
 			{"t": "Đi ngủ.", "fx": {}},
 		]})
-	return evs
+	var deep := ContentDeep.events(L, _liar())
+	return deep.filter(func(e): return e.has("first")) + evs + deep.filter(func(e): return not e.has("first"))
 
 # ------------------------------------------------------------------ phần kết
 static func ending() -> Dictionary:
@@ -168,8 +169,13 @@ static func ending() -> Dictionary:
 		if pr.get(k, false):
 			kept += 1
 	var roommates: int = int(Game.s.rel.get("dat", 0)) + int(Game.s.rel.get("son", 0))
-	if pr.get("ve", false):
-		title = "Về nhà"
+	var sp := ContentDeep.special_ending()
+	if not sp.is_empty():
+		title = sp.title
+		scenes = sp.scenes
+		lines = sp.lines
+	elif pr.get("ve", false):
+		title = "Về nhà, thêm một người" if Game.flag("bring_son") else "Về nhà"
 		var home: String = Story.home_name()
 		var on_road := Hometowns.eve_on_road(home)
 		lines.append("Chuyến xe khách cuối cùng về %s rời bến %s lúc bốn giờ chiều. Bạn ngủ gục vào cửa kính, mũ bảo hiểm ôm trong lòng." % [home, Hometowns.station(home)])
@@ -187,7 +193,7 @@ static func ending() -> Dictionary:
 			lines.append(("Bữa cơm đầu năm" if on_road else "Giao thừa") + ", {bo} rót cho bạn chén rượu đầu tiên: “Xe ôm cũng là nghề. {Bo} chạy xe thồ mười năm đấy thôi.”")
 		elif Game.flag("mom_lie"):
 			lines.append("{Me} hỏi chuyện xưởng may. Bạn nói dối thêm một lần nữa, rồi tự hứa là lần cuối.")
-	elif roommates >= 45 or Game.s.items.has("dao"):
+	elif roommates >= 45 or Game.s.items.has("dao") or Game.flag("o_lai_son"):
 		title = "Giao thừa ở phòng 204"
 		scenes = [["phong", {"act": "tet", "dao": true}]]
 		lines.append("Bạn không về quê. Ba đứa ngồi quanh cành đào nhỏ, nồi bánh chưng nấu bằng bếp ga mini mất mười tiếng.")
@@ -201,6 +207,10 @@ static func ending() -> Dictionary:
 		scenes = [["phao_hoa", {}]]
 		lines.append("Bạn không về được. Đêm ba mươi, bạn vẫn bật app. Phố vắng, khách toàn người đi xem pháo hoa.")
 		lines.append("Mười hai giờ, bạn dừng xe trên một con phố gần Hồ Gươm. Pháo hoa nổ, ai cũng ngẩng lên. Bạn gọi video về nhà, nói to hơn tiếng pháo.")
+	if sp.is_empty() and title != "Giao thừa trên đường":
+		for x in ContentDeep.MORE:
+			if (x[1] == null or x[1] == pr.get("ve", false)) and Game.flag(x[0]):
+				lines.append(x[2])
 	if Game.s.rent_debt > 0:
 		var chu: String = "Ra Giêng trả cũng được, ăn Tết đi đã." if int(Game.s.rel.get("chu", 10)) >= 0 else "Mùng sáu cô lên thu. Cô không muốn phải nhắc nữa đâu."
 		lines.append("Bạn còn nợ chủ trọ %s. Cô nhắn: “%s”" % [Game.fmt_money(Game.s.rent_debt), chu])
@@ -208,6 +218,9 @@ static func ending() -> Dictionary:
 		lines.append("Tiền nhà đã trả đủ.")
 	if Game.s.money < 0:
 		lines.append("Ví của bạn âm %s. Năm mới bắt đầu bằng một khoản nợ." % Game.fmt_money(-Game.s.money))
+	lines.append(ContentDeep.trade_line())
+	if ContentDeep.truths() >= 3:
+		lines.append(ContentDeep.THEME)
 	# ------------------------- những người bạn đã chở
 	var epi: Array = []
 	if f.call("hung_happy"):
@@ -222,7 +235,7 @@ static func ending() -> Dictionary:
 		epi.append("Linh về Cao Bằng, kể hết với mẹ. Ra Giêng cô đi học lại lớp kế toán buổi tối.")
 	elif f.call("linh_fled"):
 		epi.append("Linh về quê. Số …6868 vẫn nhắn tin cho cô mỗi tuần. Bạn không biết cô có trả lời không.")
-	elif Game.s.encounters.get("linh", 0) > 0:
+	elif Game.s.encounters.get("linh", 0) > 0 and not f.call("linh_told"):
 		epi.append("Bạn không gặp lại Linh. Quán lẩu nói cô đã nghỉ.")
 	if f.call("lua_reunion"):
 		epi.append("Năm nay nồi canh cua rau đay ở bãi giữa sông có người ăn. Anh Việt ở lại đến rằm tháng Giêng.")
@@ -235,10 +248,10 @@ static func ending() -> Dictionary:
 	elif Game.s.encounters.get("hanh", 0) > 0:
 		epi.append("Bạn không biết chị Hạnh giờ ra sao. Có lần bạn chạy qua ngõ ấy, cửa nhà đóng.")
 	if f.call("t_reported"):
-		epi.append("Đường dây cho vay của “T.” bị triệt phá ngày 28 Tết. Mười chín người được xóa nợ.")
+		epi.append("Đường dây cho vay của “T.” bị triệt phá ngay trước giao thừa. Mười chín người được xóa nợ.")
 	if f.call("khoa_home"):
 		epi.append("Khoa về Thái Bình với mẹ. Cô Mai gửi cho bạn một con gà luộc qua xe khách, kèm tờ giấy: “Cảm ơn cháu.”")
-	elif f.call("mai_met"):
+	elif f.call("mai_met") and not f.call("khoa_self"):
 		epi.append("Cô Mai về quê một mình. Bánh chưng để ở phòng trọ của Khoa vẫn chưa ai bóc.")
 	if Game.s.roles.get("t_link", "") == "son" and f.call("son_t_known"):
 		if f.call("t_reported"):
@@ -264,15 +277,14 @@ static func ending() -> Dictionary:
 		epi.append("Sơn mất việc giáp Tết vì đi trễ. Ra Giêng nó xin chỗ mới, lần này đặt liền bốn cái báo thức.")
 	var L := _liar_name()
 	if f.call("liar_job_ok"):
-		epi.append("%s đi làm ở kho công ty ông Hưng từ mùng 8. Lần này đi làm thật, về giày dính đầy bụi." % L)
+		epi.append("%s đi làm ở cái kho ông Hưng giới thiệu từ mùng 8. Lần này đi làm thật, về giày dính đầy bụi." % L)
 	elif f.call("liar_helped"):
 		epi.append("%s gửi tiền về nhà, rồi gọi điện nói thật với bố mẹ. Không ai mắng cả." % L)
 	elif f.call("liar_truth"):
 		epi.append("%s vẫn đi tìm việc. Ít nhất trong phòng 204 không còn ai phải giả vờ." % L)
-	var branches := 0
-	for k in ["hung_reunite_try", "t_reported", "lua_reunion", "hanh_safe", "liar_truth", "thang_reveal"]:
-		if f.call(k):
-			branches += 1
-	var summary := "Bảy ngày: %d cuốc, kiếm %s, giúp %d người, %d khách quen, sao trung bình %.2f. Mở %d/6 câu chuyện ẩn." % [
-		Game.s.rides, Game.fmt_money(Game.s.earned_total), Game.s.helped, Game.s.regulars.size(), Game.stars(), branches]
+	for x in ContentDeep.EPI:
+		if Story.cond(x[0]):
+			epi.append(x[1])
+	var summary := "Bảy ngày: %d cuốc, kiếm %s, giúp %d người, %d khách quen, sao trung bình %.2f." % [
+		Game.s.rides, Game.fmt_money(Game.s.earned_total), Game.s.helped, Game.s.regulars.size(), Game.stars()]
 	return {"title": title, "scenes": scenes, "lines": Story.fill_list(lines), "epilogue": Story.fill_list(epi), "summary": summary}

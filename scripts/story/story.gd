@@ -22,7 +22,8 @@ func _ready() -> void:
 	rng.randomize()
 	_chars = Content.CHARS.duplicate()
 	_chars.merge(ContentWeek.CHARS)
-	_encounters = Content.ENCOUNTERS + ContentWeek.ENCOUNTERS
+	_chars.merge(ContentDeep.CHARS)
+	_encounters = Content.ENCOUNTERS + ContentWeek.ENCOUNTERS + ContentDeep.ENCOUNTERS
 	_guests = Content.GUESTS + ContentWeek.GUESTS
 
 func chars() -> Dictionary:

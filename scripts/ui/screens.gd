@@ -277,6 +277,10 @@ func show_chat(title: String, msgs: Array, options: Array, cb: Callable) -> void
 	var told: Array = []
 	for x in msgs:
 		var b := _bubble(x[1], x[0], false, 20)
+		if x[0] == "":      # lời dẫn, không phải tin nhắn
+			b[1].get_parent().add_theme_stylebox_override("panel", UIKit.box(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0, 8))
+			b[1].add_theme_color_override("font_color", UIKit.GOLD.lerp(UIKit.MUTED, 0.6))
+			b[1].custom_minimum_size.x = 470
 		lv.add_child(b[0])
 		b[0].visible = false
 		b[1].set_meta("bubble", b[0])

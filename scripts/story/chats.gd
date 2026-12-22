@@ -137,6 +137,8 @@ static func facts(k: String) -> Array:
 			out.append("Quê ở %s." % s.home)
 			out.append("Mẹ đã biết con chạy xe ôm." if Game.flag("mom_truth") else "Mẹ vẫn tưởng con làm ở xưởng may, chưa biết con chạy xe ôm.")
 			out.append("Bố vừa đi khám, viêm phế quản nhẹ, đang uống thuốc." if Game.flag("bo_kham") else "Bố ho lâu ngày mà chưa chịu đi khám.")
+			if Game.flag("bo_biet"): out.append("Bố con vừa gọi video, bố biết con chạy xe ôm từ lâu và không trách.")
+			if Game.flag("bring_son"): out.append("Con sẽ đưa Sơn, bạn cùng phòng, về quê ăn Tết cùng.")
 			if s.promises.get("ve", false): out.append("Con đã mua vé xe về quê.")
 			elif Game.flag("told_not_home"): out.append("Con đã báo chắc năm nay không về được.")
 		"chu":
@@ -146,6 +148,10 @@ static func facts(k: String) -> Array:
 		_:
 			out.append("Ba đứa ở chung phòng 204, 12 mét vuông, ba cái đệm.")
 			if Game.flag("went_tatnien"): out.append("Ba đứa đã đi ăn lẩu dê tất niên cùng nhau hôm 25.")
+			if Game.flag("medat_met"): out.append("Mẹ Đạt vừa lên Hà Nội khám mắt, người lái đã đi đón bà.")
+			if Game.flag("luong_ve"): out.append("Khoản lương bị nợ của bạn cùng phòng vừa được trả, nhờ hồ sơ của ông Hưng.")
+			if Game.flag("son_dated"): out.append("Sơn vừa gặp người yêu là Thảo lần đầu ở Hồ Gươm, " + ("đã nói thật mình chỉ là người giao hàng; Thảo hóa ra là phụ xe buýt." if Game.flag("son_gf_true") else "vẫn nói mình là trưởng phòng giao nhận."))
+			if Game.flag("bring_son"): out.append("Sơn sẽ về quê người lái ăn Tết.")
 			if "dao" in s.items: out.append("Phòng vừa có một cành đào nhỏ cắm trong chai nước mắm.")
 			if k == "son":
 				if int(s.get("son_woken", 0)) > 0: out.append("Người lái đã gọi Sơn dậy đi làm %d buổi sáng." % int(s.son_woken))

@@ -4,7 +4,7 @@ extends RefCounted
 ## số tiền hoặc tên quê thay đổi theo từng người chơi (đọc bản gọn không có số, chữ vẫn hiện đủ).
 
 const KEY := "narr"
-const INTRO := "Hai mươi ba tháng Chạp. Bạn chạy xe ôm công nghệ ở Hà Nội đã hai năm, ở trọ Triều Khúc với Đạt và Sơn. Tiền nhà tháng này còn nợ. Vé xe về quê chưa mua."
+const INTRO := "Hai mươi ba tháng Chạp. Bạn lên Hà Nội hai năm, ngày đứng chuyền may, tối chạy thêm xe ôm. Tháng mười xưởng đóng cửa, bạn chạy xe cả ngày. Tiền nhà còn nợ, vé về quê chưa mua. Và ở nhà, chưa ai biết chuyện cái xưởng."
 const FIXED := {
 	"dawn": "Sáng sớm. Khu trọ Triều Khúc còn ướt sương. Đạt đã đi làm, Sơn còn ngủ, chân thò ra khỏi chăn.",
 	"help1": "Lái bằng WASD hoặc phím mũi tên. Nhận cuốc xong, đi theo vạch xanh tới cột sáng vàng: khách đứng đó vẫy tay. Dừng trong vòng tròn là khách tự lên xe.",

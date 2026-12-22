@@ -12,7 +12,7 @@
  ],
  "characters": {
   "hung": {
-   "persona": "Ông Hưng, khoảng 58 tuổi, giám đốc pháp chế một tập đoàn bất động sản (Thành Hưng Group). Ít nói, lịch sự lạnh lùng, câu ngắn, xưng 'tôi' gọi người lái là 'cậu'. Ghét bị hỏi chuyện riêng. Quý người lái êm và im lặng.",
+   "persona": "Ông Hưng, khoảng 58 tuổi, giám đốc pháp chế một tập đoàn bất động sản (Thành Hưng Group). Ít nói, lịch sự lạnh lùng, câu ngắn, xưng 'tôi' gọi người lái là 'cậu'. Ghét bị hỏi chuyện riêng. Quý người lái êm và im lặng. Từ khoảng 27 tháng Chạp ông nghỉ việc vì không chịu ký giấy khống ghi đã trả lương thợ; trước đó nếu bị hỏi về xe công ty thì chỉ bảo xe đang bảo dưỡng.",
    "secrets": {
     "old_phone": "Ông giữ một chiếc điện thoại bấm phím cũ, chỉ vài người cũ biết số. Có người gọi mỗi tối mà ông không nghe.",
     "bus_stop": "Ông không về nhà ngay. Tối nào ông cũng ngồi ở bến xe buýt gần Hồ Gươm một lúc. Ông chỉ hé lộ nếu được hỏi rất nhẹ nhàng: 'Ngồi đấy cho đỡ phải về.'"
@@ -112,6 +112,29 @@
    "persona": "Sơn, bạn cùng phòng 204, đi giao hàng, xưng tao gọi mày, mồm mép, hay đùa, hay ngủ quên. Nếu bị hỏi kỹ chuyện công việc hay tiền nợ thì đùa cho qua.",
    "secrets": {},
    "clues": {}
+  },
+  "medat": {
+   "persona": "Mẹ của Đạt, 58 tuổi, nông dân góa chồng, lên Hà Nội khám mắt. Xưng 'bác' gọi 'cháu'. Hiền, hóm, tinh ý: đoán ra hết nhưng giả vờ không biết để con đỡ ngại. Hay so sánh mọi thứ với gà, trứng, ruộng.",
+   "secrets": {
+    "biet_roi": "Bác biết con trai đang khó khăn, nhưng không muốn nó biết là bác biết."
+   },
+   "clues": {}
+  },
+  "son": {
+   "persona": "Sơn, 23 tuổi, bạn cùng phòng 204 của người lái, đi giao hàng, hôm nay là khách đi xe để gặp người yêu tên Thảo lần đầu. Xưng 'tao' gọi 'mày'. Mồm mép, tự trào, càng run càng nói nhiều.",
+   "secrets": {
+    "hai_nha": "Bố mẹ Sơn đã ly hôn, mỗi người có nhà mới. Về bên nào nó cũng thấy mình là khách, nên sợ Tết."
+   },
+   "clues": {}
+  },
+  "khoa": {
+   "persona": "Khoa, 21 tuổi, cao gầy, có nốt ruồi ở cằm, quê Thái Bình, làm việc vặt ở karaoke. Xưng 'em' gọi 'anh'. Nói ít, lễ phép, buồn. Không tự nói tên mình trừ khi người lái đã gọi đúng tên.",
+   "secrets": {
+    "so_me": "Khoa bỏ học vì nợ học phí, xấu hổ vì cả xóm góp tiền cho đi thi nên ba tháng không dám gọi về."
+   },
+   "clues": {
+    "khoa": "người lái gọi tên Khoa, nhắc tới mẹ, cô Mai hoặc Thái Bình"
+   }
   }
  },
  "archetypes": {

@@ -192,6 +192,14 @@ func _ready() -> void:
 			add_child(sh)
 			sh.run()
 			return
+	for da in OS.get_cmdline_user_args():
+		if da.begins_with("--deep-show="):
+			var dn: Node = load("res://tools/deep_show.gd").new()
+			dn.m = self
+			dn.out = da.split("=")[1]
+			add_child(dn)
+			dn.run()
+			return
 	for ha in OS.get_cmdline_user_args():
 		if ha.begins_with("--hang-show="):
 			Game.new_game()
@@ -646,6 +654,7 @@ func _end_phase() -> void:
 
 func _start_night() -> void:
 	Game.s.night_extended = true
+	Game.inc("nights")
 	Game.s.clock = max(Game.s.clock, 24 * 60 + 15)
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides
@@ -675,14 +684,19 @@ func _play_events(list: Array, done: Callable) -> void:
 	var title: String = Story.fill(ev.title)
 	var sc: Dictionary = HomeLife.scene(ev)
 	var lines: Array = Story.fill_list(ev.lines)
+	if sc.get("at", [""])[0] == "phong" and Game.s.phase == "toi" and ev.id in ["d0_room", "d1_room", "d3_room", "d5_medat", "d6_room"]:
+		var rl := ContentDeep.room_line()
+		if rl != "":
+			lines.append(rl)
 	var texts: Array = Story.fill_list(opts.map(func(o): return o.t))
-	var caller: String = (Game.s.mom.capitalize() if ev.id == "d2_video" else "Em gái") if sc.get("view", "") == "call" else ""
+	var caller: String = {"d2_video": Game.s.mom.capitalize(), "d5_video": "Em gái"}.get(ev.id, Game.s.dad.capitalize()) if sc.get("view", "") == "call" else ""
 	var picked := func(i: int) -> void:
 		var o: Dictionary = opts[i]
 		var fx: Dictionary = o.get("fx", {})
 		_week_fx(fx)
+		var go := _show_ending if fx.has("end") else func(): _play_events(list, done)
 		if not o.has("after"):
-			_play_events(list, done)
+			go.call()
 			return
 		var next = null
 		if sc.has("after"):
@@ -721,8 +735,9 @@ func _play_events(list: Array, done: Callable) -> void:
 		for l in lines:
 			var sm: Array = HomeLife.split_msg(l)
 			msgs.append([sm[0], sm[1], l])
-			Game.s.messages.append({"from": sm[0] if not title.contains("“") else "Nhóm Phòng 204", "text": sm[1] if not title.contains("“") else "%s: %s" % sm, "day": Game.s.day, "clock": Game.clock_text(), "app": "tin_nha", "read": true})
-		screens.show_chat(title.trim_prefix("Tin nhắn "), msgs, texts, picked)
+			if sm[0] == "": continue
+			Game.s.messages.append({"from": sm[0] if not title.contains("“") else "Nhóm " + title.get_slice("“", 1).trim_suffix("”"), "text": sm[1] if not title.contains("“") or sm[0] == "" else "%s: %s" % sm, "day": Game.s.day, "clock": Game.clock_text(), "app": "tin_nha", "read": true})
+		screens.show_chat(title.trim_prefix("Tin nhắn ").trim_prefix("từ ").capitalize() if not title.contains("“") else title.trim_prefix("Tin nhắn ").replace("nhóm", "Nhóm"), msgs, texts, picked)
 	else:
 		screens.show_choice(title, lines, texts, picked)
 	_menu_pause(true)
@@ -730,6 +745,7 @@ func _play_events(list: Array, done: Callable) -> void:
 func _week_fx(fx: Dictionary) -> void:
 	if fx.has("money"):
 		Game.add_money(fx.money, fx.get("reason", "Chi tiêu"))
+		Game.s.earned_total -= maxi(0, fx.money)      # không phải tiền chạy xe
 	for k in fx.get("rel", {}):
 		Game.add_rel(k, fx.rel[k])
 	if fx.has("flag"):
@@ -741,6 +757,15 @@ func _week_fx(fx: Dictionary) -> void:
 		Game.s.clock = max(Game.s.clock, float(fx.skip_to))
 	if fx.has("drank"):
 		Game.s.drank_tonight = true
+	if fx.has("helped"):
+		Game.s.helped += 1
+	if fx.has("refund"):
+		Game.add_money(-3500000 if Game.flag("t_carry2") else -1500000, "Nộp lại tiền của T.")
+	if fx.has("rent_cut"):
+		var cut: int = mini(fx.rent_cut, Game.s.rent_debt)
+		Game.s.rent_debt -= cut
+		if fx.rent_cut > cut:
+			Game.add_money(fx.rent_cut - cut, "Bạn cùng phòng góp bù tiền nhà")
 	if fx.has("item") and not (fx.item in Game.s.items):
 		Game.s.items.append(fx.item)
 	if fx.has("rent"):
@@ -775,6 +800,11 @@ func _next_phase() -> void:
 			Game.s.clock = 6 * 60 + 30
 			Game.s.energy = 45.0 if night else 70.0
 			Game.s.ai_turns_day = 0
+			if night and Game.count("nights") == 3:
+				Game.add_message("Đạt", "Ba đêm rồi mày không ngủ. Thêm đêm nữa là ngã đấy, tao nói thật.")
+			var gas: int = clampi(Game.s.money, 0, 40000)
+			if gas > 0:
+				Game.add_money(-gas, "Đổ xăng")
 			_place_at("phongtro")
 			_build_near()
 			cam.snap()

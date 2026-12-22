@@ -169,7 +169,7 @@ const ENCOUNTERS := [
 	},
 	{
 		"id": "hung_3", "char": "hung",
-		"when": {"days": [4, 5], "phases": ["sang"], "req": ["hung_son_named", "hung_busstop"]},
+		"when": {"days": [4, 5, 6], "phases": ["sang"], "req": ["hung_son_named", "hung_busstop || hung_sign", "!hung_reunite_try"]},
 		"pickup": "hoguom", "pickup_label": "Phố Tràng Tiền",
 		"drop": "gahanoi", "drop_label": "Quán phở gần ga Hà Nội",
 		"message": "“Sáng nay cậu rảnh không. Tôi muốn đi ăn phở.”", "slack": 1.6, "big_tip": 100000, "direct_if_regular": true,
@@ -288,6 +288,16 @@ const ENCOUNTERS := [
 				], "timeout": 10.0},
 				{"say": "Em về Cao Bằng. Mẹ em chưa biết gì cả, mà em sẽ kể hết."},
 				{"fx": {"flag": "linh_free", "free_ride": true, "helped": true}},
+			], "else": [{"if": "linh_tell", "then": [
+				{"say": "Anh ơi… em nói rồi. Tối qua em gọi, em nói hết với mẹ. Cả chuyện vay, cả chuyện văn phòng."},
+				{"narr": "Mắt cô sưng húp, nhưng cô đang cười."},
+				{"say": "Mẹ em bảo: mẹ biết từ lâu rồi, văn phòng nào mà gọi lúc mười hai giờ đêm còn nghe tiếng rửa bát."},
+				{"if": "hua_noi_that && mom_truth", "then": [{"say": "Thế anh nói với nhà chưa? …Rồi á? Vậy là không ai phải làm con cún hết!"}]},
+				{"choice": [
+					{"t": "Thế còn khoản nợ thì sao em?", "fx": {"mood": 3, "kind": 1}, "then": [{"say": "Chú em làm công an xã. Chú bảo lãi thế là phạm luật, về chú đưa đi làm đơn. Em giữ hết tin nhắn rồi."}]},
+					{"t": "Trưởng phòng duyệt cho em nghỉ Tết.", "fx": {"mood": 6}, "then": [{"say": "Em cảm ơn sếp! Ra Giêng em xin nghỉ hẳn cái công ty không có thật này luôn."}]},
+				], "timeout": 10.0},
+				{"fx": {"flag": "linh_told", "free_ride": true, "helped": true}},
 			], "else": [
 				{"say": "Em về quê. Không trả được thì em trốn. Họ có đến nhà thì… em không biết nữa."},
 				{"choice": [
@@ -295,7 +305,7 @@ const ENCOUNTERS := [
 					{"t": "Em nên báo công an.", "fx": {"mood": 0}, "then": [{"say": "Ở quê em có chú làm công an xã. Có khi em nói với chú ấy."}]},
 				], "timeout": 10.0},
 				{"fx": {"flag": "linh_fled"}},
-			]},
+			]}]},
 			{"wait": "stop", "max": 60.0},
 			{"narr": "Linh xách cái ba lô cũ, quay lại vẫy tay hai lần."},
 			{"fx": {"history": "Linh về Cao Bằng trước Tết."}},
@@ -315,7 +325,7 @@ const ENCOUNTERS := [
 			{"wait": "progress", "v": 0.4},
 			{"say": "Cái karaoke Hoàng Kim ấy, em có hay chở khách đến đấy không? Con gái trẻ, đi một mình?"},
 			{"choice": [
-				{"t": "Có một em… bị người tên T. ép đến. Số đuôi 6868.", "if": "pin.6868>=1 || pin.T>=2 || son_t_known", "fx": {"mood": 3, "flag": ["t_reported"], "helped": true}, "then": [
+				{"t": "Có một em… bị người tên T. ép đến. Số đuôi 6868.", "if": "pin.6868>=1 || pin.T>=2 || son_t_known || t_shot || t_carry", "fx": {"mood": 3, "flag": ["t_reported"], "helped": true}, "then": [
 					{"say": "…Cảm ơn em. Anh ghi lại rồi. Em đừng kể với ai là đã gặp anh."},
 					{"fx": {"history": "Kể cho một hành khách lạ về số …6868 và người tên T."}},
 				]},
@@ -409,14 +419,18 @@ const ENCOUNTERS := [
 	},
 	{
 		"id": "hanh_2", "char": "hanh",
-		"when": {"days": [3, 4], "phases": ["sang"], "req": ["met.hanh>=1"]},
+		"when": {"days": [3, 4], "phases": ["sang"], "req": ["met.hanh>=1", "met.hanh>=2 || day>=4"]},
 		"pickup": "vanhdai", "pickup_label": "Ngõ đường vành đai",
 		"drop": "giapbat", "drop_label": "Bến xe Giáp Bát",
 		"message": "“Hai mẹ con chị về nhà ngoại. Em chở hộ chị ra bến xe.”", "slack": 1.5,
 		"beats": [
-			{"narr": "Một bé gái năm tuổi ngồi kẹp giữa, ôm cuộn giấy vẽ. Mắt chị Hạnh sưng."},
-			{"say": "Con chào chú đi con."},
-			{"narr": "Bé gái thì thầm: “Chú ơi xe chú màu đỏ đẹp hơn xe bố.”"},
+			{"if": "xe_banh_mi", "then": [
+				{"narr": "Bé Na ngồi kẹp giữa, ôm cuộn giấy vẽ. Bé vỗ vào yên xe, nói rất khẽ: “Chào Bánh Mì.” Mắt chị Hạnh sưng."},
+			], "else": [
+				{"narr": "Một bé gái năm tuổi ngồi kẹp giữa, ôm cuộn giấy vẽ. Mắt chị Hạnh sưng."},
+				{"say": "Con chào chú đi con."},
+				{"narr": "Bé gái thì thầm: “Chú ơi xe chú màu đỏ đẹp hơn xe bố.”"},
+			]},
 			{"wait": "progress", "v": 0.4},
 			{"narr": "Điện thoại của chị rung không ngừng. Chị nhìn màn hình, môi run."},
 			{"say": "Em ơi… thôi, em quay lại. Chị về nhà. Về ngoại anh ấy lại đến đấy làm ầm lên."},
@@ -557,6 +571,15 @@ const ENCOUNTERS := [
 				{"say": "Nó bị công an gọi lên hỏi một ngày. Người ta bảo nó chỉ là đứa chạy vặt, bị ép làm. Cho về rồi cháu ạ."},
 				{"narr": "Khoa không nói gì, chỉ gật đầu chào bạn. Tay cậu đặt lên vai mẹ suốt quãng đường."},
 				{"fx": {"flag": "khoa_home", "history": "Khoa theo mẹ về quê ăn Tết."}},
+			], "else": [{"if": "khoa_self", "then": [
+				{"narr": "Cô Mai đứng đầu ngõ, bên cạnh là cậu thanh niên cao gầy hôm nọ. Hai mẹ con mặc hai cái áo khoác giống hệt nhau."},
+				{"say": "Nó tự tìm đến phòng cô đấy cháu. Mười một giờ đêm, đứng ngoài cửa, không dám gõ. Cô thấy đôi giày thò vào dưới khe cửa."},
+				{"narr": "Khoa gãi đầu: “Mẹ em chẳng hỏi gì cả anh ạ. Mẹ em chỉ hâm lại con gà.”"},
+				{"choice": [
+					{"t": "Về quê ăn Tết cho lại sức nhé Khoa.", "fx": {"mood": 4, "kind": 2}, "then": [{"narr": "“Vâng. Ra Giêng em xin học lại. Lần này em tự đi làm đóng tiền.”"}]},
+					{"t": "Cô phạt nó đi cô, đi mà không nhắn.", "fx": {"mood": 5}, "then": [{"say": "Cô phạt rồi. Rửa bát đến hết rằm."}]},
+				], "timeout": 10.0},
+				{"fx": {"flag": "khoa_home", "history": "Khoa tự tìm về với mẹ, hai mẹ con cùng về quê."}},
 			], "else": [
 				{"say": "Cô về. Nó không gặp cô. Cô để lại bánh chưng với gà ở phòng trọ nó rồi."},
 				{"choice": [
@@ -564,7 +587,7 @@ const ENCOUNTERS := [
 					{"t": "Có khi Tết nó về cô ạ.", "fx": {"mood": 2}},
 				], "timeout": 10.0},
 				{"fx": {"history": "Cô Mai về quê một mình."}},
-			]},
+			]}]},
 		],
 		"after": {"inc": "met_mai"},
 	},

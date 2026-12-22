@@ -17,6 +17,8 @@ func run() -> void:
 		if not Story.chars().has(e.char): fail(e.id + ": thiếu nhân vật")
 		_beats(e.id, e.char, e.beats, flags_set, flags_read)
 		for c in e.get("clues", []): _fx(e.id, c.get("fx", {}), flags_set)
+		_fx(e.id, e.get("after", {}), flags_set)
+		for c in e.get("clues", []): _beats(e.id, e.char, c.get("then", []), flags_set, flags_read)
 		for c in e.when.get("req", []): _cond(c, flags_read)
 		Story._offer_from_encounter(e)
 	for id in Story.chars():
@@ -36,6 +38,8 @@ func run() -> void:
 			for x in ContentStreet.PASS_CRASH: _line(key, x)
 	for l in ["Rẽ trái.", "Rẽ phải.", "Sắp tới, rẽ trái.", "Sắp tới, rẽ phải.", "Đang tìm đường mới.", "Sắp đến nơi.", "Quay đầu xe."]:
 		_line("nav", l)
+	for c in ContentDeep.MEM:
+		for k in ContentDeep.MEM[c]: _line(c, ContentDeep.MEM[c][k])
 	for vl in Hangouts.voice_lines():
 		if vl[0] == "": _narr(Story.fill(vl[1]))
 		else: _line(vl[0], vl[1])
@@ -77,6 +81,11 @@ func run() -> void:
 		print("%s · %s-%s · %s · vé %d" % [home, Game.s.mom, Game.s.dad, Hometowns.arrival(home), Game.ticket_price()])
 		for x in Week.ending().lines + [Story.fill("{xaque} {noitet}")]:
 			if x.contains("{"): fail("chưa thay chỗ trống: " + x)
+	for tb in [ContentDeep.ROOM_TALK, ContentDeep.NEWS, ContentDeep.EPI, ContentDeep.MORE] + ContentDeep.FACTS.values():
+		for x in tb:
+			for part in str(x[0]).replace("||", "&&").split("&&"):
+				var fk := part.strip_edges().trim_prefix("!")
+				if not (fk.contains(">") or fk.contains("=") or fk.begins_with("met_") or flags_set.has(fk)): fail("cờ không nơi nào bật: " + fk)
 	_narr_all(flags_set)
 	var no_clip := 0
 	for k in lines:
@@ -120,6 +129,10 @@ func _narr_all(flags: Dictionary) -> void:
 				Game.new_game("Tùng", home, call)
 				Game.s.roles = {"t_link": "son", "liar": liar}
 				for x in HomeLife.narration(): _narr(Story.fill(x))
+				var fl: Dictionary = Game.s.flags
+				for x in ContentDeep.voice_narr(): _narr(Story.fill(x))
+				Game.s.flags = fl
+				Game.s.promises.ve = false
 				for e in Week._all_events():
 					for x in e.lines: _narr(Story.fill(x))
 					for o in e.options:

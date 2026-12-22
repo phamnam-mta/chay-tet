@@ -6,6 +6,7 @@ Dành cho người từ 18 tuổi. Mọi tên doanh nghiệp, ứng dụng, bệ
 ## Chạy thử
 - Mở thư mục bằng Godot 4.8 rồi bấm Chạy (F5).
 - Bản web: `tools/build_web.sh`, rồi phục vụ thư mục `build/web` bằng một máy chủ tĩnh bất kỳ.
+- Truyện: `content.gd` (khởi đầu), `content_week.gd` (cả tuần), `content_deep.gd` (mạch nối tiếp, mẹ Đạt, Sơn, Khoa, các kết riêng). Xem cảnh: `-- --deep-show=<thư mục>`; máy tự chơi đúng tốc độ người: `-- --autoweek=1 --human "--pick=câu;câu"`.
 - Bản máy tính: Project → Export → Linux / Windows (đã có sẵn cấu hình trong `export_presets.cfg`).
 
 ## Điều khiển

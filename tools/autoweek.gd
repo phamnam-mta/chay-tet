@@ -7,18 +7,26 @@ var rng := RandomNumberGenerator.new()
 var done := {}
 var stuck := 0.0
 var last := ""
+var human := false     # thêm --human: xe chạy bằng tốc độ người lái thật (~7,5 m/s cả dừng đỗ), không bỏ dở buổi
 var keen := false      # thêm chữ keen vào dòng lệnh: người chơi để ý chi tiết
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	keen = "keen" in OS.get_cmdline_user_args()
+	human = "--human" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--pick="): wish = a.split("=")[1].split(";")
 		if a.begins_with("--flags="):
 			for f in a.split("=")[1].split(","): (func(): Game.set_flag(f)).call_deferred()
+	m.set_meta("so", [])
+	Game.money_changed.connect(func(v, r): m.get_meta("so").append([v, str(r).split(" (")[0]]))
 	m.director.ride_finished.connect(func(r): done[r.ride.id] = r.stars; print("  cuốc ", r.ride.id, " sao ", r.stars, " điểm ", int(r.score), " trễ? ", int(r.components.ontime)))
 
+var wish: PackedStringArray = []
 var resumes := 0
 func _process(d: float) -> void:
+	if "--log" in OS.get_cmdline_user_args() and Engine.get_process_frames() % 600 == 0:
+		print("[%d] ngày %d %s %s %s mở lại %d %s" % [Time.get_ticks_msec() / 1000, Game.s.day, Game.s.phase, Game.clock_text(), m.screens.current, resumes, m.director.state])
 	var key := "%s %s %s %s" % [Game.s.day, Game.s.phase, m.director.state, str(m.screens.current, m.homelife.ui.busy if m.screens.current == "room" else "", m.homelife._ate, m.homelife._woke, m.homelife._looked)]
 	stuck = 0.0 if key != last else stuck + d
 	last = key
@@ -37,7 +45,11 @@ func _process(d: float) -> void:
 	m.director._say_t = 0.0
 	if m.screens.current == "ending":
 		if resumes > 0: print("mở lại ", resumes, " lần")
+		var by := {}
+		for x in m.get_meta("so", []): by[x[1]] = by.get(x[1], 0) + x[0]
+		print("SỔ: ", by)
 		print("HẾT: ", Week.ending().title, " | ", Week.ending().summary, " | ví ", Game.s.money, " nợ ", Game.s.rent_debt, " phạt ", Game.s.fines)
+		for l in Week.ending().lines: print("   + ", l)
 		for l in Week.ending().epilogue: print("   - ", l)
 		get_tree().quit(); return
 	if rng.seed != 0 and keen:
@@ -55,12 +67,15 @@ func _process(d: float) -> void:
 		if m.screens.current == "room":
 			m.homelife.ui._skip = true
 			if m.homelife.ui._goal >= 0: return
-		if m.screens.current == "phone" and m.screens._on_thread == "" and not m.screens.phone_back.is_valid(): bs = bs.slice(0, 1) if rng.randf() < 0.75 else [bs[-1]]
+		if m.screens.current == "phone" and m.screens._on_thread == "" and not m.screens.phone_back.is_valid(): bs = bs.slice(0, 1) if rng.randf() < 0.75 or (human and Game.minutes_left_in_phase() > 45) else [bs[-1]]
+		for w in wish:      # --pick="câu;câu": gặp nút có chữ này thì bấm
+			for b in bs:
+				if b.text.contains(w): b.pressed.emit(); return
 		if keen and m.screens.current == "result": bs = [bs[-1]]
 		if keen and m.screens.current == "choice" and bs.size() == 3 and Game.s.day in [1, 4]: bs = [bs[-1]] if Game.s.day == 1 else [bs[0]]
 		if not bs.is_empty(): bs[rng.randi() % bs.size()].pressed.emit()
 		return
-	if "--resume" in OS.get_cmdline_user_args() and rng.randf() < 0.02 and not m.screens.current in ["room", "ending"]:
+	if "--resume" in OS.get_cmdline_user_args() and rng.randf() < 0.004 and not m.screens.current in ["room", "ending"]:
 		resumes += 1
 		m.screens.close()
 		m.stage.close()
@@ -72,11 +87,18 @@ func _process(d: float) -> void:
 		"idle":
 			m._open_phone()
 		"to_pickup":
-			m.bike.place(m.director.ride.pickup_pos, m.bike.forward()); 
+			if human and not m.director.ride.has("_went"):
+				m.director.ride["_went"] = true
+				_spend(m.director._route_len_to(m.director.ride.pickup_pos))
+			m.bike.place(m.director.ride.pickup_pos, m.bike.forward())
 		_:
 			Game.advance(0.12)
 			if m.gps.route.size() > 1 and m.gps.remaining > 14.0:
 				var p: Vector3 = m.gps.assist_point(m.bike.position, 25.0)
+				if human: _spend(p.distance_to(m.bike.position))
 				m.bike.place(p, (p - m.bike.position).normalized() if p.distance_to(m.bike.position) > 0.1 else m.bike.forward())
 			else:
 				m.bike.place(m.gps.dest, m.bike.forward())
+
+func _spend(dist: float) -> void:
+	Game.advance(dist / 7.5 * Game.GAME_MIN_PER_SEC)
