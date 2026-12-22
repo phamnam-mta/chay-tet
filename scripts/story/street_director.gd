@@ -159,7 +159,7 @@ func _label(o: Dictionary) -> String:
 
 func _apply(o: Dictionary) -> void:
 	var fx: Dictionary = o.fx
-	if fx.has("money"):
+	if fx.get("money", 0) + int(o.get("back", 0)) != 0:
 		Game.add_money(fx.money + int(o.get("back", 0)), "Va chạm trên đường")
 	if o.has("extra"):
 		Game.add_money(o.extra, "Va chạm trên đường")

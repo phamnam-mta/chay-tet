@@ -14,6 +14,8 @@ var _pending := {}
 var _next_id := 1
 var _js_cb = null
 var player_id := ""
+var last_ok := true          # lượt hỏi gần nhất có được AI trả lời không
+var _ever := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -51,6 +53,29 @@ func available() -> bool:
 		_detect_web_mode()
 	return mode != "offline" and int(Game.s.get("ai_turns_day", 0)) < DAILY_TURNS
 
+func why_not() -> String:
+	## Lý do câu trả lời đang là câu soạn sẵn; rỗng nếu AI đang chạy tốt.
+	if int(Game.s.get("ai_turns_day", 0)) >= DAILY_TURNS:
+		return "Hết lượt AI của hôm nay"
+	if available() and last_ok:
+		return ""
+	var w = JavaScriptBridge.eval("window.ctAI ? window.ctAI.why() : ''", true) if _web else ""
+	if w is String and w != "":
+		return w
+	return "AI chưa trả lời kịp" if available() else "Không có AI ở bản này"
+
+static func clean(res) -> Dictionary:
+	## Lọc lời AI trước khi hiện: {line, suggest}; rỗng nếu không dùng được.
+	if not res is Dictionary:
+		return {}
+	var line := str(res.get("line", "")).strip_edges().left(280)
+	if line == "" or Filters.check(line.left(200)) in ["sexual", "harass", "insult"]:
+		return {}
+	var sug: Array = []
+	if res.get("suggest") is Array:
+		sug = res.suggest.filter(func(x): return x is String and x.length() <= 70 and Filters.check(x) == "ok").slice(0, 2)
+	return {"line": line, "suggest": sug}
+
 func ask(payload: Dictionary, cb: Callable) -> void:
 	## payload: {character, encounter, beat, mood, history, player_text, allowed, facts, secrets_allowed}
 	if not available():
@@ -69,7 +94,8 @@ func ask(payload: Dictionary, cb: Callable) -> void:
 	else:
 		_finish(id, null)
 	# hết giờ chờ thì dùng câu viết sẵn
-	get_tree().create_timer(14.0, true).timeout.connect(func(): _finish(id, null))
+	# (lượt đầu trên trang web có thể hiện hộp xin phép, nên chờ lâu hơn)
+	get_tree().create_timer(18.0 if _ever or mode != "artifact" else 60.0, true).timeout.connect(func(): _finish(id, null))
 
 func _ask_proxy(id: int, payload: Dictionary) -> void:
 	if _web:
@@ -103,4 +129,6 @@ func _finish(id: int, data) -> void:
 	_pending.erase(id)
 	if typeof(data) != TYPE_DICTIONARY or not data.has("line"):
 		data = null
+	last_ok = data != null
+	_ever = _ever or last_ok
 	cb.call(data)

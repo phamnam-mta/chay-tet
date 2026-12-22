@@ -15,6 +15,7 @@ const MAX_SPEED := 15.5      # m/s ~ 56 km/h
 const ACCEL := 3.4
 const BRAKE := 8.5
 const DRAG := 0.55
+const REV_SPEED := 2.2       # lùi bằng chân, chậm thôi
 const RADIUS := 0.45
 
 var map: CityMap
@@ -40,6 +41,9 @@ var current_edge := -1
 var last_decel := 0.0
 var wobble := 0.0            # mệt thì tay lái chao
 var _prev_speed := 0.0
+var reversing := false       # đang chống chân lùi xe
+var _still_t := 0.0          # đã đứng yên bao lâu
+var _brk_was := false
 var _bump_cd := 0.0
 var _crash_cd := 0.0
 var _hard_cd := 0.0
@@ -160,13 +164,27 @@ func _physics_process(delta: float) -> void:
 	accel -= DRAG * speed * 0.12 + (0.4 if thr == 0.0 and speed > 0.0 else 0.0)
 	if speed > MAX_SPEED * top_mult:
 		accel = min(accel, -2.0)
-	speed = clamp(speed + accel * delta, 0.0, MAX_SPEED)   # không có số lùi
+	# lùi: dừng hẳn rồi bấm lại (hoặc giữ thêm một nhịp) phím phanh. Đang phanh để đón khách thì không tự lùi.
+	var can_rev: bool = input_enabled and autopilot_speed < 0.0 and frozen <= 0.0 and not Inputs.typing
+	_still_t = _still_t + delta if absf(speed) < 0.2 else 0.0
+	if not can_rev or thr > 0.0 or brk <= 0.0:
+		reversing = false
+	elif not reversing and _still_t > 0.0 and (not _brk_was or (_still_t > 0.7 and not near_stop)):
+		reversing = true
+	_brk_was = brk > 0.0
+	if reversing:
+		speed = move_toward(speed, -REV_SPEED * brk, 2.6 * delta)
+	elif speed < 0.0:
+		speed = minf(0.0, speed + (6.0 + ACCEL * thr) * delta)
+	else:
+		speed = clamp(speed + accel * delta, 0.0, MAX_SPEED)
 	if thr == 0.0 and brk == 0.0 and abs(speed) < 0.15:
 		speed = 0.0
 	# rẽ
 	var turn_rate: float = lerp(1.5, 0.5, pow(clamp(speed / MAX_SPEED, 0.0, 1.0), 0.8))
 	# gần như đứng yên mà vẫn giữ ga: chống chân xoay xe tại chỗ (thay cho số lùi)
-	turn_rate *= clamp(max(speed / 2.2, 0.75 if thr > 0.0 else 0.0), 0.0, 1.0)
+	turn_rate *= -1.0 if speed < -0.05 else 1.0      # lùi thì đuôi xe đi về phía bẻ lái
+	turn_rate *= clamp(max(absf(speed) / 1.6 if speed < 0.0 else speed / 2.2, 0.75 if thr > 0.0 else 0.0), 0.0, 1.0)
 	yaw -= steer * turn_rate * delta
 	lean = lerp(lean, steer * clamp(speed / MAX_SPEED, 0.0, 1.0) * 0.42, delta * 4.0)
 	_lean_node.rotation = Vector3(0, yaw, lean)
@@ -273,7 +291,9 @@ func _wall(nxt: Vector3, delta: float) -> Vector3:
 	var n := off.normalized()
 	var into := forward().dot(n)
 	nxt = ne.point + n * lim
-	if into > 0.0:
+	if speed < 0.0 and into < 0.0:
+		speed *= maxf(0.0, 1.0 + into)      # lùi chạm tường
+	elif into > 0.0:
 		if into > 0.25 and speed > 3.0 and _crash_cd <= 0.0:
 			_crash_cd = 1.0
 			crashed.emit(speed * into / MAX_SPEED)

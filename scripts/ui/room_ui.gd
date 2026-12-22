@@ -22,7 +22,10 @@ var _bar: ProgressBar
 var _info: Label
 var _hint: Label
 
-func setup(main: Node) -> RoomUI:
+var seated := false              # ngồi tại chỗ: chọn việc bằng mũi tên, không đi lại
+var _name: Label
+
+func setup(main: Node, title: String = "") -> RoomUI:
 	m = main
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -31,12 +34,12 @@ func setup(main: Node) -> RoomUI:
 	m.screens.root.add_child(self)
 	m.screens.current = "room"
 	var p := UIKit.panel(Color(0.09, 0.055, 0.065, 0.78), 16, 16)
-	p.position = Vector2(26, 22)
+	p.position = Vector2(22, 92)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(p)
 	var v := UIKit.vbox(4)
 	p.add_child(v)
-	var t := UIKit.label("Phòng 204 · " + Game.day_label(), 20, UIKit.GOLD, true)
+	var t := UIKit.label((title if title != "" else "Phòng 204") + " · " + Game.day_label(), 20, UIKit.GOLD, true)
 	t.autowrap_mode = TextServer.AUTOWRAP_OFF
 	v.add_child(t)
 	_info = UIKit.label("", 17)
@@ -68,6 +71,9 @@ func setup(main: Node) -> RoomUI:
 	add_child(_cap)
 	var cv := UIKit.vbox(10)
 	_cap.add_child(cv)
+	_name = UIKit.label("", 19, UIKit.GOLD, true)
+	_name.visible = false
+	cv.add_child(_name)
 	_cap_l = UIKit.label("", 22)
 	_cap_l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	cv.add_child(_cap_l)
@@ -105,7 +111,9 @@ func _go(i: int) -> void:
 func _process(delta: float) -> void:
 	if m.stage.me == null:
 		return
-	_info.text = "%s   ·   %s" % [Game.fmt_money(Game.s.money), "Sức %d (%s)" % [int(Game.s.energy), Game.energy_word()]]
+	_info.text = "Sức %d (%s)" % [int(Game.s.energy), Game.energy_word()]
+	if seated:
+		_hint.text = "Mũi tên hoặc A D: chọn việc   ·   E: làm   ·   hoặc bấm chuột vào nhãn"
 	_bar.value = Game.s.energy
 	(_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Game.energy_color()
 	if _ty:
@@ -122,6 +130,10 @@ func _process(delta: float) -> void:
 		b.modulate = UIKit.GOLD.lerp(Color.WHITE, 0.45) if i == _near else Color.WHITE
 		b.text = ("[E]  " if i == _near else "") + spots[i].text
 	if busy:
+		return
+	if seated:
+		if _goal >= 0:
+			_act(_goal)
 		return
 	var me: StageActor = m.stage.me
 	var dir := Vector3(Input.get_axis("steer_left", "steer_right") + Input.get_axis("arrow_left", "arrow_right"), 0, Input.get_axis("throttle", "brake") + Input.get_axis("arrow_up", "arrow_down"))
@@ -152,6 +164,9 @@ func _act(i: int) -> void:
 	_goal = -1
 	busy = true
 	var s: Dictionary = spots[i]
+	if seated:
+		s.cb.call()
+		return
 	if m.stage.sitting():
 		m.stage.set_me({"pose": "stand", "anim": "stand"})
 	m.stage.me.anim = "stand"
@@ -160,6 +175,20 @@ func _act(i: int) -> void:
 	s.cb.call()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if seated and not busy and not spots.is_empty():
+		var step := 0
+		for a in ["steer_right", "arrow_right", "arrow_down"]:
+			if event.is_action_pressed(a): step = 1
+		for a in ["steer_left", "arrow_left", "arrow_up"]:
+			if event.is_action_pressed(a): step = -1
+		if step != 0:
+			# đi vòng theo thứ tự trái sang phải trên màn hình
+			var order := range(spots.size())
+			order.sort_custom(func(x, y): return _btns[x].position.x < _btns[y].position.x)
+			var at := order.find(_near)
+			_near = order[posmod(at + step, order.size())] if at >= 0 else order[0]
+			get_viewport().set_input_as_handled()
+			return
 	var hit: bool = event.is_action_pressed("reply_ok") or event.is_action_pressed("blink_right") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
 	if not hit:
 		return
@@ -172,11 +201,94 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 # ------------------------------------------------------------------ diễn: gọi bằng await
-func say(text: String, who: String = "") -> void:
+func show_line(text: String, name: String = "") -> void:
+	## Hiện một câu ngay, không giọng thu sẵn (lời AI, lời người chơi gõ).
+	_ty = null
+	_name.text = name
+	_name.visible = name != ""
+	_cap_l.text = text
+	_cap_l.visible = true
+	_cap_l.visible_characters = -1
+	_cap.visible = true
+
+func timing(label: String, speed: float) -> float:
+	## Vạch chạy qua lại, bấm Space hoặc chuột lúc nó ở giữa. Trả về độ chuẩn 0..1.
+	show_line(label + "   ·   bấm Space, E hoặc chuột")
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(0, 46)
+	_opts.add_child(bar)
+	var t := randf() * 0.6
+	var got := [-1.0]
+	bar.draw.connect(func():
+		var w := bar.size.x
+		bar.draw_style_box(UIKit.box(Color(1, 1, 1, 0.12), 10, Color(0, 0, 0, 0), 0, 0), Rect2(0, 8, w, 30))
+		for z in [[0.65, Color("#a86a1e")], [0.24, Color("#2f9e5b")]]:
+			bar.draw_rect(Rect2(w * (0.5 - z[0] * 0.5), 10, w * z[0], 26), z[1])
+		bar.draw_rect(Rect2(w * pingpong(t, 1.0) - 4, 2, 8, 42), Color.WHITE))
+	var age := 0.0
+	_skip = false
+	while is_inside_tree():
+		await get_tree().process_frame
+		var d := get_process_delta_time() / maxf(0.05, Engine.time_scale)
+		age += d
+		t += d * speed * 1.6
+		if not is_instance_valid(bar):
+			return 0.0
+		bar.queue_redraw()
+		if age < 0.3:
+			_skip = false
+		elif _skip or age > 7.0:
+			break
+	got[0] = 1.0 - absf(pingpong(t, 1.0) - 0.5) * 2.0
+	Sfx.play("tick", 0.0)
+	await get_tree().create_timer(0.35, true, false, true).timeout
+	bar.queue_free()
+	_cap.visible = false
+	return got[0]
+
+func prompt(hint: String) -> String:
+	## Cho gõ một câu; rỗng nếu bỏ qua.
+	_ty = null
+	_cap_l.visible = false
+	_name.visible = false
+	var h := UIKit.hbox(8)
+	var e := LineEdit.new()
+	e.placeholder_text = hint
+	e.max_length = 160
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.add_theme_font_size_override("font_size", 21)
+	h.add_child(e)
+	h.add_child(UIKit.button("Nói", func(): picked.emit(1), 20))
+	h.add_child(UIKit.button("Thôi", func(): picked.emit(0), 20))
+	e.text_submitted.connect(func(_t): picked.emit(1))
+	_opts.add_child(h)
+	_cap.visible = true
+	e.grab_focus()
+	var ok: int = await picked
+	var t := e.text.strip_edges() if ok == 1 else ""
+	h.queue_free()
+	_cap_l.visible = true
+	_cap.visible = false
+	return t
+
+func flash() -> void:
+	var c := ColorRect.new()
+	c.color = Color.WHITE
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	var tw := c.create_tween()
+	tw.tween_property(c, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(c.queue_free)
+
+func say(text: String, who: String = "", name: String = "") -> void:
+	_name.text = name
+	_name.visible = name != ""
+	_cap_l.visible = true
 	_cap_l.text = text
 	_cap_l.visible_characters = 0
 	_cap.visible = true
-	_ty = Typer.new(text, Voice.narrate(text, who))
+	_ty = Typer.new(text, Voice.narrate("“%s”" % text if who != "" else text, who))
 	_skip = false
 	var left := _ty.duration + 0.7
 	while left > 0.0 and not _skip and is_inside_tree():
@@ -191,14 +303,21 @@ func quiet() -> void:
 	_cap.visible = false
 
 func ask(text: String, options: Array) -> int:
-	await say(text)
+	if text != "":
+		await say(text)
+	var g := GridContainer.new()      # nhiều việc thì xếp hai cột, đỡ che cảnh
+	g.columns = 2 if options.size() > 3 else 1
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	_opts.add_child(g)
 	for i in options.size():
 		var k := i
 		var b := UIKit.button(options[i], func(): picked.emit(k), 20)
-		_opts.add_child(b)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(b)
 	_cap.visible = true
-	if _opts.get_child_count() > 0:
-		_opts.get_child(0).grab_focus()
+	if g.get_child_count() > 0:
+		g.get_child(0).grab_focus()
 	var r: int = await picked
 	for b in _opts.get_children():
 		b.queue_free()

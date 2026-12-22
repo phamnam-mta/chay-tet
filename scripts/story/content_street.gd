@@ -7,10 +7,15 @@ extends RefCounted
 const SHOUTS := {
 	"va_nhe": [
 		["pho_nam", "Đi đứng kiểu gì đấy ông ơi!"], ["pho_nu", "Ơ kìa! Mắt để ở nhà à em?"],
-		["pho_tre", "Từ từ thôi anh ơi, Tết còn dài mà!"], ["pho_gia", "Vội thế thì đi từ hôm qua đi cháu!"]],
+		["pho_tre", "Từ từ thôi anh ơi, Tết còn dài mà!"], ["pho_gia", "Vội thế thì đi từ hôm qua đi cháu!"], ["pho_nam", "Xe tôi chứ có phải xe điện đụng đâu!"],
+		["pho_nu", "Chạm một cái rồi đấy nhé, chị ghi sổ!"], ["pho_tre", "Ui, anh em mình quen nhau à mà chào mạnh thế?"], ["pho_gia", "Phanh nó nằm bên phải, cháu ạ!"],
+		["pho_nam", "Bằng lái ông mua ở chợ nào đấy?"], ["pho_nu", "Khéo nào khéo nào, chị đang chở trứng!"], ["pho_tre", "Xước nhẹ thôi, coi như dán tem cuối năm!"],
+		["pho_gia_nu", "Đi thế thì bao giờ mới lấy được vợ hả cháu?"], ["pho_nam", "Đường rộng thế mà ông chọn đúng tôi!"]],
 	"suyt": [
 		["pho_nu", "Giời ơi, rụng cả tim!"], ["pho_gia", "Tôi bảy mươi rồi, đừng có dọa tôi!"],
-		["pho_nam", "Đua với ai đấy? Đua với ông Táo à?"], ["pho_tre", "Ối, suýt thì em lên bảng tin!"]],
+		["pho_nam", "Đua với ai đấy? Đua với ông Táo à?"], ["pho_tre", "Ối, suýt thì em lên bảng tin!"], ["pho_nu", "Đi thế thì bán xe mua mũ đi em!"],
+		["pho_gia_nu", "Bà vừa thấy ông nhà bà vẫy tay gọi đấy!"], ["pho_nam", "Phanh! Phanh! Có phanh không đấy?"],
+		["pho_tre", "Trời ơi, dép em bay đâu rồi?"], ["pho_gia", "Gió đâu mà mạnh thế không biết!"], ["pho_nu", "Ấy ấy! Hàng nhà người ta!"]],
 	"cam_on": [
 		["pho_gia", "Cảm ơn cháu nhé, tử tế quá."], ["pho_nu", "Cảm ơn em. Hôm nay gặp được người nhường đường, mừng thế!"],
 		["pho_tre", "Anh xe ôm đỉnh quá, em cảm ơn!"]],
@@ -100,6 +105,100 @@ const CRASHES := [
 			{"t": "Đỡ anh dậy, xin lỗi.", "fx": {"kind": 4, "rep": 2, "minutes": 3}, "after": ["Anh phủi áo. “Tôi cũng sai. Vợ nhắn hỏi mua gà chưa, tôi hoảng quá.” Hai người bắt tay nhau."]},
 			{"t": "Gửi anh một trăm tiền thuốc.", "fx": {"money": -100000, "kind": 3, "rep": 1, "minutes": 2}, "after": ["“Đủ tiền mua cái đùi gà.” Anh giơ ngón cái, đi tập tễnh mà vẫn xem điện thoại."]},
 			{"t": "Bỏ chạy.", "fx": {"kind": -10, "rep": -10, "flag": "hit_run"}, "run": true, "after": ["Có tiếng gọi với theo. Bạn vặn ga. Cả đoạn đường sau đó không ai trong hai người nói gì."]}]},
+	{"id": "bacsi", "xe": ["bike"], "title": "Cô y tá vừa tan ca", "voice": "pho_nu",
+		"open": "Chị vừa trực mười hai tiếng cấp cứu xong. Em định cho chị làm thêm ca nữa à?",
+		"options": [
+			{"t": "Em xin lỗi chị. Chị có sao không?", "fx": {"kind": 3, "rep": 1, "minutes": 3}, "after": ["Chị tự bẻ cổ tay, gật gù: “Chưa gãy. Tay em run hơn tay chị đấy.” Rồi chị bắt bạn hít sâu ba lần mới cho đi."]},
+			{"t": "Để em sửa lại cái gương cho chị.", "fx": {"kind": 3, "rep": 2, "minutes": 5}, "after": ["Bạn vặn lại gương. Chị soi, chỉnh tóc: “Đẹp. Ca này chị không ghi vào sổ.”"]},
+			{"t": "Tại đường trơn chị ạ.", "fx": {"kind": -2, "minutes": 2}, "after": ["Chị nhìn xuống mặt đường khô cong, rồi nhìn bạn. Không nói gì, mà bạn thấy như vừa bị tiêm."]}]},
+	{"id": "chuyentien", "xe": ["bike"], "title": "Đôi vợ chồng đang cãi nhau", "voice": "pho_nu",
+		"open": "Đấy! Em đã bảo anh rẽ trái! Rẽ trái thì có ai đâm vào mình không?",
+		"options": [
+			{"t": "Dạ lỗi tại em, không phải tại anh nhà đâu ạ.", "fx": {"kind": 4, "rep": 2, "minutes": 3}, "after": ["Anh chồng nhìn bạn, mắt rưng rưng: “Cả năm nay mới có người nói câu đấy.”"]},
+			{"t": "Đứng im, đợi hai người cãi xong.", "fx": {"kind": 1, "minutes": 7}, "after": ["Từ chuyện rẽ trái, hai người cãi sang chuyện biếu nhà ngoại mấy cân giò. Rồi họ lên xe đi mất, quên cả bạn."]},
+			{"t": "Đúng là nên rẽ trái thật anh ạ.", "fx": {"kind": 2, "minutes": 4}, "after": ["Chị vợ vỗ đùi: “Thấy chưa!” Anh chồng nhìn bạn như nhìn kẻ phản bội."]}]},
+	{"id": "goiqua", "xe": ["bike"], "title": "Anh chở giỏ quà Tết", "voice": "pho_nam",
+		"open": "Giỏ quà biếu sếp của tôi! Chai rượu lăn đi đâu rồi? Giữ nó lại!",
+		"options": [
+			{"t": "Chạy theo nhặt chai rượu.", "fx": {"kind": 4, "rep": 2, "minutes": 5}, "after": ["Bạn chặn được chai rượu ngay miệng cống. Anh ôm nó như ôm con: “Cậu vừa cứu cái chức phó phòng của tôi.”"]},
+			{"t": "Em đền anh hộp bánh móp.", "fx": {"money": -120000, "kind": 2, "rep": 1, "minutes": 3}, "after": ["Anh xoay mặt móp vào trong, thắt lại cái nơ. “Sếp tôi cũng chỉ nhìn mặt ngoài thôi.”"]},
+			{"t": "Ai bảo anh buộc lỏng.", "fx": {"kind": -3, "rep": -1, "minutes": 3}, "after": ["Anh lẳng lặng nhặt từng gói hạt dưa. Người đi đường dừng lại nhặt giúp, còn bạn đứng nhìn."]}]},
+	{"id": "tapxe", "xe": ["bike"], "title": "Chị mới tập xe", "voice": "pho_nu",
+		"open": "Chị xin lỗi! Chị mới lấy bằng hôm qua! Ơ, mà hình như là em đâm chị?",
+		"options": [
+			{"t": "Vâng, là em ạ. Em xin lỗi chị.", "fx": {"kind": 3, "rep": 2, "minutes": 3}, "after": ["Chị thở phào: “May quá! Tức là chị đi đúng!” Chị vui đến mức cảm ơn bạn hai lần."]},
+			{"t": "Chỉ chị cách giữ khoảng cách.", "fx": {"kind": 3, "rep": 1, "minutes": 5}, "after": ["Chị nghe chăm chú, rồi hỏi: “Thế sao em không giữ?” Khách của bạn cười sặc."]},
+			{"t": "Im lặng, để chị ấy tự nhận lỗi.", "fx": {"kind": -5, "rep": -3, "minutes": 2}, "after": ["Chị rối rít xin lỗi thêm lần nữa. Bạn đi, mà câu đó cứ bám theo mấy ngã tư liền."]}]},
+	{"id": "taxi", "xe": ["car"], "title": "Bác tài taxi", "voice": "pho_gia",
+		"open": "Xe ôm với taxi vốn đã không ưa nhau, cậu lại còn làm cho nó đúng quy trình!",
+		"options": [
+			{"t": "Bác lấy bao nhiêu để cháu gửi ạ?", "fx": {"money": -300000, "kind": 2, "rep": 1, "minutes": 3}, "after": ["Bác xoa vết móp: “Ba trăm. Hãng nó trừ tôi bốn trăm, thôi tôi chịu một trăm cho có tình đồng nghiệp.”"]},
+			{"t": "Mời bác cốc trà đá, cháu trình bày.", "fx": {"money": -10000, "kind": 1, "rep": 1, "minutes": 10}, "after": ["Trà chưa cạn, bác đã kể xong chuyện ba đứa con. “Thôi đi đi, vết này tôi bảo va cột điện.”"]},
+			{"t": "Bác đỗ giữa đường mà.", "fx": {"kind": -2, "minutes": 6}, "after": ["“Tôi đỗ đón khách!” “Cháu cũng chở khách!” Hai khách nhìn nhau, rồi cùng nhìn đồng hồ."]}]},
+	{"id": "xecuoi", "xe": ["car"], "title": "Xe hoa đám cưới", "voice": "pho_nam",
+		"open": "Trời ơi, xe rước dâu! Còn mười phút nữa là qua giờ đẹp rồi em ơi!",
+		"options": [
+			{"t": "Anh đi trước đi, em chạy lên dẹp đường cho!", "fx": {"kind": 5, "rep": 4, "minutes": 5}, "after": ["Bạn vừa chạy vừa bấm còi mở lối. Đến nơi đúng giờ, cô dâu thò tay qua cửa kính đưa bạn gói kẹo hỉ."]},
+			{"t": "Em mừng cưới hai trăm, coi như đền ạ.", "fx": {"money": -200000, "kind": 3, "rep": 2, "minutes": 2}, "after": ["Chú rể ghi tên bạn vào sổ mừng cưới. Dòng ghi: “Anh xe ôm, bạn đường.”"]},
+			{"t": "Phóng đi luôn.", "fx": {"kind": -8, "rep": -8, "flag": "hit_run"}, "run": true, "after": ["Tiếng nhạc cưới xa dần sau lưng. Khách của bạn lẩm bẩm: “Đâm xe hoa mà cũng bỏ chạy được.”"]}]},
+	{"id": "xebuyt2", "xe": ["bus"], "title": "Cô phụ xe buýt", "voice": "pho_nu",
+		"open": "Em muốn lên xe thì ra bến mà vẫy, chứ ai lại gõ cửa kiểu này!",
+		"options": [
+			{"t": "Dạ em xin lỗi, em phanh không kịp.", "fx": {"kind": 2, "minutes": 2}, "after": ["Cô phẩy tay: “Bảy nghìn một vé, lần này cô miễn.” Cả khoang xe cười ồ."]},
+			{"t": "Để em xem có ai trên xe bị sao không.", "fx": {"kind": 4, "rep": 2, "minutes": 5}, "after": ["Bạn lên hỏi từng người. Một bác đang ngủ mở mắt: “Đến bến rồi à?”"]}]},
+	{"id": "bagac2", "xe": ["bagac"], "title": "Chú chở phông bạt đám cưới", "voice": "pho_gia",
+		"open": "Bốn mươi cái ghế nhựa vừa đổ ra đường đấy. Cháu đếm hộ chú xem còn đủ không?",
+		"options": [
+			{"t": "Xếp lại ghế giúp chú.", "fx": {"kind": 4, "rep": 3, "minutes": 9}, "after": ["Xếp xong, đếm được bốn mươi mốt cái. Chú gãi đầu: “Thôi, cho cháu một cái.” Bạn đành từ chối."]},
+			{"t": "Gửi chú năm chục mua dây buộc.", "fx": {"money": -50000, "kind": 1, "rep": 1, "minutes": 2}, "after": ["Chú nhét tiền vào mũ: “Dây thì chú có. Tiền này chú mua thuốc lào.”"]}]},
+	{"id": "bacu2", "xe": ["bacu"], "title": "Bà cụ đi lễ chùa", "voice": "pho_gia_nu",
+		"open": "Bà vừa khấn xin một năm bình an xong. Chưa ra khỏi cổng chùa được trăm mét!",
+		"options": [
+			{"t": "Đỡ bà ngồi dậy, nhặt lại đồ lễ.", "fx": {"kind": 5, "rep": 3, "minutes": 6}, "after": ["Bà phủi nải chuối, bẻ cho bạn một quả. “Lộc đấy. Ăn vào thì đi chậm lại.”"]},
+			{"t": "Gọi điện cho con bà tới đón.", "fx": {"kind": 5, "rep": 3, "minutes": 14}, "after": ["Con trai bà tới, chưa kịp trách đã bị bà mắng trước: “Nó đứng đây với mẹ cả buổi, còn mày thì đâu?”"]},
+			{"t": "Bỏ chạy.", "fx": {"kind": -12, "rep": -12, "flag": "hit_run"}, "run": true, "after": ["Tiếng bà gọi với theo, không phải mắng: “Cháu ơi, rơi cái găng tay này!” Bạn không quay lại."]}]},
+	{"id": "ganhhang2", "xe": ["ganhhang"], "title": "Cô bán hàng rong", "voice": "pho_nu",
+		"open": "Gánh bún riêu của tôi! Giờ thì cả phố được ăn, mà ăn dưới đất!",
+		"options": [
+			{"t": "Em đền cô cả gánh.", "fx": {"money": -200000, "kind": 5, "rep": 3, "minutes": 4}, "after": ["Cô cầm tiền, nhìn đôi quang gánh một lúc. “Thế là hôm nay cô được về sớm. Lâu lắm rồi đấy.”"]},
+			{"t": "Quét dọn cùng cô, đền một nửa.", "fx": {"money": -100000, "kind": 4, "rep": 2, "minutes": 9}, "after": ["Hai cô cháu dọn sạch một góc phố. Cô vét được bát cuối, dúi cho bạn: “Ăn đi, bún này chưa chạm đất.”"]},
+			{"t": "Bỏ chạy.", "fx": {"kind": -12, "rep": -12, "flag": "hit_run"}, "run": true, "after": ["Mùi riêu cua bám vào bánh xe, đi ba con phố vẫn còn ngửi thấy."]}]},
+	{"id": "sinhvien2", "xe": ["sinhvien"], "title": "Bạn sinh viên ôm đồ án", "voice": "pho_tre",
+		"open": "Mô hình đồ án của em! Ba đêm không ngủ! Mà thôi, chắc thầy cũng không nhận ra khác đâu.",
+		"options": [
+			{"t": "Ngồi dán lại cùng em.", "fx": {"kind": 4, "rep": 3, "minutes": 10}, "after": ["Căn nhà mô hình giờ có thêm một bức tường nghiêng. Bạn ấy ngắm: “Trông có hồn hơn hẳn.”"]},
+			{"t": "Đưa em năm chục mua keo.", "fx": {"money": -50000, "kind": 2, "rep": 1, "minutes": 2}, "after": ["“Anh ơi keo có mười lăm nghìn.” “Thì mua thêm cái bánh mì.” Bạn ấy cười, đói thật."]},
+			{"t": "Đi đứng phải nhìn chứ!", "fx": {"kind": -5, "rep": -2}, "after": ["Bạn ấy lí nhí xin lỗi, ôm mớ bìa gãy đi vào lề. Người sai là bạn, mà người xin lỗi lại là bạn ấy."]}]},
+	{"id": "sinhvien3", "xe": ["sinhvien", "nguoi"], "title": "Bạn trẻ đang quay phim", "voice": "pho_tre",
+		"open": "Khoan đứng dậy! Để em xem lại đã. Trời, góc này đẹp quá anh ơi!",
+		"options": [
+			{"t": "Em có đau không đã?", "fx": {"kind": 3, "rep": 2, "minutes": 3}, "after": ["“Đau chứ anh. Nhưng mười nghìn lượt xem thì hết đau.” Bạn ấy xin phép che mặt bạn lại."]},
+			{"t": "Xin em đừng đăng, anh gửi tiền thuốc.", "fx": {"money": -100000, "kind": 1, "minutes": 3}, "after": ["Bạn ấy xóa ngay trước mặt bạn, trả lại tiền. “Em đùa thôi. Anh đi cẩn thận nhé.”"], "back": 100000},
+			{"t": "Bỏ chạy.", "fx": {"kind": -10, "rep": -12, "flag": "hit_run"}, "run": true, "after": ["Máy vẫn đang quay. Bạn nhớ ra điều đó khi đã đi được hai ngã tư."]}]},
+	{"id": "nguoitaplac", "xe": ["nguoi"], "title": "Chú đi bộ thể dục", "voice": "pho_gia",
+		"open": "Bác sĩ bảo đi bộ cho khỏe tim. Cháu vừa thử tim chú đấy à?",
+		"options": [
+			{"t": "Chú ngồi xuống nghỉ, cháu mua chai nước.", "fx": {"money": -10000, "kind": 4, "rep": 2, "minutes": 5}, "after": ["Chú uống nửa chai, xem cái đồng hồ đo nhịp tim: “Một trăm bốn mươi! Bằng chạy hai cây số. Cảm ơn cháu.”"]},
+			{"t": "Đưa chú đi khám cho yên tâm.", "fx": {"money": -150000, "kind": 6, "rep": 4, "minutes": 14}, "after": ["Bác sĩ bảo chú khỏe hơn bạn. Bác sĩ còn dặn bạn ngủ thêm."]},
+			{"t": "Bỏ chạy.", "fx": {"kind": -10, "rep": -10, "flag": "hit_run"}, "run": true, "after": ["Trong gương, chú đuổi theo được một đoạn khá xa. Chú khỏe thật."]}]},
+	{"id": "nguoihoa", "xe": ["nguoi"], "title": "Chị ôm bó lay ơn", "voice": "pho_nu",
+		"open": "Gãy mất mấy bông rồi! Chị chọn cả buổi sáng để thắp hương cho mẹ chị đấy.",
+		"options": [
+			{"t": "Em xin lỗi chị. Để em đi mua bó khác.", "fx": {"money": -80000, "kind": 5, "rep": 3, "minutes": 7}, "after": ["Chị cầm bó mới, rút một bông cài lên xe bạn. “Mẹ chị ngày xưa cũng hay nói: có lòng là được.”"]},
+			{"t": "Nhặt lại hoa, cắt ngắn cho đều.", "fx": {"kind": 3, "rep": 2, "minutes": 6}, "after": ["Bó hoa ngắn đi một gang, mà nhìn lại tươi hơn. Chị gật đầu, mắt vẫn hơi đỏ."]},
+			{"t": "Cứ thế đi tiếp.", "fx": {"kind": -7, "rep": -4}, "after": ["Chị không gọi lại. Khách ngồi sau quay đầu nhìn rất lâu."]}]},
+	{"id": "nguoicho", "xe": ["nguoi"], "title": "Ông đang dắt chim đi dạo", "voice": "pho_gia",
+		"open": "Suỵt! Ngã thì ngã, đừng nói to. Con chào mào của ông nó đang tập hót.",
+		"options": [
+			{"t": "Đỡ ông dậy, thì thầm xin lỗi.", "fx": {"kind": 4, "rep": 2, "minutes": 4}, "after": ["Ông thì thầm: “Không sao.” Đúng lúc ấy con chim hót một tràng dài. Ông nắm chặt tay bạn, xúc động."]},
+			{"t": "Nhặt cái lồng, đền ông tiền cám chim.", "fx": {"money": -50000, "kind": 3, "rep": 1, "minutes": 2}, "after": ["“Cám này nhập ngoại đấy, đắt hơn cơm ông ăn.” Ông vẫn nhận đúng năm mươi nghìn."]},
+			{"t": "Bỏ chạy.", "fx": {"kind": -10, "rep": -10, "flag": "hit_run"}, "run": true, "after": ["Con chào mào kêu theo một tiếng, nghe rõ mồn một là không phải khen."]}]},
+	{"id": "quat2", "xe": ["quat"], "title": "Anh chở đào thuê", "voice": "pho_nam",
+		"open": "Cành này ông chủ dặn thiếu một nụ trừ mười nghìn. Em giúp anh đếm xem rụng mấy nụ rồi?",
+		"options": [
+			{"t": "Đếm thật.", "fx": {"kind": 3, "rep": 2, "minutes": 8}, "after": ["Hai người đếm tới bốn mươi thì quên mất đang ở số mấy. Anh cười: “Thôi, ông ấy cũng không đếm nổi đâu.”"]},
+			{"t": "Đền anh trăm rưỡi.", "fx": {"money": -150000, "kind": 3, "rep": 1, "minutes": 2}, "after": ["Anh rút lại năm chục đưa bạn. “Rụng có mười nụ thôi, anh nói thách đấy.”"], "back": 50000},
+			{"t": "Xin lỗi rồi đi.", "fx": {"kind": -2, "rep": -1}, "after": ["Cánh đào dính vào áo mưa của bạn đến tận tối mới rơi."]}]},
 ]
 
 ## Nói chuyện với cảnh sát giao thông. p: khả năng chỉ bị nhắc nhở. Không có chuyện đưa tiền riêng.
@@ -122,6 +221,9 @@ const POLICE_OPEN := {
 	"sidewalk": "Vỉa hè dành cho người đi bộ. Anh dắt xe xuống giúp tôi.",
 	"hit_run": "Có người báo anh va chạm rồi bỏ đi. Mời anh dừng xe.",
 }
+
+## Khách ngồi sau, từ lần va chạm thứ hai trong một cuốc (lần đầu là câu riêng của từng người).
+const PASS_CRASH := ["Ối! Có ai bị sao không?", "Lại nữa à? Đi bộ khéo còn nhanh hơn đấy!", "Từ từ thôi, tim rớt lại đằng kia rồi!", "Thế này thì phải đội hai cái mũ mới đủ."]
 
 static func voice_lines() -> Array:
 	## [giọng, câu] cho công cụ thu giọng.

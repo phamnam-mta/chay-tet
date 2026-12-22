@@ -74,13 +74,33 @@ func apply(k: String, fx: Dictionary) -> void:
 			Game.s.banh = 2          # cô chủ cho bánh chưng, đủ hai bữa sáng
 
 func reply(k: String, o: Dictionary) -> void:
-	## Bấm một câu trả lời có sẵn.
-	_sent(k, Story.fill(o.t))
+	## Bấm một câu trả lời có sẵn. Hậu quả cố định; lời đáp thì AI nói lại cho hợp mạch chuyện.
+	if o.has("ai"):
+		free_text(k, o.t)
+		return
+	var text := Story.fill(o.t)
+	_sent(k, text)
+	Chats.mark_talk(k, o)
 	var st := Chats.state(k)
 	st.topic = ""
 	st.talk = Game.s.day
 	apply(k, o.get("fx", {}))
-	_answer(k, Story.fill(o.a))
+	_ask_ai(k, text, Story.fill(o.a), Story.fill(o.a))
+
+func _ask_ai(k: String, text: String, fallback: String, must: String = "") -> void:
+	if not AI.available():
+		_answer(k, fallback)
+		return
+	typing[Chats.who(k)] = true
+	AI.ask(payload(k, text, "sms", must), func(res):
+		var c: Dictionary = AI.clean(res)
+		Chats.state(k).suggest = c.get("suggest", [])
+		later(0.8, Chats.who(k), c.get("line", fallback)))
+
+func payload(k: String, text: String, channel: String, must: String = "") -> Dictionary:
+	var hist: Array = Game.s.messages.filter(func(x): return x.from == Chats.who(k)).slice(-9, -1).map(func(x): return {"who": "player" if x.get("me", false) else "npc", "text": x.text})
+	return {"character": "sms_" + k, "channel": channel, "name": Chats.who(k), "encounter": "tin_nhan", "day": Game.s.day, "time": Game.clock_text(), "mood": clampi(55 + int(Game.s.rel.get(k, 0)), 0, 100),
+		"player_name": Game.s.name, "history": hist, "player_text": text, "facts": Chats.facts(k), "must_say": must, "allowed_outcomes": ["none"], "secrets_allowed": [], "clues": []}
 
 func _sent(k: String, text: String) -> void:
 	Game.s.messages.append({"from": Chats.who(k), "me": true, "text": text, "day": Game.s.day, "clock": Game.clock_text(), "app": "tin_nha", "read": true})
@@ -112,15 +132,8 @@ func free_text(k: String, text: String) -> void:
 		apply(k, {"rel": 1})
 	st.topic = ""
 	st.talk = Game.s.day
-	if not AI.available():
-		_answer(k, Chats.free_reply(k, text))
-		return
-	typing[Chats.who(k)] = true
-	var hist: Array = Game.s.messages.filter(func(x): return x.from == Chats.who(k)).slice(-9, -1).map(func(x): return {"who": "player" if x.get("me", false) else "npc", "text": x.text})
-	AI.ask({"character": "sms_" + k, "channel": "sms", "name": Chats.who(k), "encounter": "tin_nhan", "day": Game.s.day, "time": Game.clock_text(), "mood": clampi(55 + int(Game.s.rel.get(k, 0)), 0, 100),
-		"player_name": Game.s.name, "history": hist, "player_text": text, "allowed_outcomes": ["none"], "secrets_allowed": [], "clues": []}, func(res):
-		var line: String = Chats.free_reply(k, text) if res == null else str(res.get("line", "")).left(280)
-		later(0.8, Chats.who(k), line))
+	Chats.mark_talk(k, {})
+	_ask_ai(k, text, Chats.free_reply(k, text))
 
 # ------------------------------------------------------------------ buổi sáng trong phòng, đi lại được
 func morning(done: Callable) -> void:

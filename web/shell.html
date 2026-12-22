@@ -41,19 +41,23 @@ $GODOT_HEAD_INCLUDE
     window.claude.use("tts").then(t => { tts = t; }).catch(() => {});
   }
   function reply(id, obj){ try { window.ctAIReply(id, obj ? JSON.stringify(obj) : ""); } catch(e){} }
-  let backoffUntil = 0;
+  let backoffUntil = 0, why = "";
   window.ctAI = {
     mode(){ return (sample && cards) ? "artifact" : (proxy ? "proxy" : "offline"); },
+    why(){ return why; },
     async ask(id, payloadStr){
       const p = JSON.parse(payloadStr);
       if (!sample || !cards || Date.now() < backoffUntil) return reply(id, null);
       const pr = CTPrompt.build(cards, p);
       try {
         const r = await sample([{role:"user", content: pr.system + "\n\n---\n\n" + pr.user}], {modelTier:"default", cache:false});
-        reply(id, CTPrompt.parse(r.text, p.allowed_outcomes));
+        const out = CTPrompt.parse(r.text, p.allowed_outcomes);
+        why = out ? "" : "AI trả lời sai định dạng";
+        reply(id, out);
       } catch(e) {
-        if (e && e.code === "rate_limited") backoffUntil = Date.now() + 60000;
-        if (e && e.code === "not_granted") sample = null;
+        why = "AI đang trục trặc";
+        if (e && e.code === "rate_limited") { backoffUntil = Date.now() + 60000; why = "Tài khoản đang hết lượt hỏi AI, thử lại sau một phút"; }
+        if (e && e.code === "not_granted") { sample = null; why = "Trang chưa được cho phép dùng AI, tải lại trang rồi bấm đồng ý"; }
         reply(id, null);
       }
     },

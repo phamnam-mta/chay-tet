@@ -596,6 +596,8 @@ func _app_thread(box: VBoxContainer, who: String) -> void:
 	row.add_child(e)
 	row.add_child(UIKit.button("Gửi", send, 19))
 	box.add_child(row)
+	var why := AI.why_not()
+	box.add_child(UIKit.label("%s trả lời bằng AI" % who if why == "" else "%s: đang dùng câu soạn sẵn" % why, 14, UIKit.MUTED))
 
 func _app_msgs(offers: Array, can_end: bool) -> Control:
 	var box := UIKit.vbox(10)

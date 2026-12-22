@@ -15,7 +15,6 @@ var root: Control
 var minimap: Minimap
 var info_day: Label
 var info_clock: Label
-var info_money: Label
 var info_stars: Label
 var energy_bar: ProgressBar
 var energy_word: Label
@@ -73,7 +72,7 @@ func _ready() -> void:
 	_build_chat()
 	_build_mirror()
 	_build_toasts()
-	hints = UIKit.label("P điện thoại · H còi · M bản đồ · J sổ tay · T trò chuyện · N ghi câu vừa nghe · G hỗ trợ lái · R dựng lại xe khi kẹt · Esc tạm dừng", 15, Color(1, 1, 1, 0.55))
+	hints = UIKit.label("P điện thoại · V ví tiền · H còi · M bản đồ · J sổ tay · T trò chuyện · N ghi câu vừa nghe · G hỗ trợ lái · R dựng lại xe khi kẹt · Esc tạm dừng", 15, Color(1, 1, 1, 0.55))
 	hints.position = Vector2(24, 0)
 	hints.anchor_top = 1.0
 	hints.anchor_bottom = 1.0
@@ -87,7 +86,7 @@ func _ready() -> void:
 	way_label.visible = false
 	root.add_child(way_label)
 	debug_label = UIKit.label("", 14, Color(0.7, 1, 0.7))
-	debug_label.position = Vector2(24, 250)
+	debug_label.position = Vector2(24, 330)
 	debug_label.visible = false
 	root.add_child(debug_label)
 	Game.toast.connect(toast)
@@ -95,7 +94,7 @@ func _ready() -> void:
 # ------------------------------------------------------------------ dựng
 func _build_info() -> void:
 	var p := UIKit.panel(Color(0.08, 0.05, 0.06, 0.72), 14, 14)
-	p.position = Vector2(22, 22)
+	p.position = Vector2(22, 92)
 	root.add_child(p)
 	var v := UIKit.vbox(2)
 	p.add_child(v)
@@ -103,11 +102,9 @@ func _build_info() -> void:
 	info_day.custom_minimum_size = Vector2(250, 0)
 	info_day.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_clock = UIKit.label("", 34, UIKit.INK, true)
-	info_money = UIKit.label("", 22, UIKit.GOLD, true)
 	info_stars = UIKit.label("", 17, UIKit.INK)
 	v.add_child(info_day)
 	v.add_child(info_clock)
-	v.add_child(info_money)
 	v.add_child(info_stars)
 	var eh := UIKit.hbox(6)
 	var sl := UIKit.label("Sức", 15, UIKit.MUTED)
@@ -165,7 +162,7 @@ func _build_speed() -> void:
 	speed_label.anchor_right = 1.0
 	speed_label.anchor_top = 1.0
 	speed_label.anchor_bottom = 1.0
-	speed_label.offset_left = -200
+	speed_label.offset_left = -320
 	speed_label.offset_right = -30
 	speed_label.offset_top = -110
 	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -305,12 +302,11 @@ func _process(delta: float) -> void:
 	var s := Game.s
 	info_day.text = "%s · %s · %s" % [Game.weekday(), Game.day_label(), Game.phase_name()]
 	info_clock.text = Game.clock_text()
-	info_money.text = Game.fmt_money(s.money)
 	info_stars.text = "★ %.2f · %d cuốc" % [Game.stars(), s.rides]
 	energy_bar.value = s.energy
 	(energy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Game.energy_color()
 	energy_word.text = Game.energy_word()
-	speed_label.text = str(int(abs(bike.kmh())))
+	speed_label.text = ("lùi  " if bike.reversing else "") + str(int(abs(bike.kmh())))
 	speed_label.modulate = Color("#ff6a5a") if bike.kmh() > 50.0 else Color.WHITE
 	_update_bubble(delta)
 	# chỉ dẫn rẽ

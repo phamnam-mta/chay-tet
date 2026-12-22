@@ -49,8 +49,6 @@ static func options(k: String) -> Array:
 				out.append({"t": "Con xin lỗi {me}, hôm qua con chạy muộn quá.", "a": "Ừ, {me} chỉ sợ con làm sao thôi.", "fx": {"rel": 3}})
 			elif tp == "kham":
 				out.append({"t": "Thế là tốt rồi {me}. {Bo} nhớ uống thuốc đều.", "a": "{Me} canh rồi, không trốn được đâu.", "fx": {"rel": 2}})
-			elif int(st.talk) < Game.s.day:
-				out.append({"t": "{Me} ăn cơm chưa ạ?", "a": "{Me} ăn rồi. Con lo ăn phần con đi, cứ hỏi {me}.", "fx": {"rel": 1}})
 		"son":
 			if tp == "kip":
 				out.append({"t": "Về mua cho tao cốc trà đá là được.", "a": "Hai cốc luôn. Hôm nay tao giàu.", "fx": {"rel": 1}})
@@ -61,8 +59,6 @@ static func options(k: String) -> Array:
 			elif tp == "ganh":
 				out.append({"t": "Ừ, tao gánh cho. Ra Giêng tính.", "a": "Tao nhớ. Thật đấy.", "fx": {"rel": 5}})
 				out.append({"t": "Tao cũng đang nợ ngập đầu đây.", "a": "Tao biết. Tao xin lỗi.", "fx": {"rel": -3}})
-			elif int(st.talk) < Game.s.day:
-				out.append({"t": "Đang ở đâu đấy?", "a": "Ngoài đường chứ đâu. Mày tưởng tao đi Đà Lạt à?", "fx": {"rel": 1}})
 		"dat":
 			if tp == "com":
 				out.append({"t": "Tao mua thêm vỉ trứng về nhé.", "a": "Có trứng là ấm rồi. Mì để tao nấu.", "fx": {"rel": 3, "money": -15000, "why": "Vỉ trứng cho phòng"}})
@@ -73,8 +69,6 @@ static func options(k: String) -> Array:
 			elif tp == "tet":
 				out.append({"t": "Tao cố về. Còn mày?", "a": "Tao chưa biết. Mày về thì nhớ khóa ga.", "fx": {"rel": 1}})
 				out.append({"t": "Chắc tao ở lại. Có gì ăn Tết với mày.", "a": "Thế tao mua thêm cân gạo nếp.", "fx": {"rel": 4}})
-			elif int(st.talk) < Game.s.day:
-				out.append({"t": "Tối mày về sớm không?", "a": "Chắc như mọi hôm. Về thì đừng chốt cửa trong nhé.", "fx": {"rel": 1}})
 		"chu":
 			var debt: int = Game.s.rent_debt
 			if debt > 0:
@@ -87,16 +81,84 @@ static func options(k: String) -> Array:
 					out.append({"t": "Cô cho cháu khất tới hết 28 được không ạ?", "a": "Ừ, 28 nhé. Hẹn rồi thì đừng để cô phải nhắc.", "fx": {"rel": 3, "promise": 5}})
 				elif tp != "":
 					out.append({"t": "Cháu nhớ rồi cô ạ.", "a": "Ừ. Nhớ thôi chưa đủ đâu đấy.", "fx": {}})
-			elif tp != "" or int(st.talk) < Game.s.day:
+			elif tp != "":
 				out.append({"t": "Cháu gửi đủ tiền nhà rồi cô nhé.", "a": "Cô thấy rồi. Tết này có về quê không cháu?", "fx": {"rel": 1}})
+	out.append_array(small_talk(k, 2 if not st.get("suggest", []).is_empty() else 2 - out.size()))
+	return out
+
+## Chuyện phiếm khi không có việc gì: [mình nhắn, họ đáp]. Mỗi câu chỉ dùng một lần trong tuần.
+const TALK := {
+	"me": [["{Me} ăn cơm chưa ạ?", "{Me} ăn rồi. Con lo ăn phần con đi, cứ hỏi {me}."], ["{Bo} đỡ ho chưa {me}?", "Đêm còn ho mấy tiếng. {Me} vẫn canh đây, con đừng lo."],
+		["Em nó học hành thế nào {me}?", "Được giấy khen đấy. Nó cất kỹ lắm, đòi đợi anh về mới cho xem."], ["Ở nhà có lạnh không {me}?", "Cũng thường thôi. Con ở ngoài ấy nhớ quấn cái khăn {me} gửi vào."],
+		["Nhà mình gói bánh chưa ạ?", "Lá rửa xong rồi. Năm nay {me} gói ít thôi, nhà ít người."], ["Tự nhiên con nhớ nhà quá.", "Nhớ thì cố về. Muộn mấy {me} cũng để cửa."],
+		["{Me} đừng làm nhiều quá nhé.", "Nhà quê không làm thì ngồi chơi à. Con lo thân con đi."], ["Tết này {me} thích gì con mua?", "Con về là được. Mua bán gì tốn tiền."]],
+	"son": [["Đang ở đâu đấy?", "Ngoài đường chứ đâu. Mày tưởng tao đi Đà Lạt à?"], ["Hôm nay chạy được không?", "Được mỗi cái mệt."],
+		["Trưa ăn gì chưa?", "Ăn cái bánh mì với ba cái còi xe buýt."], ["Mày với người yêu sao rồi?", "Vẫn yêu. Nó yêu tao qua màn hình, tao yêu nó qua 4G."],
+		["Tối có về ăn mì không?", "Có. Phần tao cái trứng, nhớ đấy."], ["Đường Nguyễn Trãi tắc không?", "Không tắc. Nó chỉ đứng yên thôi."],
+		["Tết mày về quê không?", "Về chứ. Còn tiền xe thì để tao nghĩ."], ["Kể chuyện cười đi.", "Lương tao."]],
+	"dat": [["Tối mày về sớm không?", "Chắc như mọi hôm. Về thì đừng chốt cửa trong nhé."], ["Mày ăn gì chưa?", "Rồi. Cơm hộp. Mày ăn đi."],
+		["Hôm nay mệt không?", "Bình thường. Đau lưng tí."], ["Thằng Sơn lại quên khóa cửa.", "Ừ. Tao khóa rồi."],
+		["Mẹ mày khỏe không?", "Khỏe. Hỏi mày suốt."], ["Phòng hết gas chưa?", "Còn. Lắc nghe vẫn ọc ọc."],
+		["Tối mua gì về không?", "Mua ít hành. Mì không hành buồn lắm."], ["Ra Giêng mày tính gì?", "Chưa tính. Tính cũng chẳng trúng."]],
+	"chu": [["Cô ơi, Tết này xóm mình còn ai ở lại không?", "Còn dăm phòng. Ai ở lại mùng một lên cô ăn cơm."], ["Tối cháu về muộn, cô đừng khóa cổng nhé.", "Mười một rưỡi cô khóa. Muộn hơn thì gọi con Vện, nó thức."],
+		["Nhà cô gói bánh chưng chưa ạ?", "Tối 28 cô luộc. Đi qua thấy khói thì vào trông hộ cô nồi bánh."], ["Bóng đèn cầu thang hỏng rồi cô ạ.", "Để cô thay. Đi lên cứ bám tay vịn vào."]],
+}
+
+static func small_talk(k: String, n: int) -> Array:
+	var st := state(k)
+	var out: Array = []
+	if not st.get("suggest", []).is_empty():       # AI vừa gợi ý cách đáp tiếp
+		for t in st.suggest.slice(0, n):
+			out.append({"t": t, "ai": true, "fx": {}})
+		return out
+	if int(st.get("chat_day", -1)) == Game.s.day and int(st.get("chat_n", 0)) >= 3:
+		return out                                    # hôm nay chuyện phiếm thế là đủ
+	for i in TALK[k].size():
+		if out.size() < n and not st.get("told", []).any(func(x): return int(x) == i):
+			out.append({"t": TALK[k][i][0], "a": TALK[k][i][1], "talk": i, "fx": {"rel": 1} if int(st.talk) < Game.s.day else {}})
+	return out
+
+static func mark_talk(k: String, o: Dictionary) -> void:
+	var st := state(k)
+	st.suggest = []
+	if o.has("talk"):
+		st.told = st.get("told", []) + [o.talk]
+		if int(st.get("chat_day", -1)) != Game.s.day:
+			st.chat_day = Game.s.day
+			st.chat_n = 0
+		st.chat_n = int(st.chat_n) + 1
+
+## Hoàn cảnh hôm nay mà người này biết, để AI đáp cho trúng.
+static func facts(k: String) -> Array:
+	var s: Dictionary = Game.s
+	var out: Array = ["Hôm nay %s, còn %d ngày nữa là 30 Tết." % [Game.day_label(), 7 - int(s.day)]]
+	match k:
+		"me":
+			out.append("Quê ở %s." % s.home)
+			out.append("Mẹ đã biết con chạy xe ôm." if Game.flag("mom_truth") else "Mẹ vẫn tưởng con làm ở xưởng may, chưa biết con chạy xe ôm.")
+			out.append("Bố vừa đi khám, viêm phế quản nhẹ, đang uống thuốc." if Game.flag("bo_kham") else "Bố ho lâu ngày mà chưa chịu đi khám.")
+			if s.promises.get("ve", false): out.append("Con đã mua vé xe về quê.")
+			elif Game.flag("told_not_home"): out.append("Con đã báo chắc năm nay không về được.")
+		"chu":
+			out.append("Phòng 204 còn nợ %s tiền nhà." % Game.fmt_money(s.rent_debt) if s.rent_debt > 0 else "Phòng 204 đã trả đủ tiền nhà.")
+			if s.has("rent_promise"): out.append("Người lái đã hẹn trả tiền nhà trước hết 28 Tết.")
+			if Game.flag("cat_nuoc"): out.append("Cô đang tắt bình nóng lạnh phòng 204 vì quá hẹn.")
+		_:
+			out.append("Ba đứa ở chung phòng 204, 12 mét vuông, ba cái đệm.")
+			if Game.flag("went_tatnien"): out.append("Ba đứa đã đi ăn lẩu dê tất niên cùng nhau hôm 25.")
+			if "dao" in s.items: out.append("Phòng vừa có một cành đào nhỏ cắm trong chai nước mắm.")
+			if k == "son":
+				if int(s.get("son_woken", 0)) > 0: out.append("Người lái đã gọi Sơn dậy đi làm %d buổi sáng." % int(s.son_woken))
+				if int(s.get("son_late", 0)) > 0: out.append("Sơn đã ngủ quên trễ ca %d lần." % int(s.son_late))
+				if Game.flag("lent_son"): out.append("Sơn đang nợ người lái 200 nghìn, hẹn mùng 2 trả.")
 	return out
 
 ## Đáp khi người chơi tự gõ mà không có AI.
 const FREE := {
-	"me": [["về|vé|tết", "Con về được là {me} mừng rồi. Đường xa, đi cẩn thận."], ["tiền|gửi", "Tiền con cứ giữ mà tiêu. Ở nhà có rau có gạo."], ["ăn|cơm|đói", "Ăn uống cho tử tế vào, đừng mì tôm suốt."], ["nhớ|thương|yêu", "Cha bố anh. {Me} cũng nhớ."], ["", "Ừ. Con đi đường cẩn thận nhé."], ["", "{Me} biết rồi. Rảnh thì gọi về cho em nó gặp."], ["", "Thôi con làm đi, tối nhắn {me}."]],
-	"son": [["tiền|vay|nợ", "Nhắc gì cũng được, đừng nhắc tiền."], ["dậy|ngủ|trễ", "Tao đã dậy đâu mà mày bảo tao trễ."], ["ăn|cơm|nhậu", "Có ăn là có tao."], ["", "Haha. Tối về kể nốt."], ["", "Mày rảnh thế. Tao đang leo năm tầng đây."], ["", "Ok ông."]],
-	"dat": [["tiền|vay|nợ", "Tiền nong để tối về nói."], ["ăn|cơm|nấu", "Trong tủ còn trứng đấy."], ["làm|việc|công trường", "Ừ, vẫn thế thôi."], ["", "Ừ."], ["", "Tao đang dở tay, tối nói nhé."], ["", "Biết rồi. Chạy cẩn thận."]],
-	"chu": [["tiền|trả|nhà|khất", "Tiền nhà thì cháu cứ chuyển vào ví cho cô là nhanh nhất."], ["nước|điện|hỏng", "Để mai cô gọi thợ. Giáp Tết thợ nó cũng nghỉ hết rồi."], ["", "Ừ, cô biết rồi."], ["", "Có gì xuống nhà nói với cô."]],
+	"me": [["về|vé|tết", "Con về được là {me} mừng rồi. Đường xa, đi cẩn thận."], ["tiền|gửi", "Tiền con cứ giữ mà tiêu. Ở nhà có rau có gạo."], ["ăn|cơm|đói", "Ăn uống cho tử tế vào, đừng mì tôm suốt."], ["nhớ|thương|yêu", "Cha bố anh. {Me} cũng nhớ."], ["", "Ừ. Con đi đường cẩn thận nhé."], ["", "{Me} biết rồi. Rảnh thì gọi về cho em nó gặp."], ["", "Thôi con làm đi, tối nhắn {me}."], ["", "Thế à. {Me} kể cho {bo} nghe nhé."], ["", "Ừ, nghe con nói thế {me} yên tâm."]],
+	"son": [["tiền|vay|nợ", "Nhắc gì cũng được, đừng nhắc tiền."], ["dậy|ngủ|trễ", "Tao đã dậy đâu mà mày bảo tao trễ."], ["ăn|cơm|nhậu", "Có ăn là có tao."], ["", "Haha. Tối về kể nốt."], ["", "Mày rảnh thế. Tao đang leo năm tầng đây."], ["", "Ok ông."], ["", "Nghe cũng xuôi tai đấy."], ["", "Chờ tí, khách gọi. …Rồi, sao nữa?"]],
+	"dat": [["tiền|vay|nợ", "Tiền nong để tối về nói."], ["ăn|cơm|nấu", "Trong tủ còn trứng đấy."], ["làm|việc|công trường", "Ừ, vẫn thế thôi."], ["", "Ừ."], ["", "Tao đang dở tay, tối nói nhé."], ["", "Biết rồi. Chạy cẩn thận."], ["", "Thế à."], ["", "Ừ, mày nói cũng đúng."]],
+	"chu": [["tiền|trả|nhà|khất", "Tiền nhà thì cháu cứ chuyển vào ví cho cô là nhanh nhất."], ["nước|điện|hỏng", "Để mai cô gọi thợ. Giáp Tết thợ nó cũng nghỉ hết rồi."], ["", "Ừ, cô biết rồi."], ["", "Có gì xuống nhà nói với cô."], ["", "Ừ, thế cháu làm đi kẻo muộn."]],
 }
 
 static func free_reply(k: String, text: String) -> String:
@@ -106,7 +168,9 @@ static func free_reply(k: String, text: String) -> String:
 			pool.append(r[1])
 		elif Filters.has_any(text, Array(r[0].split("|")).map(func(w): return " " + w + " ")):
 			return Story.fill(r[1])
-	return Story.fill(pool[(text.length() + int(Game.s.clock)) % pool.size()])
+	var st := state(k)
+	st.free_i = int(st.get("free_i", text.length())) + 1
+	return Story.fill(pool[int(st.free_i) % pool.size()])
 
 ## ---------------------------------------------------------------- mỗi sáng
 static func daily() -> Array:

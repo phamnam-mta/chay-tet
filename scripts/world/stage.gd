@@ -22,6 +22,9 @@ var _ticks: Array[Callable] = []  # cử động nhỏ của cảnh
 var _phone: Node3D
 var me: StageActor               # nhân vật của mình trong phòng
 var son: StageActor
+var cast := {}                    # ai đang có mặt trong cảnh, để cho họ cử động: {"dat": StageActor}
+var bounds := Rect2()             # chỗ được đi lại (x, z) khi cảnh cho đi
+var _ball_n: Node3D
 var _me_o := {}
 var walking := false              # vừa di chuyển ở khung hình này
 var _buzz := 0.0
@@ -75,6 +78,9 @@ func open(name: String, o: Dictionary = {}) -> void:
 	_tmp.clear()
 	me = null
 	son = null
+	cast.clear()
+	bounds = Rect2()
+	_ball_n = null
 	cam.h_offset = 0.0
 	rng.seed = hash(name)
 	call("_" + name, o)
@@ -166,6 +172,13 @@ func _actor(o: Dictionary) -> StageActor:
 func _me(o: Dictionary) -> StageActor:
 	return _actor({"shirt": ME, "pants": Color("#2f3a4c")}.merged(o, true))
 
+func _join(who: String, a: StageActor) -> void:
+	## Ghi tên vào cảnh, nhớ cử động gốc.
+	a.set_meta("base", a.anim)
+	if who == "me":
+		me = a
+	cast[who] = a
+
 func set_me(o: Dictionary) -> void:
 	## Đổi tư thế của mình (đứng, ngồi, xổm…), giữ chỗ đang đứng nếu không nói khác.
 	if me:
@@ -241,6 +254,17 @@ func move_me(dir: Vector3, delta: float) -> void:
 	if not walking:
 		return
 	var p := me.position + dir.limit_length(1.0) * 1.9 * delta
+	if bounds.has_area():
+		p.x = clampf(p.x, bounds.position.x, bounds.end.x)
+		p.z = clampf(p.z, bounds.position.y, bounds.end.y)
+		for k in cast:         # không đi xuyên người
+			var c: StageActor = cast[k]
+			var off := Vector3(p.x - c.position.x, 0, p.z - c.position.z)
+			if c != me and off.length() < 0.42:
+				p += off.normalized() * (0.42 - off.length())
+		me.position = p
+		me.rotation.y = lerp_angle(me.rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 11.0))
+		return
 	p.x = clampf(p.x, -2.0, 1.55 if p.z > -0.6 else 2.0)
 	p.z = clampf(p.z, -1.45, 1.75)
 	p.y = lerpf(me.position.y, _floor_y(p), minf(1.0, delta * 14.0))
@@ -738,7 +762,9 @@ func _lau(o: Dictionary) -> void:
 	for q in [[Vector3(-0.95, 0, -0.1), 1.45, ME, "me"], [Vector3(0.0, 0, -0.95), 0.0, DAT, "dat"], [Vector3(0.95, 0, -0.1), -1.45, SON, "son"]]:
 		_stool(q[0], Color("#d6342b"))
 		var a := _actor({"shirt": q[2], "pose": "stool", "anim": "cheers", "smile": true, "at": q[0], "yaw": q[1], "hair": Color("#5b3a22") if q[3] == "son" else Color("#1d1917")})
+		a.play("cheers" if o.get("act", "") == "" else "idle")
 		a.hold(1.0, "beer" if beer or q[3] != "me" else "cup")
+		_join(q[3], a)
 		_bowl(q[0] * 0.42 + Vector3(0, 0.52, 0), Color("#b5532a"), 0.08)
 	_actor({"shirt": Color("#d98a3d"), "at": Vector3(-2.2, 0, -1.9), "yaw": 0.6, "anim": "idle"})
 	_bulb(Vector3(-0.8, 2.3, -0.6))
@@ -747,7 +773,8 @@ func _lau(o: Dictionary) -> void:
 	_air(Color("#1a1722"), Color("#8a7f98"), 0.45)
 	_spot(Vector3(0.4, 3.0, 1.0), Vector3(0, 0.4, -0.2), Color("#ffc27a"), 6.5, 6.0, 55.0)
 	_omni(Vector3(0, 1.9, -1.2), Color("#ffb765"), 1.5, 4.5)
-	_shots = [[Vector3(0.75, 1.65, 2.35), Vector3(0, 0.75, -0.25), 48.0]]
+	_shots = [[Vector3(0.75, 1.65, 2.35), Vector3(0, 0.75, -0.25), 48.0], [Vector3(-0.35, 1.45, 1.15), Vector3(0.0, 0.85, -0.95), 44.0],
+		[Vector3(-0.55, 1.4, 1.25), Vector3(0.85, 0.82, -0.15), 44.0], [Vector3(0.35, 1.55, 1.1), Vector3(0, 0.6, -0.1), 46.0]]
 
 func _tra_da(o: Dictionary) -> void:
 	## Quán trà đá đầu ngõ, đêm. o.who = dat | son
@@ -763,9 +790,9 @@ func _tra_da(o: Dictionary) -> void:
 	_actor({"shirt": Color("#6b5a78"), "female": true, "scarf": true, "pose": "crouch", "at": Vector3(1.5, 0.05, -1.05), "yaw": -0.5, "anim": "doze", "hair": Color("#9b958c")})
 	_stool(Vector3(-0.62, 0, -0.12), Color("#2c7bd6"))
 	_stool(Vector3(0.62, 0, -0.12), Color("#2c7bd6"))
-	var me := _me({"pose": "stool", "at": Vector3(-0.62, 0, -0.12), "yaw": 0.95, "anim": "drink"})
+	_join("me", _me({"pose": "stool", "at": Vector3(-0.62, 0, -0.12), "yaw": 0.95, "anim": "drink"}))
 	me.hold(1.0, "cup")
-	_actor({"shirt": DAT if o.get("who", "dat") == "dat" else SON, "pose": "stool", "at": Vector3(0.62, 0, -0.12), "yaw": -0.8, "anim": "talk", "hair": Color("#1d1917") if o.get("who", "dat") == "dat" else Color("#5b3a22")})
+	_join(o.get("who", "dat"), _actor({"shirt": DAT if o.get("who", "dat") == "dat" else SON, "pose": "stool", "at": Vector3(0.62, 0, -0.12), "yaw": -0.8, "anim": "talk", "hair": Color("#1d1917") if o.get("who", "dat") == "dat" else Color("#5b3a22")}))
 	_cyl(Vector3(-2.2, 2.0, -2.0), 0.06, 4.0, Color("#6b7278"))
 	_ball(Vector3(-1.9, 3.9, -2.0), 0.12, Color("#ffcf8e"), Vector3(1.6, 0.6, 1), 5.0)
 	_bike(Vector3(-2.7, 0, -1.2), 0.9)
@@ -852,7 +879,7 @@ func _que(o: Dictionary) -> void:
 		cam.h_offset = 0.37
 
 # ------------------------------------------------------------------ đi chơi, đi chợ, giao thừa
-func _san_bong(_o: Dictionary) -> void:
+func _san_bong(o: Dictionary) -> void:
 	_ground(Color("#4f8a3f"), 60.0)
 	for z in [-9.0, 1.5]:
 		_box(Vector3(0, 0.01, z), Vector3(24, 0.02, 0.1), Color("#f1f4ec"))
@@ -861,6 +888,9 @@ func _san_bong(_o: Dictionary) -> void:
 		_cyl(Vector3(x, 1.0, -9.2), 0.05, 2.0, Color("#f4f4f2"))
 	_box(Vector3(0, 2.0, -9.2), Vector3(3.7, 0.09, 0.09), Color("#f4f4f2"))
 	_houses(-16.0, false, 30.0)
+	if o.get("act", "") == "sut":
+		_san_sut(o)
+		return
 	var ball := _ball(Vector3.ZERO, 0.12, Color("#f7f7f4"))
 	_ticks.append(func(t, _d): ball.position = Vector3(sin(t * 0.9) * 2.2, 0.12 + absf(sin(t * 2.7)) * 0.5, -2.0 + cos(t * 0.7) * 1.4))
 	for k in 7:
@@ -875,7 +905,60 @@ func _san_bong(_o: Dictionary) -> void:
 	_spot(Vector3(5, 9, 5), Vector3(0, 0, -2), Color("#fff0d0"), 14.0, 20.0, 40.0)
 	_shots = [[Vector3(1.0, 1.9, 4.6), Vector3(0, 0.7, -2.2), 52.0]]
 
-func _cho_hoa(_o: Dictionary) -> void:
+func _san_sut(o: Dictionary) -> void:
+	## Một tình huống trước khung thành: mình ở gần máy, anh Cường bên phải, thủ môn trong gôn.
+	for k in 10:      # lưới
+		_cyl(Vector3(-1.8 + k * 0.4, 1.0, -9.75), 0.008, 2.0, Color("#e8ece8"))
+		_box(Vector3(0, 0.1 + k * 0.21, -9.75), Vector3(3.6, 0.012, 0.012), Color("#e8ece8"))
+	_ball_n = _ball(Vector3(0.0, 0.13, -4.7), 0.13, Color("#f7f7f4"))
+	var kit := {"pants": Color("#1e3799"), "shorts": true, "long_sleeve": false}
+	_join("me", _actor(kit.merged({"shirt": ME, "at": Vector3(0.62, 0, -4.0), "yaw": PI + 0.5, "anim": "idle"})))
+	_join("cuong", _actor(kit.merged({"shirt": Color("#e8711a"), "at": Vector3(2.3, 0, -5.6), "yaw": -2.4, "anim": "run", "hair": Color("#6b655e")})))
+	_join("gon", _actor(kit.merged({"shirt": Color("#e8c52a"), "at": Vector3(0, 0, -9.0), "yaw": 0.0, "anim": "idle"})))
+	var i: int = o.get("luot", 0)
+	for q in [[Vector3(-1.5 + i * 0.3, 0, -6.6), 0.4], [Vector3(1.5 - i * 0.4, 0, -7.4), -0.3], [Vector3(-2.6, 0, -4.8), 1.0]]:
+		_actor(kit.merged({"shirt": Color("#f4f4f2"), "at": q[0], "yaw": q[1], "anim": "run"}))
+	_air(Color("#cfe0e6"), Color("#dfe8ee"), 0.7)
+	_spot(Vector3(5, 9, 0), Vector3(0, 0, -6), Color("#fff0d0"), 14.0, 22.0, 45.0)
+	_shots = [[Vector3(-0.35, 2.0, -0.9), Vector3(0.12, 0.45, -8.0), 46.0], [Vector3(-2.2, 1.5, -6.2), Vector3(0.6, 0.8, -9.0), 55.0]]
+
+func shoot(dir: int, keeper: int, how: String) -> void:
+	## Bóng bay về góc dir; how: vao, do (thủ môn bắt), ra (vọt xà).
+	var g: StageActor = cast.gon
+	await get_tree().create_timer(0.18, true, false, true).timeout
+	Sfx.play("thud", 0.0, 1.5)
+	g.set_meta("side", float(keeper if how != "do" else dir))
+	g.play("dive")
+	var to := Vector3(dir * 1.35, 0.55, -9.6)
+	if how == "do":
+		to = Vector3(dir * 0.95, 0.75, -8.75)
+	elif how == "ra":
+		to = Vector3(dir * 2.2 + 0.4, 4.2, -14.0)
+	var tw := create_tween()
+	tw.tween_property(_ball_n, "position", to, 0.55)
+	await tw.finished
+	await get_tree().create_timer(0.7, true, false, true).timeout
+
+func pass_ball(into: bool) -> void:
+	## Chuyền cho anh Cường, anh ấy sút.
+	var c: StageActor = cast.cuong
+	Sfx.play("thud", -4.0, 1.7)
+	var tw := create_tween()
+	tw.tween_property(_ball_n, "position", c.position + Vector3(-0.15, 0.12, -0.5), 0.6)
+	await tw.finished
+	c.rotation.y = PI + 0.3
+	c.play("kick")
+	if into:
+		await shoot(-1, 1, "vao")
+	else:
+		var t2 := create_tween()
+		t2.tween_property(c, "rotation:y", c.rotation.y + TAU, 0.7)
+		await t2.finished
+	c.play("idle")
+	c.set_meta("base", "idle")
+
+func _cho_hoa(o: Dictionary) -> void:
+	var picking: bool = o.get("act", "") == "chon"
 	_ground(Color("#8d8078"))
 	_houses(-9.0, false)
 	for k in 9:
@@ -885,13 +968,18 @@ func _cho_hoa(_o: Dictionary) -> void:
 			_quat(Vector3(-4.0 + k, 0, -2.2), 1.5)
 	_dao(Vector3(-2.3, 0, 0.1), 1.6, 48)
 	_quat(Vector3(2.3, 0, 0.0), 1.3)
-	_actor({"shirt": Color("#6b5a78"), "female": true, "non": true, "at": Vector3(1.25, 0, -1.2), "yaw": -0.5, "anim": "talk"})
-	var s := _actor({"smile": true, "shirt": SON, "at": Vector3(0.0, 0, -0.35), "yaw": 0.25, "hair": Color("#5b3a22"), "anim": "still"})
-	s._set_arm(1.0, 48.0, -14.0, 62.0)
-	s._set_arm(-1.0, 48.0, -14.0, 62.0)
-	_dao(Vector3(0.08, 0.72, 0.0), 0.95, 34)
-	_actor({"shirt": DAT, "at": Vector3(-0.82, 0, -0.5), "yaw": 0.8, "anim": "talk"})
-	_me({"at": Vector3(0.72, 0, 0.0), "yaw": -0.9})
+	_join("chohoa", _actor({"shirt": Color("#6b5a78"), "female": true, "non": true, "at": Vector3(1.25, 0, -1.2), "yaw": -0.5, "anim": "idle"}))
+	var s := _actor({"smile": true, "shirt": SON, "at": Vector3(0.0, 0, -0.35), "yaw": 0.25, "hair": Color("#5b3a22"), "anim": "idle" if picking else "still"})
+	_join("son", s)
+	if not picking:
+		s._set_arm(1.0, 48.0, -14.0, 62.0)
+		s._set_arm(-1.0, 48.0, -14.0, 62.0)
+		var big: float = {"be": 0.95, "nu": 1.1, "the": 1.6}.get(o.get("canh", "be"), 0.95)
+		_dao(Vector3(0.08, 0.72, 0.0), big, int(34 * big))
+	_join("dat", _actor({"shirt": DAT, "at": Vector3(-0.82, 0, -0.5), "yaw": 0.8, "anim": "idle"}))
+	_join("me", _me({"at": Vector3(0.72, 0, 0.0), "yaw": -0.9, "anim": "stand" if o.has("act") else "idle"}))
+	me.set_meta("pose", "stand")
+	bounds = Rect2(-2.0, -1.35, 4.1, 2.4)
 	for x in [-3.0, 0.0, 3.0]:
 		_ball(Vector3(x, 2.9, -1.4), 0.2, Color("#d8262e"), Vector3(1, 0.8, 1), 0.5)
 	_air(Color("#dcd8cc"), Color("#e6e4de"), 0.65)

@@ -22,6 +22,7 @@ func run() -> void:
 	for id in Story.chars():
 		var ch: Dictionary = Story.chars()[id]
 		_extra(id, ch)
+		for x in ContentStreet.PASS_CRASH: _line(id, x)
 		for k in ["line_bump", "line_red", "line_crash", "line_lock", "line_harass"]:
 			_line(id, ch.get(k, {"line_bump": "Ối! Đi chậm thôi em, xóc quá.", "line_lock": "Để qua đoạn này đã em.", "line_harass": "Thôi, cho tôi xuống đây.", "line_red": "Ơ, đèn đỏ mà…", "line_crash": "Trời ơi! Cẩn thận chứ!"}[k]))
 	for g in Story.guests():
@@ -32,8 +33,12 @@ func run() -> void:
 			_line(key, g.get("line_bump", "Ối, xóc quá!"))
 			_line(key, g.get("line_red", "Ơ, đèn đỏ mà…"))
 			_line(key, g.get("line_crash", "Trời ơi! Cẩn thận chứ!"))
+			for x in ContentStreet.PASS_CRASH: _line(key, x)
 	for l in ["Rẽ trái.", "Rẽ phải.", "Sắp tới, rẽ trái.", "Sắp tới, rẽ phải.", "Đang tìm đường mới.", "Sắp đến nơi.", "Quay đầu xe."]:
 		_line("nav", l)
+	for vl in Hangouts.voice_lines():
+		if vl[0] == "": _narr(Story.fill(vl[1]))
+		else: _line(vl[0], vl[1])
 	for vl in ContentStreet.voice_lines():
 		_line(vl[0], vl[1])
 	for c in ContentStreet.CRASHES:
@@ -118,7 +123,7 @@ func _narr_all(flags: Dictionary) -> void:
 				for e in Week._all_events():
 					for x in e.lines: _narr(Story.fill(x))
 					for o in e.options:
-						for x in o.get("after", []): _narr(Story.fill(x))
+						for x in o.get("open", []) + o.get("after", []): _narr(Story.fill(x))
 				for i in 60:
 					Game.s.flags = {}
 					var p := r.randf()

@@ -27,6 +27,7 @@ var _ping_t := 20.0
 var _last_node := -1
 var _wrong_edge := -1
 var _phase_money := 0
+var hangouts: Hangouts
 var _phase_rides := 0
 var _last_result := {}
 var _chat_active := false
@@ -120,6 +121,13 @@ func _ready() -> void:
 	add_child(screens)
 	feed = PhoneFeed.new()
 	add_child(feed)
+	var wallet := Wallet.new()
+	wallet.m = self
+	add_child(wallet)
+	hangouts = Hangouts.new()
+	hangouts.m = self
+	hangouts.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(hangouts)
 	homelife = HomeDirector.new()
 	homelife.m = self
 	screens.home = homelife
@@ -183,6 +191,17 @@ func _ready() -> void:
 			sh.out = a.split("=")[1]
 			add_child(sh)
 			sh.run()
+			return
+	for ha in OS.get_cmdline_user_args():
+		if ha.begins_with("--hang-show="):
+			Game.new_game()
+			_start_playing()
+			screens.close()
+			var hs: Node = load("res://tools/hang_show.gd").new()
+			hs.m = self
+			hs.dir = ha.split("=")[1]
+			add_child(hs)
+			hs.run()
 			return
 	if "--control-test" in OS.get_cmdline_user_args():
 		Game.new_game()
@@ -672,6 +691,15 @@ func _play_events(list: Array, done: Callable) -> void:
 		if next != null:
 			stage.open(next[0], next[1])
 		var btns: Array = ["Về phòng nghỉ luôn", "Vẫn dắt xe đi chạy"] if fx.has("drank") else ["Tiếp"]
+		if o.has("hang"):      # cảnh có việc để làm trước rồi mới kể tiếp
+			hangouts.run(o.hang, Story.fill_list(o.get("open", [])), func():
+				screens.show_choice(title, Story.fill_list(o.after), btns, func(k):
+					if fx.has("drank") and k == 0:
+						_room_end()
+					else:
+						_play_events(list, done))
+				_menu_pause(true))
+			return
 		screens.show_choice("" if caller != "" or sc.get("view", "") == "chat" else title, Story.fill_list(o.after), btns, func(k):
 			if fx.has("drank") and k == 0:
 				_room_end()

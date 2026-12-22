@@ -188,6 +188,18 @@ func build(o: Dictionary) -> StageActor:
 	_rest()
 	return self
 
+func play(a: String) -> void:
+	## Đổi cử động, trả thân và chân về tư thế gốc trước.
+	if anim in ["cough", "doze", "laugh", "sing", "dive", "reach"]:
+		torso.rotation = Vector3.ZERO
+	if anim in ["run", "walk", "kick", "dive", "show", "laugh"]:
+		body.position = Vector3.ZERO
+		body.rotation = Vector3.ZERO
+		for i in legs.size():
+			legs[i].rotation.x = 0.0
+	anim = a
+	_t = 0.0
+
 func hold(side: float, what: String) -> void:
 	## Đồ cầm trên tay: bowl, sticks, phone, cup, cig, paper.
 	var h: Node3D = fore[side]
@@ -336,6 +348,33 @@ func _process(delta: float) -> void:
 			_set_arm(1.0, sin(_t * 9.0) * 40.0, 8.0, 70.0)
 			_set_arm(-1.0, -sin(_t * 9.0) * 40.0, 8.0, 70.0)
 			body.position.y = absf(sin(_t * 9.0)) * 0.06
+		"laugh":     # cười rung vai
+			torso.rotation.x = -0.05 + sin(_t * 13.0) * 0.03
+			head.rotation = Vector3(-0.22 + sin(_t * 13.0) * 0.05, sin(_t * 1.3) * 0.2, 0.06)
+			_set_arm(1.0, 26.0 + sin(_t * 9.0) * 5.0, 4.0, 78.0)
+			_set_arm(-1.0, 26.0, 4.0, 78.0)
+		"sing":      # cầm mic lắc lư
+			torso.rotation.z = sin(_t * 2.6) * 0.1
+			head.rotation = Vector3(-0.16 + sin(_t * 5.2) * 0.05, sin(_t * 1.3) * 0.15, sin(_t * 2.6) * 0.1)
+			_set_arm(1.0, 52.0, -22.0, 112.0)
+			_set_arm(-1.0, 30.0 + sin(_t * 2.6) * 24.0, 34.0, 40.0)
+		"reach":     # với tay gắp, rót
+			var up := sin(clampf(_t / 1.3, 0.0, 1.0) * PI)
+			torso.rotation.x = 0.26 * up
+			_set_arm(1.0, 34.0 + 42.0 * up, -8.0, 62.0 - 48.0 * up)
+			head.rotation = Vector3(0.18 * up, 0, 0)
+		"kick":
+			var k := clampf(_t / 0.45, 0.0, 1.0)
+			legs[1].rotation.x = 0.7 * (1.0 - k) - 1.0 * sin(k * PI)
+			_set_arm(1.0, -20.0 * sin(k * PI), 38.0, 24.0)
+			_set_arm(-1.0, 40.0 * sin(k * PI), 38.0, 24.0)
+		"dive":      # thủ môn đổ người, hướng để ở meta "side"
+			var k := smoothstep(0.0, 0.45, _t)
+			var sd: float = get_meta("side", 0.0)
+			body.rotation.z = -sd * 1.25 * k
+			body.position = Vector3(sd * 0.75 * k, 0.15 * k if sd != 0.0 else 0.25 * sin(minf(_t, 0.5) * TAU), 0)
+			_set_arm(1.0, 0.0, 165.0 * maxf(k, 0.3), 5.0)
+			_set_arm(-1.0, 0.0, 165.0 * maxf(k, 0.3), 5.0)
 		"doze":
 			torso.rotation.x = 0.16
 			head.rotation = Vector3(0.42 + sin(_t * 0.9) * 0.05, 0.1, 0.14)

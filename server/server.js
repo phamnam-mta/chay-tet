@@ -70,6 +70,7 @@ async function turn(p) {
   if (!out) return null;
   const outCat = checkText(out.line);
   if (outCat !== "ok" && outCat !== "too_long") return null; // bộ lọc đầu ra: để game dùng câu viết sẵn
+  out.suggest = out.suggest.filter(s => checkText(s) === "ok");
   return out;
 }
 

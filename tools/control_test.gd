@@ -122,6 +122,31 @@ func run() -> void:
 	var far: bool = m.bike.position.distance_to(p1) > 3.0
 	if not far: bad += 1
 	print("[%s] bị người vây trước đầu xe, chỉ giữ ga vẫn thoát (đi %.1f m)" % ["đạt" if far else "HỎNG", m.bike.position.distance_to(p1)])
+	reset()
+	m.street.clear()
+	for k in [KEY_S, KEY_DOWN]:      # đứng yên, bấm phanh: phải lùi được, thả ra thì đứng lại
+		m.bike.back_to_road()
+		await wait(0.3)
+		var q: Vector3 = m.bike.position
+		var f: Vector3 = m.bike.forward()
+		key(k, true)
+		await wait(2.0)
+		key(k, false)
+		await wait(0.8)
+		var back: float = -(m.bike.position - q).dot(f)
+		var good: bool = back > 2.0 and absf(m.bike.speed) < 0.1
+		if not good: bad += 1
+		print("[%s] lùi bằng %s: %.1f m" % ["đạt" if good else "HỎNG", OS.get_keycode_string(k), back])
+	m.bike.back_to_road()
+	m.bike.speed = 8.0
+	m.bike.near_stop = true
+	var q2: Vector3 = m.bike.position
+	key(KEY_S, true)
+	await wait(1.6)
+	var ok2: bool = m.bike.speed > -0.05
+	key(KEY_S, false)
+	if not ok2: bad += 1
+	print("[%s] phanh để đón khách không tự lùi" % ["đạt" if ok2 else "HỎNG"])
 	print("KẾT QUẢ LÁI: %d hỏng" % bad)
 	get_tree().quit(1 if bad else 0)
 

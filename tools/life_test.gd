@@ -144,6 +144,35 @@ func run() -> void:
 	m.screens.close()
 	m._on_new_game("An", "Nam Định")
 	ok("lượt mới được lưu ngay", Game.has_save() and Game.save_label().begins_with("An"))
+	for id in [["lau_bia", "lau", {"beer": true, "act": "choi"}], ["lau_tra", "lau", {"beer": false, "act": "choi"}], ["bong", "san_bong", {}], ["hoa", "cho_hoa", {"act": "chon"}], ["tra", "tra_da", {"who": "son"}]]:
+		for lan in 3:
+			fresh("son")
+			if lan == 1: Game.s.money = 0
+			m.screens.close()
+			m.stage.open(id[1], id[2])
+			var end := [false]
+			var did := {}
+			m.hangouts.run(id[0], [], func(): end[0] = true)
+			var guard := 0
+			while not end[0] and guard < 6000:
+				guard += 1
+				await get_tree().process_frame
+				var u: RoomUI = m.homelife.ui
+				u._skip = true
+				var bs: Array = u.find_children("*", "Button", true, false).filter(func(b): return not b.is_queued_for_deletion() and b.is_visible_in_tree())
+				if not bs.is_empty() and u._goal < 0:
+					var b: Button = bs[randi() % bs.size()]
+					did[b.text.left(18)] = true
+					b.pressed.emit()
+			ok("đi chơi %s lần %d chạy hết (%d việc khác nhau)" % [id[0], lan, did.size()], end[0])
+	var seen := {}
+	for i in 6:
+		var o2: Dictionary = Chats.options("son")[-1]
+		m.homelife.reply("son", o2)
+		m.homelife.flush()
+		seen[Game.s.messages[-1].text] = true
+		Game.s.day = mini(6, i / 2)
+	ok("chuyện phiếm với Sơn không lặp câu (%d câu khác nhau)" % seen.size(), seen.size() == 6)
 	Game.clear_save()
 	print("[đời thường] hỏng ", bad)
 	get_tree().quit(1 if bad else 0)

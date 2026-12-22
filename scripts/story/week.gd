@@ -70,10 +70,11 @@ static func _all_events() -> Array:
 			"Đạt: “Đi đi. Cả năm có một lần.”"],
 		"options": [
 			{"t": "Đi tất niên (mất cả buổi tối, có uống bia).", "fx": {"money": -80000, "reason": "Tất niên phòng", "rel": {"dat": 10, "son": 10}, "drank": true, "skip_to": 21 * 60 + 15, "flag": "went_tatnien", "history": "Tất niên phòng 204 ở quán lẩu dê đầu ngõ."},
-				"after": ["Ba đứa ngồi ghế nhựa, nồi lẩu sôi lục bục. Sơn hát karaoke trên điện thoại, sai lời cả bài.",
-					"Đạt nâng cốc: “Năm sau ba đứa mình vẫn ở chung nhé.” Không ai trả lời, nhưng ai cũng uống.",
+				"hang": "lau_bia", "open": ["Ba đứa ngồi ghế nhựa, nồi lẩu sôi lục bục. Sơn hát karaoke trên điện thoại, sai lời cả bài."],
+				"after": [					"Đạt nâng cốc: “Năm sau ba đứa mình vẫn ở chung nhé.” Không ai trả lời, nhưng ai cũng uống.",
 					"Bạn đã uống bia. Chạy xe tiếp lúc này là phạm luật, và nguy hiểm."]},
 			{"t": "Đi, nhưng chỉ uống trà đá.", "fx": {"money": -80000, "reason": "Tất niên phòng", "rel": {"dat": 6, "son": 4}, "skip_to": 20 * 60 + 45, "flag": "went_tatnien"},
+				"hang": "lau_tra", "open": ["Ba đứa ngồi ghế nhựa, nồi lẩu sôi lục bục. Sơn hát karaoke trên điện thoại, sai lời cả bài."],
 				"after": ["Sơn chê bạn nhạt, nhưng vẫn gắp cho bạn miếng dê to nhất. Bạn về sớm để chạy nốt buổi tối."]},
 			{"t": "Không đi, tối nay cần chạy xe.", "fx": {"rel": {"dat": -3, "son": -5}},
 				"after": ["Sơn gửi một cái ảnh nồi lẩu kèm chữ “tiếc chưa”."]},
@@ -114,7 +115,7 @@ static func _all_events() -> Array:
 		"lines": ["Anh Cường, xe ôm lâu năm ở đầu ngõ, nhắn: “Sáng nay hội anh em đá bóng giao hữu ở sân Thanh Xuân, thiếu một người. Đá xong anh chỉ cho mấy cái ngõ tắt.”"],
 		"options": [
 			{"t": "Đi đá bóng (mất buổi sáng, biết thêm ngõ tắt).", "fx": {"skip_to": 11 * 60 + 15, "alleys": 3, "energy": -10, "rel": {"cuong": 10}, "history": "Đá bóng với hội xe ôm, được chỉ mấy ngõ tắt."},
-				"after": ["Đội bạn thua 3–4. Anh Cường vẫn vui, vẽ cho bạn ba cái ngõ tắt lên tờ lịch cũ.", "“Ngõ này nhỏ nhưng thông, giờ cao điểm cứu mạng đấy.”"]},
+				"hang": "bong", "after": ["Anh Cường vẽ cho bạn ba cái ngõ tắt lên tờ lịch cũ.", "“Ngõ này nhỏ nhưng thông, giờ cao điểm cứu mạng đấy.”"]},
 			{"t": "Từ chối, đi chạy xe.", "fx": {}, "after": ["“Ừ, thế lúc khác.”"]},
 		]})
 	evs.append({"id": "d4_truth", "day": 4, "phase": "toi", "at": "end", "req": "liar_asked", "title": "Quán trà đá đầu ngõ",
@@ -122,10 +123,10 @@ static func _all_events() -> Array:
 			"“Nhà tao tưởng tao sắp được lên tổ trưởng. Tháng này tao vay để gửi tiền về.”"],
 		"options": [
 			{"t": "Đưa %s 300 nghìn: “Gửi về cho nhà đi.”" % L, "if": "money>=350000", "fx": {"money": -300000, "reason": "Giúp " + L, "rel": {_liar(): 15}, "flag": ["liar_truth", "liar_helped"], "history": "%s thú nhận đã mất việc. Bạn giúp một ít tiền." % L},
-				"after": ["%s không nói gì, chỉ gật đầu, rồi gọi thêm hai cốc trà." % L]},
+				"hang": "tra", "open": ["%s không nói gì, chỉ gật đầu, rồi gọi thêm hai cốc trà." % L], "after": ["Hai đứa đi bộ về, bóng đổ dài trên mặt ngõ."]},
 			{"t": "“Có một ông khách của tao làm giám đốc. Để tao hỏi việc cho.”", "if": "met.hung>=2", "fx": {"rel": {_liar(): 12}, "flag": ["liar_truth", "liar_job"], "history": "Hứa hỏi việc cho %s qua ông Hưng." % L},
-				"after": ["“Thật à? …Mày đừng hứa nếu không chắc nhé.”"]},
-			{"t": "“Tao không nói với ai đâu.”", "fx": {"rel": {_liar(): 6}, "flag": "liar_truth"}, "after": ["“Ừ. Cảm ơn mày.”"]},
+				"hang": "tra", "open": ["“Thật à? …Mày đừng hứa nếu không chắc nhé.”"], "after": ["Hai đứa đi bộ về, bóng đổ dài trên mặt ngõ."]},
+			{"t": "“Tao không nói với ai đâu.”", "fx": {"rel": {_liar(): 6}, "flag": "liar_truth"}, "hang": "tra", "open": ["“Ừ. Cảm ơn mày.”"], "after": ["Hai đứa đi bộ về, bóng đổ dài trên mặt ngõ."]},
 		]})
 	# ---------------------------------------------------------------- ngày 5
 	evs.append({"id": "d5_video", "day": 5, "phase": "toi", "at": "start", "title": "Em gái gọi video",
@@ -143,8 +144,8 @@ static func _all_events() -> Array:
 	evs.append({"id": "d6_flowers", "day": 6, "phase": "chieu", "at": "start", "title": "Tin nhắn nhóm “Phòng 204”",
 		"lines": ["Đạt: “Chiều nay đi chợ hoa không? Mua cành đào cho phòng. Năm nay phòng mình phải có đào.”"],
 		"options": [
-			{"t": "Đi chợ hoa cùng hai đứa (mất nửa buổi chiều).", "fx": {"skip_to": 15 * 60 + 15, "money": -30000, "reason": "Góp tiền đào", "rel": {"dat": 8, "son": 8}, "item": "dao", "history": "Ba đứa phòng 204 đi chợ hoa, mua một cành đào nhỏ."},
-				"after": ["Cành đào bé tí, ba đứa mặc cả mất hai mươi phút. Sơn ôm nó trên xe như ôm em bé."]},
+			{"t": "Đi chợ hoa cùng hai đứa (mất nửa buổi chiều).", "fx": {"skip_to": 15 * 60 + 15, "rel": {"dat": 8, "son": 8}, "item": "dao", "history": "Ba đứa phòng 204 đi chợ hoa, mua một cành đào nhỏ."},
+				"hang": "hoa", "after": ["Sơn ôm cành đào trên xe như ôm em bé. Đi đến đâu người ta tránh đường đến đấy."]},
 			{"t": "“Tao chạy nốt, góp tiền thôi.”", "fx": {"money": -30000, "reason": "Góp tiền đào", "item": "dao"}, "after": ["Tối về, trên bàn đã có một cành đào nhỏ cắm trong chai nước mắm rửa sạch."]},
 		]})
 	evs.append({"id": "d6_room", "day": 6, "phase": "toi", "at": "end", "title": "Đêm 29",
@@ -191,6 +192,8 @@ static func ending() -> Dictionary:
 		scenes = [["phong", {"act": "tet", "dao": true}]]
 		lines.append("Bạn không về quê. Ba đứa ngồi quanh cành đào nhỏ, nồi bánh chưng nấu bằng bếp ga mini mất mười tiếng.")
 		lines.append("Đến giao thừa, cả ba cùng gọi video về ba nhà, ba cái màn hình dựng vào cái ấm siêu tốc.")
+		if Game.flag("anh_cho_hoa"):
+			lines.append("Tấm ảnh ba đứa ở chợ hoa dán trên tường, tấm duy nhất Sơn mở mắt.")
 		if Game.flag("told_not_home"):
 			lines.append("Em gái giơ que pháo bông lên màn hình, châm, rồi để nó cháy hết trong im lặng cho bạn xem.")
 	else:

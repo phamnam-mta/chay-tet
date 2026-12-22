@@ -9,7 +9,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_box = UIKit.vbox(6)
 	_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_box.offset_top = 26
+	_box.offset_top = 84
 	_box.theme = UIKit.init_theme()
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_box)

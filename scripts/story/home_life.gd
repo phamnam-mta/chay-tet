@@ -71,7 +71,7 @@ static func scene(ev: Dictionary) -> Dictionary:
 		"d1_room":
 			return {"at": ["phong", {"act": "do", "look": "giay" if liar == "dat" else "tui", "dao": dao, "son_anim": "talk", "dat_anim": "idle"}], "shots": [1, 0]}
 		"d2_invite":
-			return {"view": "chat", "after": [["lau", {"beer": true}], ["lau", {"beer": false}], null]}
+			return {"view": "chat", "after": [["lau", {"beer": true, "act": "choi"}], ["lau", {"beer": false, "act": "choi"}], null]}
 		"d2_video":
 			return {"view": "call", "at": ["que", {"who": "me", "call": true}]}
 		"d2_son_t":
@@ -89,7 +89,7 @@ static func scene(ev: Dictionary) -> Dictionary:
 		"d5_job":
 			return {"view": "chat", "at": ["phong", room]}
 		"d6_flowers":
-			return {"view": "chat", "after": [["cho_hoa", {}], ["phong", {"act": "noi", "dao": true}]]}
+			return {"view": "chat", "after": [["cho_hoa", {"act": "chon"}], ["phong", {"act": "noi", "dao": true}]]}
 		"d6_room":
 			return {"at": ["phong", {"act": "noi", "dao": dao, "son_anim": "idle", "dat_anim": "idle"}]}
 	return {}

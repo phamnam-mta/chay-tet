@@ -247,7 +247,10 @@ func on_crash(strength: float) -> void:
 		return
 	ride.stats.crash += strength
 	hud.mirror.react(1.0)
-	_say(ride.get("line_crash", "Trời ơi! Cẩn thận chứ!"), [], true)
+	var n: int = ride.stats.get("crash_n", 0)
+	ride.stats.crash_n = n + 1
+	var more: Array = ContentStreet.PASS_CRASH
+	_say(ride.get("line_crash", "Trời ơi! Cẩn thận chứ!") if n == 0 else more[(n - 1 + int(Game.s.rides)) % more.size()], [], true)
 
 func on_hard_brake() -> void:
 	if state != "riding" and state != "detour":
