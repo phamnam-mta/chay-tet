@@ -186,8 +186,6 @@ func _process(delta: float) -> void:
 						ride.arrive_clock = Game.s.clock
 				elif not _near(ride.drop_pos):
 					_arrived = false
-				if _arrived and not _busy and Input.is_action_just_pressed("reply_ok"):
-					_say_t = 0.0      # Space: nghe nhanh câu cuối
 			_run_beats(rd)
 			if _arrived and state == "riding" and not _busy and not _ai_waiting and _stack.is_empty() and _say_t <= 0.0:
 				_finish()
@@ -276,10 +274,15 @@ func _say(text: String, tags: Array = [], interrupt: bool = false) -> void:
 		if log.size() > 16:
 			log = log.slice(log.size() - 16)
 		ride.chat_log = log
-	hud.say(ride.get("name", ""), text, tags)
 	Voice.speak(text, "npc", ride.get("char", "guest"), raw, ride)
+	hud.say(ride.get("name", ""), text, tags, 0.0, Voice.clip_length())
 	if not interrupt:
-		_say_t = 2.2 + text.length() * 0.052
+		_say_t = maxf(2.2 + text.length() * 0.052, hud.typing_time())
+
+func skip_line() -> void:
+	## Space khi câu đã hiện hết: khỏi chờ, sang câu tiếp.
+	if state in ["riding", "detour"] and not _busy and not _ai_waiting and _say_t > 0.0:
+		_say_t = 0.0
 
 func _run_beats(rd: float) -> void:
 	if _busy or _stack.is_empty():
@@ -322,10 +325,10 @@ func _exec(b: Dictionary) -> void:
 			hud.mirror.react(0.0)
 	elif b.has("me"):
 		hud.say("Bạn", Story.fill(b.me))
-		_say_t = 1.4 + b.me.length() * 0.04
+		_say_t = maxf(1.4 + b.me.length() * 0.04, hud.typing_time())
 	elif b.has("narr"):
 		hud.narrate(Story.fill(b.narr), b.get("tags", []))
-		_say_t = 2.5 + b.narr.length() * 0.05
+		_say_t = maxf(2.5 + b.narr.length() * 0.05, hud.typing_time())
 	elif b.has("wait"):
 		_wait = {"type": b.wait, "v": b.get("v", 0.0), "max": b.get("max", 40.0)}
 	elif b.has("choice"):
@@ -353,7 +356,7 @@ func _exec(b: Dictionary) -> void:
 			ride.stats.answers += 1
 			var o: Dictionary = opts[idx]
 			hud.say("Bạn", Story.fill(o.t))
-			_say_t = 1.0 + o.t.length() * 0.035
+			_say_t = maxf(1.0 + o.t.length() * 0.035, hud.typing_time())
 			_apply(o.get("fx", {}))
 			if o.has("then"):
 				_stack.append([o.then, 0])

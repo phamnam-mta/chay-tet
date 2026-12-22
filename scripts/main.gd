@@ -145,6 +145,7 @@ func _connect() -> void:
 		cam.shake(0.8 * s)
 		Sfx.play("crash", -4.0))
 	bike.hard_brake.connect(director.on_hard_brake)
+	hud.skip_line.connect(director.skip_line)
 	hud.chat_submitted.connect(_on_chat_submitted)
 	hud.chat_cancelled.connect(_end_chat)
 	director.ride_finished.connect(_on_ride_finished)

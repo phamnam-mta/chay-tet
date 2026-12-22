@@ -7,6 +7,14 @@ func key(k: int, on: bool) -> void:
 	Input.parse_input_event(e)
 func wait(s: float) -> void: await get_tree().create_timer(s).timeout
 func run() -> void:
+	for tx in ["Em ơi, cho chị về Giáp Bát nhé!", "Hai mươi ba tháng Chạp. Bạn chạy xe ôm công nghệ ở Hà Nội đã hai năm, ở trọ Triều Khúc với Đạt và Sơn."]:
+		var ty := Typer.new(tx)
+		var seen: Array = []
+		while not ty.done():
+			var n := ty.step(1.0 / 60.0)
+			var part: String = tx if n < 0 else tx.substr(0, n)
+			if seen.is_empty() or seen[-1] != part: seen.append(part)
+		print("chữ: %d tiếng, hiện %d lần, %.1f s; độ dài khớp tệp 4 s: %.2f; 3 lần đầu %s" % [tx.split(" ").size(), seen.size(), ty.duration, Typer.new(tx, 4.0).duration, seen.slice(0, 3)])
 	var b: Bike = m.bike
 	m.traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	b.traffic = null

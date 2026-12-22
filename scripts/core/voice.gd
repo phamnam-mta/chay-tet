@@ -65,6 +65,10 @@ func speak(text: String, kind: String = "npc", who: String = "", raw: String = "
 			DisplayServer.tts_stop()
 		DisplayServer.tts_speak(text, _vi_voice, 60, 1.0, 1.05 if kind == "nav" else 1.0)
 
+func clip_length() -> float:
+	## Độ dài tệp giọng đang phát, để chữ chạy khớp với tiếng; 0 nếu không có tệp.
+	return _player.stream.get_length() if _player.playing and _player.stream else 0.0
+
 func stop() -> void:
 	_player.stop()
 	if _web:

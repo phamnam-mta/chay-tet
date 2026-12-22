@@ -39,6 +39,7 @@ func _process(d: float) -> void:
 		if Game.s.day >= 5 and not ("ve" in Game.s.items) and Game.ticket_price() > 0 and Game.s.money > Game.ticket_price():
 			Game.add_money(-Game.ticket_price(), "vé"); Game.s.items.append("ve"); Game.s.promises.ve = true; Game.set_flag("ve_bought")
 	if m.screens.is_open():
+		m.screens.finish_telling()
 		var bs: Array = m.screens.root.find_children("*", "Button", true, false).filter(func(b): return not b.is_queued_for_deletion() and not b.disabled and b.is_visible_in_tree())
 		if m.screens.current == "phone": bs = bs.slice(0, 1) if rng.randf() < 0.75 else [bs[-1]]
 		if keen and m.screens.current == "result": bs = [bs[-1]]

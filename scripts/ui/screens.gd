@@ -15,6 +15,10 @@ signal closed
 var root: Control
 var current := ""
 var _offers: Array = []
+var _story: Array = []            # [nhãn, Typer] đang chờ hiện dần
+var _story_after: Array = []      # nút chỉ hiện khi đã kể xong
+var _story_scroll: ScrollContainer
+var _story_hint: Label
 
 func _ready() -> void:
 	layer = 20
@@ -36,6 +40,68 @@ func close() -> void:
 	current = ""
 	closed.emit()
 
+# ------------------------------------------------------------------ kể dần từng tiếng
+func _tell(labels: Array, after: Array, scroll: ScrollContainer = null) -> void:
+	_story = []
+	for l in labels:
+		l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+		l.visible_characters = 0
+		_story.append([l, Typer.new(l.text)])
+	_story_after = after
+	_story_scroll = scroll
+	_story_hint = UIKit.label("Nhấn phím bất kỳ để hiện hết", 16, UIKit.MUTED)
+	_story_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_story_hint.offset_left = -300
+	_story_hint.offset_right = 300
+	_story_hint.offset_top = -44
+	_story_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_story_hint)
+	for n in after:
+		n.modulate.a = 0.0
+		_set_buttons(n, true)
+
+func _set_buttons(n: Node, off: bool) -> void:
+	if n is Button:
+		n.disabled = off
+
+func telling() -> bool:
+	return not _story_after.is_empty()
+
+func finish_telling() -> void:
+	if is_instance_valid(_story_hint):
+		_story_hint.queue_free()
+	for s in _story:
+		if is_instance_valid(s[0]):
+			s[0].visible_characters = -1
+	_story = []
+	for n in _story_after:
+		if is_instance_valid(n):
+			n.modulate.a = 1.0
+			_set_buttons(n, false)
+	# chỉ có một nút thì chọn sẵn để Enter là đi tiếp; nhiều lựa chọn thì để người chơi tự chọn
+	if _story_after.size() == 1 and is_instance_valid(_story_after[0]) and _story_after[0].is_inside_tree():
+		_story_after[0].grab_focus()
+	_story_after = []
+
+func _process(delta: float) -> void:
+	if not telling():
+		return
+	if not is_instance_valid(_story_after[0]) or _story_after[0].is_queued_for_deletion():
+		_story = []
+		_story_after = []
+		return
+	if _story.is_empty():
+		finish_telling()
+		return
+	var l: Label = _story[0][0]
+	var ty: Typer = _story[0][1]
+	l.visible_characters = ty.step(delta / maxf(0.05, Engine.time_scale))
+	if _story_scroll and is_instance_valid(_story_scroll):
+		_story_scroll.ensure_control_visible(l)
+	# nghỉ một nhịp giữa hai đoạn
+	if ty.done() and (ty.t >= ty.duration + 0.25 or ty.duration == 0.0):
+		_story.pop_front()
+
 func _focus_first() -> void:
 	# để dùng được phím mũi tên + Enter trong mọi bảng
 	for b in root.find_children("*", "Button", true, false):
@@ -44,6 +110,15 @@ func _focus_first() -> void:
 			return
 
 func _input(event: InputEvent) -> void:
+	# đang kể: phím hoặc chuột bất kỳ thì hiện hết, chưa bấm trúng nút nào
+	if telling():
+		var key: bool = event is InputEventKey and event.pressed and not event.echo
+		var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+		var pad: bool = event is InputEventJoypadButton and event.pressed
+		if key or click or pad:
+			finish_telling()
+			get_viewport().set_input_as_handled()
+			return
 	if current == "" or root.get_viewport().gui_get_focus_owner() != null:
 		return
 	for a in ["ui_down", "ui_up", "ui_left", "ui_right"]:
@@ -104,7 +179,9 @@ func show_title(has_save: bool) -> void:
 func show_intro() -> void:
 	current = "intro"
 	var v := _sheet("Bạn là ai?", 820)
-	v.add_child(UIKit.label("Hai mươi ba tháng Chạp. Bạn chạy xe ôm công nghệ ở Hà Nội đã hai năm, ở trọ Triều Khúc với Đạt và Sơn. Tiền nhà tháng này còn nợ. Vé xe về quê chưa mua.", 20))
+	var intro := UIKit.label("Hai mươi ba tháng Chạp. Bạn chạy xe ôm công nghệ ở Hà Nội đã hai năm, ở trọ Triều Khúc với Đạt và Sơn. Tiền nhà tháng này còn nợ. Vé xe về quê chưa mua.", 20)
+	v.add_child(intro)
+	var after: Array = []
 	var row := UIKit.hbox(12)
 	row.add_child(UIKit.label("Tên:", 22))
 	var name_edit := LineEdit.new()
@@ -113,16 +190,22 @@ func show_intro() -> void:
 	name_edit.custom_minimum_size = Vector2(320, 50)
 	row.add_child(name_edit)
 	v.add_child(row)
-	v.add_child(UIKit.label("Quê bạn ở đâu?", 22))
+	after.append(row)
+	var ask := UIKit.label("Quê bạn ở đâu?", 22)
+	v.add_child(ask)
+	after.append(ask)
 	var homes := [["bac", "Nam Định (gọi mẹ, bố)"], ["trung", "Quảng Bình (gọi mạ, ba)"], ["nam", "Cần Thơ (gọi má, ba)"]]
 	for h in homes:
 		var key: String = h[0]
-		v.add_child(UIKit.button(h[1], func():
+		var hb := UIKit.button(h[1], func():
 			var n := name_edit.text.strip_edges()
 			if n == "" or Filters.check(n) != "ok":
 				n = "Tùng"
 			close()
-			new_game_requested.emit(n, key), 22))
+			new_game_requested.emit(n, key), 22)
+		v.add_child(hb)
+		after.append(hb)
+	_tell([intro], after)
 
 # ------------------------------------------------------------------ điện thoại
 func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
@@ -270,6 +353,16 @@ func show_pause() -> void:
 		Voice.npc_enabled = on
 		Voice.nav_enabled = on)
 	v.add_child(voice_cb)
+	var tr := UIKit.hbox(12)
+	tr.add_child(UIKit.label("Tốc độ chữ", 19))
+	var ts := OptionButton.new()
+	for sp in Typer.SPEEDS:
+		ts.add_item(sp[0])
+	Typer.speed()
+	ts.selected = Typer.speed_idx
+	ts.item_selected.connect(func(i): Typer.set_speed(i))
+	tr.add_child(ts)
+	v.add_child(tr)
 	var assist_cb := CheckButton.new()
 	assist_cb.text = "Hỗ trợ giữ làn (G)"
 	assist_cb.button_pressed = Game.s.get("assist", false)
@@ -298,25 +391,37 @@ func show_pause() -> void:
 func show_phase_end(title: String, lines: Array, btn: String = "Tiếp", advance: bool = true) -> void:
 	current = "phase" if advance else "story"
 	var v := _sheet(title, 820)
-	for l in lines:
-		v.add_child(UIKit.label(str(l), 20))
-	v.add_child(UIKit.button(btn, func():
+	var told := _story_labels(v, lines)
+	var nb := UIKit.button(btn, func():
 		close()
 		if advance:
-			phase_continue.emit(), 24))
+			phase_continue.emit(), 24)
+	v.add_child(nb)
+	_tell(told, [nb])
+
+func _story_labels(v: Control, lines: Array, size: int = 20) -> Array:
+	var out: Array = []
+	for l in lines:
+		var lb := UIKit.label(str(l), size)
+		v.add_child(lb)
+		out.append(lb)
+	return out
 
 ## Bảng kể chuyện có lựa chọn; cb nhận số thứ tự câu được chọn.
 func show_choice(title: String, lines: Array, options: Array, cb: Callable) -> void:
 	current = "choice"
 	var v := _sheet(title, 860)
-	for l in lines:
-		v.add_child(UIKit.label(str(l), 20))
+	var told := _story_labels(v, lines)
 	v.add_child(HSeparator.new())
+	var after: Array = []
 	for i in options.size():
 		var idx: int = i
-		v.add_child(UIKit.button(str(options[i]), func():
+		var ob := UIKit.button(str(options[i]), func():
 			close()
-			cb.call(idx), 21))
+			cb.call(idx), 21)
+		v.add_child(ob)
+		after.append(ob)
+	_tell(told, after)
 
 func show_ending(e: Dictionary, cb: Callable) -> void:
 	current = "ending"
@@ -327,16 +432,20 @@ func show_ending(e: Dictionary, cb: Callable) -> void:
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(lv)
 	v.add_child(sc)
-	for l in e.lines:
-		lv.add_child(UIKit.label(l, 21))
+	var told := _story_labels(lv, e.lines, 21)
 	if not e.epilogue.is_empty():
-		lv.add_child(UIKit.label("Những người bạn đã chở", 25, UIKit.GOLD, true))
-		for l in e.epilogue:
-			lv.add_child(UIKit.label(l, 19))
-	lv.add_child(UIKit.label(e.summary, 18, UIKit.MUTED))
-	v.add_child(UIKit.button("Chúc mừng năm mới. Về màn chính", func():
+		var hd := UIKit.label("Những người bạn đã chở", 25, UIKit.GOLD, true)
+		lv.add_child(hd)
+		told.append(hd)
+		told.append_array(_story_labels(lv, e.epilogue, 19))
+	var sm := UIKit.label(e.summary, 18, UIKit.MUTED)
+	lv.add_child(sm)
+	told.append(sm)
+	var eb := UIKit.button("Chúc mừng năm mới. Về màn chính", func():
 		close()
-		cb.call(), 23))
+		cb.call(), 23)
+	v.add_child(eb)
+	_tell(told, [eb], sc)
 
 func _shop_tab(offers: Array, can_end: bool) -> Control:
 	var box := UIKit.vbox(8)

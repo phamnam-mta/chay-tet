@@ -47,8 +47,8 @@ var _choice_sel := 0
 var _choice_time := 0.0
 var _choice_total := 0.0
 var _choice_active := false
-var _type_t := 0.0
-var _sub_full := ""
+var _typer: Typer
+signal skip_line                      # Space khi câu đã hiện hết: sang câu tiếp
 var _sub_hide_t := 0.0
 var last_line := {"text": "", "who": "", "tags": []}
 
@@ -191,7 +191,7 @@ func _build_subtitles() -> void:
 	sub_name = UIKit.label("", 18, UIKit.GOLD, true)
 	sub_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(sub_name)
-	sub_pin_hint = UIKit.label("N: ghi vào sổ tay", 14, Color(1, 1, 1, 0.4))
+	sub_pin_hint = UIKit.label("Space: hiện nhanh  ·  N: ghi vào sổ tay", 14, Color(1, 1, 1, 0.4))
 	sub_pin_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
 	h.add_child(sub_pin_hint)
 	v.add_child(h)
@@ -200,6 +200,7 @@ func _build_subtitles() -> void:
 	sub_text.bbcode_enabled = false
 	sub_text.add_theme_font_size_override("normal_font_size", 25)
 	sub_text.scroll_active = false
+	sub_text.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING   # chữ không nhảy dòng khi đang hiện
 	sub_text.custom_minimum_size = Vector2(1000, 0)
 	v.add_child(sub_text)
 	sub_panel.visible = false
@@ -311,9 +312,9 @@ func _process(delta: float) -> void:
 	_update_way()
 	# phụ đề chạy chữ
 	if sub_panel.visible:
-		_type_t += delta * 45.0
-		var n := int(_type_t)
-		sub_text.visible_characters = n if n < _sub_full.length() else -1
+		if _typer:
+			# nhịp chữ theo giờ thật, không chậm lại khi quay chậm
+			sub_text.visible_characters = _typer.step(delta / max(0.05, Engine.time_scale))
 		if _sub_hide_t > 0.0:
 			_sub_hide_t -= delta
 			if _sub_hide_t <= 0.0:
@@ -381,16 +382,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pick(0)
 		elif event.is_action_pressed("reply_3") and _choices.size() >= 2:
 			_pick(_choices.size() - 1)
+	elif sub_panel.visible and not chat_panel.visible and event.is_action_pressed("reply_ok"):
+		if _typer and not _typer.done():
+			_typer.finish()
+		else:
+			skip_line.emit()
 
 # ------------------------------------------------------------------ phụ đề
-func say(who: String, text: String, tags: Array = [], hold: float = 0.0) -> void:
+func say(who: String, text: String, tags: Array = [], hold: float = 0.0, clip_len: float = 0.0) -> void:
 	sub_panel.visible = true
 	sub_name.text = who
-	_sub_full = text
 	sub_text.text = text
-	sub_text.visible_characters = 0
-	_type_t = 0.0
-	_sub_hide_t = hold if hold > 0.0 else 4.0 + text.length() * 0.055
+	_typer = Typer.new(text, clip_len)
+	sub_text.visible_characters = _typer.step(0.0)
+	_sub_hide_t = maxf(hold if hold > 0.0 else 4.0 + text.length() * 0.055, _typer.duration + 3.0)
 	last_line = {"text": text, "who": who, "tags": tags}
 	if "--log" in OS.get_cmdline_user_args():
 		print("[say] %s: %s" % [who, text])
@@ -398,6 +403,10 @@ func say(who: String, text: String, tags: Array = [], hold: float = 0.0) -> void
 func narrate(text: String, tags: Array = []) -> void:
 	say("", text, tags, 3.5 + text.length() * 0.05)
 	sub_name.text = "…"
+
+func typing_time() -> float:
+	## Thời gian để câu hiện hết và người chơi kịp đọc nốt vài chữ cuối.
+	return _typer.duration + 0.9 if _typer else 0.0
 
 func hide_sub() -> void:
 	sub_panel.visible = false
