@@ -63,8 +63,12 @@ def pick_vertex():
     API = old
     return ""
 
-def request(text, voice):
-    return {"contents": [{"role": "user", "parts": [{"text": text}]}],
+def request(text, voice, style=""):
+    """Model 3.8 đọc nguyên văn mọi thứ trong text, nên cách diễn phải nằm ở speechMetadata.style."""
+    part = {"text": text}
+    if style and "3.8" in MODEL: part["speechMetadata"] = {"style": style}
+    elif style: part["text"] = f"### DIRECTOR'S NOTES\nStyle: {style}\nLanguage: Vietnamese\n\n### TRANSCRIPT\n{text}"
+    return {"contents": [{"role": "user", "parts": [part]}],
             "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
 
 def pick_model():
@@ -78,14 +82,16 @@ def make(x):
     out = os.path.join(OUT, x["file"])
     if os.path.exists(out): return "có sẵn"
     voice, style = V[x["voice"]]
-    body = request(f"Đọc câu sau bằng tiếng Việt, tự nhiên như đang nói chuyện trên xe máy ({style}). Chỉ đọc câu này: {x['text']}", voice)
+    body = request(x["text"], voice, style + ", nói chuyện tự nhiên, nhịp đời thường")
     for k in range(6):
         try:
             d = call(f"models/{MODEL}:generateContent", body)["candidates"][0]["content"]["parts"][0]["inlineData"]
             rate = (re.search(r"rate=(\d+)", d["mimeType"]) or [0, "24000"])[1]
-            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", rate, "-ac", "1", "-i", "-", "-af",
+            raw = base64.b64decode(d["data"])
+            fmt = [] if raw[:4] == b"RIFF" else ["-f", "s16le", "-ar", rate, "-ac", "1"]
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *fmt, "-i", "-", "-af",
                 "silenceremove=start_periods=1:start_threshold=-45dB,loudnorm=I=-17:TP=-2", "-ar", "24000", "-b:a", "40k", out],
-                input=base64.b64decode(d["data"]), check=True)
+                input=raw, check=True)
             return "ok"
         except urllib.error.HTTPError as e:
             msg = e.read()[:300]
