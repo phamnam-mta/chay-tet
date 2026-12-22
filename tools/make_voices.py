@@ -23,6 +23,7 @@ V = {
  "pho_gia_nu": ("Vindemiatrix", "bà cụ 75 tuổi, hiền, hóm hỉnh, thở hơi gấp"),
  "pho_tre": ("Achird", "thanh niên 20 tuổi, nhanh nhảu, dí dỏm"),
  "congan": ("Orus", "cảnh sát giao thông 40 tuổi, nghiêm, điềm tĩnh, dứt khoát"),
+ "narr": ("Sulafat", "người phụ nữ 35 tuổi kể chuyện, giọng Hà Nội nhẹ, ấm, thủ thỉ"),
  "nav": ("Kore", "giọng chỉ đường nữ trẻ, rõ, ngắn gọn, giọng Hà Nội"),
  "hung": ("Charon", "đàn ông 58 tuổi, trầm, mệt, kiệm lời, giọng Hà Nội"),
  "linh": ("Leda", "cô gái 21 tuổi, nhanh nhảu, hay cười, hơi mệt"),

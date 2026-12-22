@@ -16,6 +16,8 @@ var root: Control
 var current := ""
 var _offers: Array = []
 var _story: Array = []            # [nhãn, Typer] đang chờ hiện dần
+var line_voice := ""                # giọng của người đang nói trong bảng kế tiếp (người va chạm, cảnh sát)
+var _who := ""
 var _story_after: Array = []      # nút chỉ hiện khi đã kể xong
 var _story_scroll: ScrollContainer
 var _story_hint: Label
@@ -36,6 +38,7 @@ func is_open() -> bool:
 	return current != ""
 
 func close() -> void:
+	Voice.stop_narr()
 	UIKit.clear(root)
 	current = ""
 	closed.emit()
@@ -43,10 +46,12 @@ func close() -> void:
 # ------------------------------------------------------------------ kể dần từng tiếng
 func _tell(labels: Array, after: Array, scroll: ScrollContainer = null) -> void:
 	_story = []
+	_who = line_voice
+	line_voice = ""
 	for l in labels:
 		l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 		l.visible_characters = 0
-		_story.append([l, Typer.new(l.text)])
+		_story.append([l, null])      # tới lượt mới tạo, cho khớp độ dài giọng đọc
 	_story_after = after
 	_story_scroll = scroll
 	_story_hint = UIKit.label("Nhấn phím bất kỳ để hiện hết", 16, UIKit.MUTED)
@@ -96,6 +101,8 @@ func _process(delta: float) -> void:
 		finish_telling()
 		return
 	var l: Label = _story[0][0]
+	if _story[0][1] == null:
+		_story[0][1] = Typer.new(l.text, Voice.narrate(l.text, _who))
 	var ty: Typer = _story[0][1]
 	l.visible_characters = ty.step(delta / maxf(0.05, Engine.time_scale))
 	if _story_scroll and is_instance_valid(_story_scroll):
@@ -118,6 +125,7 @@ func _input(event: InputEvent) -> void:
 		var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 		var pad: bool = event is InputEventJoypadButton and event.pressed
 		if key or click or pad:
+			Voice.stop_narr()
 			finish_telling()
 			get_viewport().set_input_as_handled()
 			return
@@ -181,7 +189,7 @@ func show_title(has_save: bool) -> void:
 func show_intro() -> void:
 	current = "intro"
 	var v := _sheet("Bạn là ai?", 1120)
-	var intro := UIKit.label("Hai mươi ba tháng Chạp. Bạn chạy xe ôm công nghệ ở Hà Nội đã hai năm, ở trọ Triều Khúc với Đạt và Sơn. Tiền nhà tháng này còn nợ. Vé xe về quê chưa mua.", 20)
+	var intro := UIKit.label(Narr.INTRO, 20)
 	v.add_child(intro)
 	var after: Array = []
 	var row := UIKit.hbox(12)
@@ -413,6 +421,11 @@ func show_pause() -> void:
 		Voice.npc_enabled = on
 		Voice.nav_enabled = on)
 	v.add_child(voice_cb)
+	var narr_cb := CheckButton.new()
+	narr_cb.text = "Giọng dẫn chuyện"
+	narr_cb.button_pressed = Voice.narr_enabled
+	narr_cb.toggled.connect(func(on): Voice.narr_enabled = on)
+	v.add_child(narr_cb)
 	var tr := UIKit.hbox(12)
 	tr.add_child(UIKit.label("Tốc độ chữ", 19))
 	var ts := OptionButton.new()

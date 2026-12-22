@@ -94,7 +94,7 @@ func pull(reason: String) -> bool:
 	if _cool > 0.0 or not near_post():
 		return false
 	_cool = 60.0
-	pulled_over.emit(reason, FINES[reason], ["Tiếng còi rít. Một anh cảnh sát giơ gậy chỉ vào lề.", "“" + ContentStreet.POLICE_OPEN[reason] + "”"])
+	pulled_over.emit(reason, FINES[reason], [Narr.FIXED.stop, "“" + ContentStreet.POLICE_OPEN[reason] + "”"])
 	return true
 
 func on_red_light() -> bool:
@@ -114,11 +114,11 @@ func _process(delta: float) -> void:
 			p.checked = true
 			if Game.s.get("drank_tonight", false):
 				pulled_over.emit("alcohol", FINES.alcohol, [
-					"Chốt kiểm tra nồng độ cồn. Anh cảnh sát đưa ống thổi.",
-					"Máy kêu bíp bíp. Màn hình hiện một con số đỏ.",
+					Narr.FIXED.alco1,
+					Narr.FIXED.alco2,
 					"Biên bản: điều khiển xe máy khi trong người có nồng độ cồn. Phạt %s, tạm giữ xe đến sáng." % Game.fmt_money(FINES.alcohol),
-					"Bạn đi bộ về phòng trọ. Đêm lạnh, đường dài."])
+					Narr.FIXED.alco3])
 			else:
 				pulled_over.emit("check", 0, [
-					"Chốt kiểm tra nồng độ cồn. Bạn thổi vào ống. Máy im lặng.",
-					"“Được rồi. Đi cẩn thận, cuối năm nhiều người say lắm.”"])
+					Narr.FIXED.alco_ok,
+					Narr.FIXED.alco_bye])

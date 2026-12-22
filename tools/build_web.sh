@@ -8,6 +8,8 @@ cp web/prompt.js build/web/prompt.js
 cp data/cards.json build/web/cards.json
 ls -la build/web
 # Gói dữ liệu .pck đổi sang base64 (.txt) để mọi máy chủ tĩnh đều phục vụ được
-base64 -w0 build/web/index.pck > build/web/index.pck.txt
+# và cắt thành từng phần 20 triệu ký tự (chia hết cho 4) vì có nơi giới hạn dung lượng mỗi tệp.
+rm -f build/web/index.pck.txt build/web/index.pck.?.txt
+base64 -w0 build/web/index.pck | split -b 20000000 -d -a 1 --additional-suffix=.txt - build/web/index.pck.
 rm -f build/web/*.import
 touch build/.gdignore

@@ -138,7 +138,8 @@ func _open_crash(c: Dictionary) -> void:
 	_log("chuyện: " + c.id)
 	Game.inc("crashes")
 	m.hud.cancel_choices()
-	Voice.speak(c.open, "npc", c.voice, c.open)
+	Voice.stop()
+	m.screens.line_voice = c.voice
 	var opts: Array = c.options
 	m.screens.show_choice(c.title, ["“" + c.open + "”"], opts.map(func(o): return _label(o)), func(i):
 		Voice.stop()
@@ -175,8 +176,8 @@ func _apply(o: Dictionary) -> void:
 func police_scene(reason: String, fine: int, lines: Array, done: Callable) -> void:
 	## Nói chuyện với cảnh sát: nhận lỗi, giải thích hoặc năn nỉ.
 	var talk: Array = ContentStreet.POLICE_TALK
-	if ContentStreet.POLICE_OPEN.has(reason):
-		Voice.speak(ContentStreet.POLICE_OPEN[reason], "npc", "congan", ContentStreet.POLICE_OPEN[reason])
+	Voice.stop()
+	m.screens.line_voice = "congan"
 	m.screens.show_choice("Cảnh sát giao thông", lines, talk.map(func(o): return o.t), func(i):
 		Voice.stop()
 		var o: Dictionary = talk[i]

@@ -72,6 +72,7 @@ func run() -> void:
 		print("%s · %s-%s · %s · vé %d" % [home, Game.s.mom, Game.s.dad, Hometowns.arrival(home), Game.ticket_price()])
 		for x in Week.ending().lines + [Story.fill("{xaque} {noitet}")]:
 			if x.contains("{"): fail("chưa thay chỗ trống: " + x)
+	_narr_all(flags_set)
 	var no_clip := 0
 	for k in lines:
 		var l = lines[k] if lines is Dictionary else k
@@ -89,6 +90,46 @@ func _line(key: String, t: String) -> void:
 	if t.length() > 230: fail("câu quá dài: " + t)
 	var p := Voice.clip_path(key, t)
 	lines[p] = {"file": p.get_file(), "voice": key, "text": t}
+
+func _narr(t: String) -> void:
+	if t.contains("{"): fail("câu dẫn chưa thay chỗ trống: " + t)
+	_line(Narr.KEY, Narr.spoken(t))
+
+func _narr_all(flags: Dictionary) -> void:
+	## Gom mọi đoạn dẫn chuyện, kể cả các cách gọi bố mẹ và mọi kiểu kết.
+	_narr(Narr.INTRO)
+	for k in Narr.FIXED: _narr(Narr.FIXED[k])
+	_narr("Bạn có bảy ngày.")
+	_narr("Biên bản: điều khiển")
+	for c in ContentStreet.CRASHES:
+		for o in c.options:
+			for x in o.after: _narr(x)
+	for o in ContentStreet.POLICE_TALK:
+		for x in o.ok + o.no: _narr(x)
+	var r := RandomNumberGenerator.new()
+	r.seed = 1
+	var keys := flags.keys()
+	for home in ["Nam Định", "Cao Bằng", "Cần Thơ"]:
+		for call in Hometowns.CALLS.size():
+			for liar in ["dat", "son"]:
+				Game.new_game("Tùng", home, call)
+				Game.s.roles = {"t_link": "son", "liar": liar}
+				for e in Week._all_events():
+					for x in e.lines: _narr(Story.fill(x))
+					for o in e.options:
+						for x in o.get("after", []): _narr(Story.fill(x))
+				for i in 60:
+					Game.s.flags = {}
+					var p := r.randf()
+					for f in keys:
+						if r.randf() < p: Game.s.flags[f] = true
+					for q in ["ve", "qua_bo", "ao_em", "lixi"]: Game.s.promises[q] = r.randf() < 0.6
+					Game.s.items = ["dao"] if r.randf() < 0.5 else []
+					Game.s.rent_debt = r.randi_range(0, 1) * 200000
+					Game.s.money = 100000 - r.randi_range(0, 1) * 300000
+					for c in ["hung", "linh", "hanh", "bao"]: Game.s.encounters[c] = r.randi_range(0, 3)
+					var en: Dictionary = Week.ending()
+					for x in en.lines + en.epilogue: _narr(x)
 
 func _extra(key: String, d: Dictionary) -> void:
 	for f in d.get("free", []): _line(key, f.line)
@@ -108,6 +149,7 @@ func _fx(id: String, fx: Dictionary, st: Dictionary) -> void:
 func _beats(id: String, key: String, bs: Array, st: Dictionary, rd: Dictionary) -> void:
 	for b in bs:
 		if b.has("say"): _line(key, b.say)
+		if b.has("narr"): _narr(b.narr)
 		if b.has("alley_hint"): _line(key, b.alley_hint)
 		if b.has("fx"): _fx(id, b.fx, st)
 		if b.has("if"): _cond(b["if"], rd)

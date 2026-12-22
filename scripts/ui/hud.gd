@@ -438,7 +438,8 @@ func say(who: String, text: String, tags: Array = [], hold: float = 0.0, clip_le
 		print("[say] %s: %s" % [who, text])
 
 func narrate(text: String, tags: Array = []) -> void:
-	say("", text, tags, 3.5 + text.length() * 0.05)
+	Voice.stop()
+	say("", text, tags, 3.5 + text.length() * 0.05, Voice.narrate(text))
 	sub_name.text = "…"
 
 func typing_time() -> float:

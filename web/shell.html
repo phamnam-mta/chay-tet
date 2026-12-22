@@ -102,25 +102,29 @@ else {
   // Dung lượng thật do Godot ghi vào lúc xuất bản; gói .pck đổi sang base64 nên dài hơn 4/3.
   // Không dùng Content-Length: máy chủ có thể không gửi, hoặc gửi số đã nén.
   const PCK_SIZE = 4 * Math.ceil(GODOT_CONFIG.fileSizes["index.pck"] / 3), WASM_SIZE = GODOT_CONFIG.fileSizes["index.wasm"];
+  const PART = 20000000;   // khớp với tools/build_web.sh
   const mb = n => (n / 1048576).toFixed(0);
   status.textContent = "Bấm để tải (khoảng " + mb(PCK_SIZE + WASM_SIZE) + " MB lần đầu).";
   go.style.display = "block"; go.textContent = "Tải và vào game";
   go.onclick = async () => {
     go.style.display = "none"; status.textContent = "Đang tải…";
-    // Gói dữ liệu game được lưu dạng base64 (index.pck.txt) để trang nào cũng phục vụ được.
+    // Gói dữ liệu game được lưu dạng base64 (index.pck.0.txt, .1.txt…) để trang nào cũng phục vụ được.
     const parts = { pck: 0, wasm: 0 }, t = PCK_SIZE + WASM_SIZE;
     const show = () => { const c = Math.min(parts.pck + parts.wasm, t);
       bar.style.width = (100 * c / t).toFixed(1) + "%";
       status.textContent = c < t ? "Đang tải " + mb(c) + " / " + mb(t) + " MB" : "Tải xong, đang mở game…"; };
     try {
       const pckPromise = (async () => {
-        const r = await fetch("index.pck.txt");
-        if (!r.ok) throw new Error("không tải được dữ liệu game (" + r.status + ")");
-        const reader = r.body.getReader(); const chunks = []; let got = 0;
-        for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; parts.pck = got; show(); }
-        const txt = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
-        const bin = atob(txt.trim()); const u8 = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const u8 = new Uint8Array(GODOT_CONFIG.fileSizes["index.pck"]), got = [];
+        const one = async k => {
+          const r = await fetch("index.pck." + k + ".txt");
+          if (!r.ok) throw new Error("không tải được dữ liệu game (" + r.status + ")");
+          const reader = r.body.getReader(), chunks = []; got[k] = 0;
+          for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got[k] += value.length; parts.pck = got.reduce((a, b) => a + (b || 0), 0); show(); }
+          const bin = atob(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()).trim());
+          for (let i = 0, o = k * PART / 4 * 3; i < bin.length; i++) u8[o + i] = bin.charCodeAt(i);
+        };
+        await Promise.all(Array.from({ length: Math.ceil(PCK_SIZE / PART) }, (_, k) => one(k)));
         return u8.buffer;
       })();
       engine.config.update({ onProgress: c => { parts.wasm = c; show(); } });

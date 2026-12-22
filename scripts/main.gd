@@ -301,10 +301,10 @@ func _on_new_game(name: String, home: String, call_idx: int = -1) -> void:
 	Game.add_message("Đạt", "Tối nay ai nấu cơm? Tao về muộn.")
 	_start_playing()
 	screens.show_phase_end("23 tháng Chạp", [
-		"Sáng sớm. Khu trọ Triều Khúc còn ướt sương. Đạt đã đi làm, Sơn còn ngủ, chân thò ra khỏi chăn.",
+		Narr.FIXED.dawn,
 		"Bạn có bảy ngày. Tiền nhà còn nợ %s. Vé xe về %s bây giờ là %s." % [Game.fmt_money(Game.s.rent_debt), Game.s.home, Game.fmt_money(Game.ticket_price())],
-		"Lái bằng WASD hoặc phím mũi tên. Nhận cuốc xong, đi theo vạch xanh tới cột sáng vàng: khách đứng đó vẫy tay. Dừng trong vòng tròn là khách tự lên xe.",
-		"Nhấn P để mở điện thoại nhận cuốc. Khách ngồi sau sẽ nói chuyện với bạn: bấm 1 2 3 hoặc chuột để chọn câu trả lời, hoặc nhấn T để tự nói.",
+		Narr.FIXED.help1,
+		Narr.FIXED.help2,
 	], "Dắt xe ra ngõ", false)
 	_menu_pause(true)
 
@@ -460,12 +460,12 @@ func _on_result_closed(waited: bool) -> void:
 	if r.get("id", "") == "hung_1" and Game.flag("hung_phone"):
 		Game.set_flag("hung_busstop")
 		Game.log_history("Ông Hưng không vào nhà. Ông ra bến xe buýt bên kia đường, ngồi một mình, mở cái điện thoại cũ.")
-		hud.narrate("Ông Hưng không đi vào ngõ nào. Ông băng qua đường, ngồi xuống ghế chờ xe buýt, mở cái điện thoại cũ ra nhìn rất lâu.", ["hung", "busstop"])
+		hud.narrate(Narr.FIXED.wait_hung, ["hung", "busstop"])
 	elif r.get("id", "") == "linh_1" and Game.flag("linh_t"):
 		Game.set_flag("linh_saw_man")
-		hud.narrate("Linh chưa vào quán. Một người đàn ông đội mũ lưỡi trai đứng chờ cô ở cửa, nói gì đó rất ngắn. Cô cúi đầu.", ["linh", "T"])
+		hud.narrate(Narr.FIXED.wait_linh, ["linh", "T"])
 	else:
-		hud.narrate("Bạn đứng chờ một phút. Phố vẫn ồn như thế.")
+		hud.narrate(Narr.FIXED.wait)
 
 # ------------------------------------------------------------------ buổi trong ngày
 func _end_phase() -> void:
@@ -477,21 +477,21 @@ func _end_phase() -> void:
 	match Game.s.phase:
 		"sang":
 			Game.add_money(-30000, "Cơm trưa")
-			lines.append("Cơm bụi trưa: 30.000đ. Bạn ngồi nghỉ dưới gầm cầu vượt, xem lại tin nhắn.")
+			lines.append(Narr.FIXED.noon)
 		"chieu":
 			if Game.s.day >= 7:
 				_show_ending()
 				return
 			Game.add_money(-35000, "Cơm tối")
-			lines.append("Bát phở vội: 35.000đ. Trời tối nhanh, đèn đường bật lên.")
+			lines.append(Narr.FIXED.dusk)
 		"toi":
 			if Game.s.get("night_extended", false):
-				lines.append("Bốn giờ sáng. Bạn dắt xe vào ngõ, cả khu trọ đang ngủ.")
+				lines.append(Narr.FIXED.four)
 				screens.show_choice("Hết ca đêm", lines, ["Về phòng ngủ"], func(_i): _room_end())
 			elif Game.s.get("drank_tonight", false):
 				screens.show_choice("Hết buổi tối", lines, ["Về phòng trọ"], func(_i): _room_end())
 			else:
-				lines.append("Đêm vắng, giá cao hơn, nhưng sáng mai sẽ mệt. Nghe nói chợ Long Biên họp từ một giờ sáng.")
+				lines.append(Narr.FIXED.late)
 				screens.show_choice("Hết buổi tối", lines, ["Về phòng trọ", "Chạy ca đêm tới 4 giờ sáng"], func(i):
 					if i == 1:
 						_start_night()
