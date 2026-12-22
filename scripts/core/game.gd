@@ -251,25 +251,55 @@ func known_alleys_dict() -> Dictionary:
 
 # ------------------------------------------------------------------ lưu
 func save() -> void:
+	s.saved_at = Time.get_unix_time_from_system()
+	_last = JSON.stringify(s)
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(s))
+		f.store_string(_last)
+		f.close()
+	if OS.has_feature("web"):      # bản sao ghi ngay lập tức, phòng khi trang bị tắt trước lúc tệp kịp lưu
+		JavaScriptBridge.eval("try{localStorage.setItem('chaytet_save',%s)}catch(e){}" % JSON.stringify(_last))
+
+var _last := ""        # bản lưu gần nhất; giữa cuốc xe thì đây là lúc vừa nhận cuốc
+
+func _read_save() -> Dictionary:
+	## Đọc bản lưu mới nhất còn dùng được; không có thì trả về rỗng.
+	var texts: Array = []
+	if FileAccess.file_exists(SAVE_PATH):
+		texts.append(FileAccess.get_file_as_string(SAVE_PATH))
+	if OS.has_feature("web"):
+		var t = JavaScriptBridge.eval("(()=>{try{return localStorage.getItem('chaytet_save')||''}catch(e){return ''}})()")
+		if t is String and t != "":
+			texts.append(t)
+	var best := {}
+	for t in texts:
+		var j := JSON.new()
+		if j.parse(t) != OK or not j.data is Dictionary or int(j.data.get("version", 0)) != VERSION:
+			continue
+		if best.is_empty() or float(j.data.get("saved_at", 0.0)) > float(best.get("saved_at", 0.0)):
+			best = j.data
+	return best
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return not _read_save().is_empty()
+
+func save_label() -> String:
+	var d := _read_save()
+	if d.is_empty():
+		return ""
+	var m := int(d.clock) % (24 * 60)
+	return "%s, %s, %02d:%02d, ví %s" % [d.name, DAY_LABELS[clampi(int(d.day), 0, 7)], m / 60, m % 60, fmt_money(int(d.money))]
 
 func clear_save() -> void:
-	if has_save():
+	_last = ""
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try{localStorage.removeItem('chaytet_save')}catch(e){}")
+	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 
 func load_save() -> bool:
-	if not has_save():
-		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return false
-	var d = JSON.parse_string(f.get_as_text())
-	if typeof(d) != TYPE_DICTIONARY or int(d.get("version", 0)) != VERSION:
+	var d := _read_save()
+	if d.is_empty():
 		return false
 	_fix_types(d)
 	s = d
@@ -277,7 +307,8 @@ func load_save() -> bool:
 	return true
 
 func export_code() -> String:
-	var raw := JSON.stringify(s).to_utf8_buffer()
+	# đang chở khách thì lấy bản lúc vừa nhận cuốc, để mã không chứa cuốc xe dở dang
+	var raw := (_last if s.has("resume") and _last != "" else JSON.stringify(s)).to_utf8_buffer()
 	var z := raw.compress(FileAccess.COMPRESSION_DEFLATE)
 	return "CT1." + str(raw.size()) + "." + Marshalls.raw_to_base64(z)
 

@@ -31,7 +31,8 @@ var lean := 0.0
 var assist := false          # bật lâu dài bằng phím G
 var forced_assist := false   # do ô chat bật
 var assist_target := Callable() # trả về điểm phía trước trên tuyến
-var input_enabled := true
+var input_enabled := true    # tắt tạm khi khách đang lên xe
+var bot := false             # chế độ tự lái để kiểm thử, người chơi không bao giờ dùng
 var autopilot_speed := -1.0  # >0 khi xe tự chạy (cảnh chậm, cắt cảnh)
 var has_passenger := false
 var near_stop := false        # đang ở sát điểm đón / trả
@@ -200,6 +201,8 @@ func _physics_process(delta: float) -> void:
 	current_edge = ne.edge
 
 var _ghost := 0.0            # đang gỡ kẹt: lách qua người, xe chắn lối
+var _pass_people := 0.0      # bị người đứng chắn giữa đường: lách qua
+var _touch_t := 0.0
 var _stuck_t := 0.0
 var _stuck_from := Vector3.ZERO
 var _wall_cd := 0.0
@@ -222,7 +225,10 @@ func on_sidewalk(p: Vector3) -> bool:
 func _unstick(thr: float, delta: float) -> void:
 	## Giữ ga mà nhích không nổi trên vỉa hè: tự quay đầu xe ra đường và lách qua vật cản.
 	_ghost = maxf(0.0, _ghost - delta)
-	if thr <= 0.0 or frozen > 0.0 or not on_sidewalk(position):
+	_pass_people = maxf(0.0, _pass_people - delta)
+	_touch_t = maxf(0.0, _touch_t - delta)
+	var walk := on_sidewalk(position)
+	if thr <= 0.0 or frozen > 0.0 or not (walk or _touch_t > 0.0):
 		_stuck_t = 0.0
 		_stuck_from = position
 	else:
@@ -232,8 +238,11 @@ func _unstick(thr: float, delta: float) -> void:
 			_stuck_from = position
 		elif _stuck_t > 0.9:
 			_stuck_t = 0.0
-			_ghost = 2.0
-			stuck.emit()
+			if walk:
+				_ghost = 2.0
+				stuck.emit()
+			else:
+				_pass_people = 2.0
 	if _ghost > 0.0 and thr > 0.0:
 		var ne := map.nearest_edge(position)
 		if ne.edge >= 0 and on_sidewalk(position):
@@ -304,9 +313,10 @@ func _collide_world(nxt: Vector3, delta: float) -> Vector3:
 				crashed.emit(clamp(hit_at / MAX_SPEED, 0.2, 1.0))
 				Sfx.play("crash")
 				hit_vehicle.emit(res.v, res.rel)
-	if street:
+	if street and _pass_people <= 0.0:
 		var pr: Dictionary = street.push(nxt, forward(), speed)
 		if pr.hit:
+			_touch_t = 0.5
 			_rub(nxt, pr.pos, 0.2)
 			nxt = pr.pos
 			if _crash_cd <= 0.0 and hit_at > 2.0:

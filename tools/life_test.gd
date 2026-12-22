@@ -92,5 +92,58 @@ func run() -> void:
 	h.free_text("son", "đồ ngu")
 	h.flush()
 	ok("chửi bạn thì bạn giận", Game.s.rel.son < s0)
+	# hết sạch tiền vẫn phải có nút để đi tiếp
+	for ph in ["sang", "chieu"]:
+		fresh()
+		Game.s.phase = ph
+		Game.s.money = 0
+		m.homelife.meal([], func(): pass)
+		m.screens.finish_telling()
+		var bs: Array = m.screens.root.find_children("*", "Button", true, false).filter(func(b): return not b.is_queued_for_deletion() and not b.disabled and b.is_visible_in_tree())
+		ok("ví 0 đồng, bữa %s vẫn có món (%d nút)" % [ph, bs.size()], bs.size() > 0)
+		m.screens.close()
+	# lưu rồi mở lại
+	fresh()
+	m._start_playing()
+	m._scene("")
+	m._menu_pause(false)
+	Game.s.clock = 9 * 60.0
+	Game.s.money = 123000
+	m.bike.position += Vector3(40, 0, 0)
+	m.bike.back_to_road()
+	m._autosave()
+	var p0: Vector3 = m.bike.position
+	Game.new_game()
+	m._on_continue()
+	ok("mở lại giữa buổi: đúng chỗ, đúng ví, đúng giờ", m.bike.position.distance_to(p0) < 0.5 and Game.s.money == 123000 and absf(Game.s.clock - 540.0) < 1.0 and not m.screens.is_open())
+	var o: Dictionary = Story.make_offers(p0, 3)[0]
+	m._accept(o)
+	Game.s.money = 5
+	m.director._board()
+	Game.new_game()
+	m._on_continue()
+	ok("mở lại giữa cuốc: vẫn đón đúng khách đó", m.director.state == "to_pickup" and m.director.ride.id == o.id and m.director.ride.pickup_pos == o.pickup_pos and Game.s.money == 123000 and not m.bike.has_passenger)
+	m.director.cancel()
+	Game.s.day = 2
+	Game.s.phase = "chieu"
+	m._start_events()
+	ok("sự kiện đang mở", m.screens.is_open())
+	Game.new_game()
+	m.screens.close()
+	m._on_continue()
+	ok("mở lại giữa sự kiện: sự kiện hiện lại", m.screens.is_open() and Game.s.day == 2)
+	m.screens.close()
+	Game.s.day = 0
+	Game.s.phase = "sang"
+	Game.s.flags.erase("ev_d2_video")
+	m._end_phase()
+	Game.new_game()
+	m.screens.close()
+	m._on_continue()
+	ok("mở lại giữa bữa trưa: bữa trưa hiện lại", m.screens.current == "choice" and m.stage.is_open())
+	m.screens.close()
+	m._on_new_game("An", "Nam Định")
+	ok("lượt mới được lưu ngay", Game.has_save() and Game.save_label().begins_with("An"))
+	Game.clear_save()
 	print("[đời thường] hỏng ", bad)
 	get_tree().quit(1 if bad else 0)

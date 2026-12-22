@@ -184,6 +184,14 @@ func _ready() -> void:
 			add_child(sh)
 			sh.run()
 			return
+	if "--control-test" in OS.get_cmdline_user_args():
+		Game.new_game()
+		_start_playing()
+		var kt: Node = load("res://tools/control_test.gd").new()
+		kt.m = self
+		add_child(kt)
+		kt.run()
+		return
 	if "--curb-test" in OS.get_cmdline_user_args():
 		_start_playing()
 		var ct: Node = load("res://tools/curb_test.gd").new()
@@ -213,6 +221,9 @@ func _ready() -> void:
 					from = b.split("=")[1]
 			_on_new_game("Tùng", from)
 			return
+	if OS.has_feature("web"):
+		_hide_cb = JavaScriptBridge.create_callback(func(_a): _go_away())
+		JavaScriptBridge.get_interface("window").ctHide = _hide_cb
 	if not _shot:
 		stage.open("phong", {"time": "sang", "dao": true})
 		screens.show_title(Game.has_save())
@@ -236,8 +247,7 @@ func _connect() -> void:
 	screens.new_game_requested.connect(_on_new_game)
 	screens.continue_requested.connect(_on_continue)
 	screens.offer_chosen.connect(func(o):
-		director.accept(o)
-		offers = [])
+		_accept(o))
 	screens.result_closed.connect(_on_result_closed)
 	screens.phase_continue.connect(_next_phase)
 	screens.end_phase_requested.connect(_end_phase)
@@ -249,6 +259,38 @@ func _connect() -> void:
 		_end_chat()
 		screens.show_crisis()
 		_menu_pause(true))
+
+func _accept(o: Dictionary) -> void:
+	## Lưu đúng lúc nhận cuốc. Tắt máy giữa đường thì lần sau đón lại khách này.
+	director.accept(o)
+	offers = []
+	_note_place()
+	Game.s.resume = var_to_str(o)
+	Game.save()
+
+func _note_place() -> void:
+	Game.s.at = [bike.position.x, bike.position.z, bike.yaw]
+
+func _safe_to_save() -> bool:
+	return playing and director.state == "idle" and not get_tree().paused and not screens.is_open() and streets._pending.is_empty() and Game.s.get("scene", "") == ""
+
+func _autosave() -> void:
+	if _safe_to_save():
+		_note_place()
+		Game.save()
+
+func _scene(k: String) -> void:
+	## Đang ở cảnh nào giữa hai buổi: morning, start, end; rỗng là đang ngoài đường.
+	Game.s.scene = k
+	_note_place()
+	Game.save()
+
+func _go_away() -> void:
+	## Tab bị ẩn, máy ngủ: lưu lại và tạm dừng.
+	_autosave()
+	if playing and not get_tree().paused and not screens.is_open() and not hud.chat_open():
+		screens.show_pause()
+		_menu_pause(true)
 
 func _assist_point(p: Vector3, ahead: float) -> Vector3:
 	if gps.active:
@@ -283,6 +325,7 @@ func _parse_args() -> void:
 		elif a == "--autodrive":
 			_shot = true
 			bike.assist = true
+			bike.bot = true
 			bike.autopilot_speed = 10.0
 			bike.input_enabled = false
 			playing = true
@@ -349,22 +392,50 @@ func _on_new_game(name: String, home: String, call_idx: int = -1) -> void:
 	_build_near()
 	cam.snap()
 	_start_playing()
+	_scene("morning")
 	feed.clear()
 	homelife.morning(func():
+		_scene("")
 		stage.close()
 		cam.snap()
 		screens.show_phase_end("Đầu ngõ trọ Triều Khúc", [Narr.FIXED.help1, Narr.FIXED.help2], "Nổ máy", false)
 		_menu_pause(true))
 
+var _save_t := 8.0
+var _hide_cb: JavaScriptObject
+
 func _on_continue() -> void:
 	if not Game.load_save():
 		Game.new_game()
+	if director.state != "idle":
+		var keep = Game.s.get("resume")
+		director.cancel()
+		if keep != null:
+			Game.s.resume = keep
 	_place_at("phongtro")
+	var at = Game.s.get("at")
+	if at is Array and at.size() == 3:
+		bike.place(Vector3(at[0], 0, at[1]), Vector3(sin(at[2]), 0, cos(at[2])))
 	_build_near()
 	cam.snap()
 	_start_playing()
-	if Game.s.phase == "sang" and Game.s.clock < 6 * 60 + 40:
-		homelife.morning(func(): pass)
+	_menu_pause(false)
+	var from: Array = Game.s.get("phase_from", [Game.s.earned_total, Game.s.rides])
+	_phase_money = int(from[0])
+	_phase_rides = int(from[1])
+	var sc: String = Game.s.get("scene", "morning" if Game.s.phase == "sang" and Game.s.clock < 6 * 60 + 40 else "")
+	if Game.s.has("resume"):
+		var o = str_to_var(Game.s.resume)
+		Game.s.erase("resume")
+		if o is Dictionary and o.has("pickup_pos"):
+			_accept(o)
+			hud.toast("Chơi tiếp: %s vẫn đang đợi bạn" % o.name)
+	elif sc == "morning":
+		homelife.morning(_start_events)
+	elif sc == "start":
+		_start_events()
+	elif sc == "end":
+		_end_phase()
 
 func _start_playing() -> void:
 	playing = true
@@ -374,11 +445,15 @@ func _start_playing() -> void:
 	_apply_time()
 	police.place_for_phase(Game.s.day, Game.s.phase)
 	street.clear()
+	Game.s.phase_from = [_phase_money, _phase_rides]
 
 func _menu_pause(on: bool) -> void:
 	Game.paused = on
 	Game.clock_running = playing and not on
 	get_tree().paused = on
+	if on and hud.chat_open():      # có bảng hiện lên giữa lúc gõ chữ: cất ô chat, không thì phím lái bị khóa
+		hud.close_chat()
+		_end_chat()
 	if on:
 		Engine.time_scale = 1.0
 
@@ -521,6 +596,7 @@ func _on_result_closed(waited: bool) -> void:
 func _end_phase() -> void:
 	if director.state != "idle":
 		director.cancel()
+	_scene("end")
 	var earned: int = Game.s.earned_total - _phase_money
 	var rides: int = Game.s.rides - _phase_rides
 	var lines: Array = ["Buổi %s: %d cuốc, kiếm được %s." % [Game.phase_name().to_lower(), rides, Game.fmt_money(earned)]]
@@ -555,7 +631,8 @@ func _start_night() -> void:
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides
 	offers = []
-	Game.save()
+	Game.s.phase_from = [_phase_money, _phase_rides]
+	_scene("")
 	hud.toast("Ca đêm: giá cao hơn, tới 4 giờ sáng")
 
 func _room_end() -> void:
@@ -574,6 +651,8 @@ func _play_events(list: Array, done: Callable) -> void:
 	var ev: Dictionary = list.pop_front()
 	Game.set_flag("ev_" + ev.id)
 	var opts: Array = ev.options.filter(func(o): return not o.has("if") or Story.cond(o["if"]))
+	if opts.is_empty():
+		opts = ev.options      # không bao giờ để bảng trống nút
 	var title: String = Story.fill(ev.title)
 	var sc: Dictionary = HomeLife.scene(ev)
 	var lines: Array = Story.fill_list(ev.lines)
@@ -679,12 +758,16 @@ func _next_phase() -> void:
 	Game.phase_changed.emit(Game.s.day, Game.s.phase)
 	hud.toast("%s · %s" % [Game.day_label(), Game.phase_name()])
 	_menu_pause(false)
-	Game.save()
-	var go := func(): _play_events(Week.events(Game.s.day, Game.s.phase, "start"), func(): Game.save())
+	Game.s.phase_from = [_phase_money, _phase_rides]
 	if Game.s.phase == "sang":
-		homelife.morning(go)
+		_scene("morning")
+		homelife.morning(_start_events)
 	else:
-		go.call()
+		_start_events()
+
+func _start_events() -> void:
+	_scene("start")
+	_play_events(Week.events(Game.s.day, Game.s.phase, "start"), func(): _scene(""))
 
 func _on_pulled_over(reason: String, fine: int, lines: Array) -> void:
 	Sfx.play("whistle", -4.0)
@@ -706,10 +789,11 @@ func _on_pulled_over(reason: String, fine: int, lines: Array) -> void:
 
 func _show_ending() -> void:
 	playing = false
-	Game.clear_save()
 	var e := Week.ending()
 	screens.cues = e.scenes.map(func(q): return null if q == null else func(): stage.open(q[0], q[1]))
-	screens.show_ending(e, func(): get_tree().reload_current_scene())
+	screens.show_ending(e, func():
+		Game.clear_save()
+		get_tree().reload_current_scene())
 	get_tree().paused = true
 
 # ------------------------------------------------------------------ mỗi khung hình
@@ -736,10 +820,14 @@ func _process(delta: float) -> void:
 	if not playing or get_tree().paused:
 		return
 	bike.wobble = 0.0 if Game.s.energy > 20.0 else (20.0 - Game.s.energy) / 20.0
-	if not bike.input_enabled:
+	if bike.bot:
 		# chế độ tự lái để kiểm thử: dừng hẳn khi tới điểm đón / trả
 		var tgt: Vector3 = director.ride.get("pickup_pos", Vector3.ZERO) if director.state == "to_pickup" else director.ride.get("drop_pos", Vector3.ZERO)
 		bike.autopilot_speed = 0.0 if (director.state != "idle" and bike.position.distance_to(tgt) < 9.0) else 10.0
+	_save_t -= delta
+	if _save_t <= 0.0:
+		_save_t = 8.0
+		_autosave()
 	streets.enabled = bike.input_enabled
 	streets.tick(delta)
 	if get_tree().paused:

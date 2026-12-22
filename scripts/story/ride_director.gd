@@ -72,7 +72,7 @@ func cancel() -> void:
 	_board_t = -1.0
 	_arrived = false
 	bike.near_stop = false
-	bike.input_enabled = bike.autopilot_speed < 0.0
+	bike.input_enabled = not bike.bot
 	if waypoint:
 		waypoint.clear()
 	gps.clear()
@@ -82,6 +82,7 @@ func cancel() -> void:
 		hud.mirror.visible = false
 	state = "idle"
 	ride = {}
+	Game.s.erase("resume")
 	hud.cancel_choices()
 	state_changed.emit(state)
 
@@ -165,7 +166,7 @@ func _process(delta: float) -> void:
 				bike.speed = move_toward(bike.speed, 0.0, 6.0 * delta)
 				if _board_t > 1.8:
 					_board_t = -1.0
-					bike.input_enabled = bike.autopilot_speed < 0.0
+					bike.input_enabled = not bike.bot
 					bike.near_stop = false
 					_board()
 			elif _near(ride.pickup_pos) and bike.speed < 2.0:
@@ -779,4 +780,6 @@ func _finish(kicked: bool = false) -> void:
 	ride_finished.emit(res)
 	state = "idle"
 	ride = {}
+	Game.s.erase("resume")
+	Game.s.at = [bike.position.x, bike.position.z, bike.yaw]
 	Game.save()

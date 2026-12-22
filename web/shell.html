@@ -96,6 +96,11 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 const engine = new Engine(GODOT_CONFIG);
 const cover = document.getElementById("cover"), bar = document.querySelector("#bar div"), status = document.getElementById("status"), go = document.getElementById("go");
 document.getElementById("fs").onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(()=>{}); document.getElementById("canvas").focus(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden && window.ctHide) window.ctHide(); });
+addEventListener("pagehide", () => { if (window.ctHide) window.ctHide(); });
+// máy ngủ hoặc card đồ họa khởi động lại thì khung hình mất hẳn: mời mở lại, bản lưu vẫn còn
+document.getElementById("canvas").addEventListener("webglcontextlost", () => { cover.style.display = "flex"; bar.parentNode.style.display = "none";
+  status.textContent = "Máy vừa ngủ nên hình bị mất. Game đã tự lưu, mở lại rồi chọn Chơi tiếp."; go.textContent = "Mở lại"; go.style.display = "block"; go.onclick = () => location.reload(); });
 const missing = Engine.getMissingFeatures({threads:false});
 if (missing.length){ status.textContent = "Trình duyệt thiếu: " + missing.join(", ") + ". Hãy dùng Chrome, Edge hoặc Firefox mới."; }
 else {

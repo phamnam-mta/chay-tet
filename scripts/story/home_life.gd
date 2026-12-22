@@ -37,6 +37,7 @@ const MEALS := {
 			{"t": "Suất cơm bụi đầy đủ", "act": "com", "cost": 30000, "energy": 10},
 			{"t": "Bánh mì trứng", "act": "mi", "cost": 15000, "energy": 4, "text": "Bánh mì trứng mười lăm nghìn. Bạn ăn hết trong lúc xem lại tin nhắn."},
 			{"t": "Chỉ uống cốc trà đá", "act": "nhin", "cost": 3000, "energy": -5, "text": "Cốc trà đá ba nghìn. Bụng sôi một lúc rồi thôi."},
+			{"t": "Xin cô cốc nước rồi ngồi nghỉ", "act": "nhin", "cost": 0, "energy": -5, "text": "Cô bán cơm rót cho bạn cốc nước lọc, không lấy tiền. “Ngồi nghỉ tí đi con, trưa rồi.”"},
 		]},
 	"chieu": {"scene": "pho", "title": "Cơm tối",
 		"ask": "Quán phở đầu phố nghi ngút khói, mấy bộ bàn nhựa bày tràn ra vỉa hè. Bụng bạn réo lên.",

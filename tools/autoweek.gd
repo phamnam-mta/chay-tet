@@ -17,6 +17,7 @@ func _ready() -> void:
 			for f in a.split("=")[1].split(","): (func(): Game.set_flag(f)).call_deferred()
 	m.director.ride_finished.connect(func(r): done[r.ride.id] = r.stars; print("  cuốc ", r.ride.id, " sao ", r.stars, " điểm ", int(r.score), " trễ? ", int(r.components.ontime)))
 
+var resumes := 0
 func _process(d: float) -> void:
 	var key := "%s %s %s %s" % [Game.s.day, Game.s.phase, m.director.state, str(m.screens.current, m.homelife.ui.busy if m.screens.current == "room" else "", m.homelife._ate, m.homelife._woke, m.homelife._looked)]
 	stuck = 0.0 if key != last else stuck + d
@@ -35,6 +36,7 @@ func _process(d: float) -> void:
 	m.bike.autopilot_speed = -1.0
 	m.director._say_t = 0.0
 	if m.screens.current == "ending":
+		if resumes > 0: print("mở lại ", resumes, " lần")
 		print("HẾT: ", Week.ending().title, " | ", Week.ending().summary, " | ví ", Game.s.money, " nợ ", Game.s.rent_debt, " phạt ", Game.s.fines)
 		for l in Week.ending().epilogue: print("   - ", l)
 		get_tree().quit(); return
@@ -42,6 +44,11 @@ func _process(d: float) -> void:
 		if not m.hud.last_line.tags.is_empty(): Game.pin(m.hud.last_line.text, m.hud.last_line.who, m.hud.last_line.tags)
 		if Game.s.day >= 5 and not ("ve" in Game.s.items) and Game.ticket_price() > 0 and Game.s.money > Game.ticket_price():
 			Game.add_money(-Game.ticket_price(), "vé"); Game.s.items.append("ve"); Game.s.promises.ve = true; Game.set_flag("ve_bought")
+	if "--resume" in OS.get_cmdline_user_args() and m.screens.current == "choice" and rng.randf() < 0.1:
+		resumes += 1
+		m.screens.close()
+		m._on_continue()
+		return
 	if m.screens.is_open():
 		m.screens.finish_telling()
 		var bs: Array = m.screens.root.find_children("*", "Button", true, false).filter(func(b): return not b.is_queued_for_deletion() and not b.disabled and b.is_visible_in_tree())
@@ -52,6 +59,12 @@ func _process(d: float) -> void:
 		if keen and m.screens.current == "result": bs = [bs[-1]]
 		if keen and m.screens.current == "choice" and bs.size() == 3 and Game.s.day in [1, 4]: bs = [bs[-1]] if Game.s.day == 1 else [bs[0]]
 		if not bs.is_empty(): bs[rng.randi() % bs.size()].pressed.emit()
+		return
+	if "--resume" in OS.get_cmdline_user_args() and rng.randf() < 0.02 and not m.screens.current in ["room", "ending"]:
+		resumes += 1
+		m.screens.close()
+		m.stage.close()
+		m._on_continue()
 		return
 	if m.hud.choices_open():
 		m.hud._pick(rng.randi() % m.hud._choices.size() if rng.randf() < 0.9 else -1); return

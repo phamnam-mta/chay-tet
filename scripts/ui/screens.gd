@@ -359,10 +359,10 @@ func show_title(has_save: bool) -> void:
 	warn.add_child(UIKit.label("Trò chơi dành cho người từ 18 tuổi. Có nói về rượu bia, nợ nần, bệnh tật, bạo lực gia đình và mất mát. Không có nội dung tình dục.\nMọi tên doanh nghiệp, ứng dụng, bệnh viện trong game đều là tên bịa.", 17, UIKit.INK))
 	v.add_child(warn)
 	if has_save:
-		v.add_child(UIKit.button("Chơi tiếp", func():
+		v.add_child(UIKit.button("Chơi tiếp   (%s)" % Game.save_label(), func():
 			close()
 			continue_requested.emit(), 26))
-	v.add_child(UIKit.button("Tôi đã đủ 18 tuổi, vào game mới", func(): show_intro(), 26))
+	v.add_child(UIKit.button("Tôi đã đủ 18 tuổi, vào game mới" + (" (thay lượt đang chơi)" if has_save else ""), func(): show_intro(), 26))
 	var ai := UIKit.label("Chế độ hội thoại: " + {"artifact": "AI qua trang web", "proxy": "AI qua máy chủ", "offline": "câu viết sẵn (không có AI)"}.get(AI.mode, AI.mode), 15, UIKit.MUTED)
 	v.add_child(ai)
 	v.add_child(UIKit.label("Lái bằng WASD hoặc phím mũi tên · 1 2 3 chọn câu trả lời · T trò chuyện · P điện thoại · H còi · Tay cầm cũng dùng được.", 15, UIKit.MUTED))
@@ -760,6 +760,7 @@ func show_pause() -> void:
 	assist_cb.button_pressed = Game.s.get("assist", false)
 	assist_cb.toggled.connect(func(on): Game.s.assist = on)
 	v.add_child(assist_cb)
+	v.add_child(UIKit.label("Game tự lưu trên trình duyệt này. Tắt máy lúc nào cũng được, mở lại chọn Chơi tiếp. Đang chở khách dở thì đón lại khách đó từ đầu cuốc.", 15, UIKit.MUTED))
 	v.add_child(UIKit.label("Mã lưu game (chép ra để chơi tiếp ở máy khác):", 18, UIKit.MUTED))
 	var code := TextEdit.new()
 	code.custom_minimum_size = Vector2(0, 90)
