@@ -6,6 +6,7 @@ extends Node3D
 signal bumped(strength: float)          # sập ổ gà, va quẹt
 signal crashed(strength: float)         # đâm tường, đâm xe
 signal hard_brake
+signal stuck                           # kẹt trên vỉa hè, đang tự gỡ
 signal honked
 signal hit_vehicle(v: Dictionary, rel: float)
 signal hit_person(ent: Dictionary, at_speed: float)
@@ -168,6 +169,9 @@ func _physics_process(delta: float) -> void:
 	yaw -= steer * turn_rate * delta
 	lean = lerp(lean, steer * clamp(speed / MAX_SPEED, 0.0, 1.0) * 0.42, delta * 4.0)
 	_lean_node.rotation = Vector3(0, yaw, lean)
+	_unstick(thr, delta)
+	# leo, xuống bậc vỉa hè cao 16 cm
+	_lean_node.position.y = move_toward(_lean_node.position.y, 0.16 if on_sidewalk(position) else 0.0, delta * 1.2)
 	# di chuyển
 	var nxt := position + forward() * speed * delta
 	nxt = _collide_world(nxt, delta)
@@ -195,45 +199,119 @@ func _physics_process(delta: float) -> void:
 	var ne := map.nearest_edge(position)
 	current_edge = ne.edge
 
+var _ghost := 0.0            # đang gỡ kẹt: lách qua người, xe chắn lối
+var _stuck_t := 0.0
+var _stuck_from := Vector3.ZERO
+var _wall_cd := 0.0
+
+func on_sidewalk(p: Vector3) -> bool:
+	## Có đang ở trên bậc vỉa hè không (mặt đường của mọi nhánh và nút giao đều tính là lòng đường).
+	var up := false
+	for e in map.edges_near(p):
+		var ed: Dictionary = map.edges[e]
+		var pr := map.project(p, e)
+		if pr.dist <= CityMap.WIDTH[ed.kind] * 0.5:
+			return false
+		if ed.kind == CityMap.Kind.ALLEY or ed.kind == CityMap.Kind.BRIDGE or pr.dist > map.half_corridor(e):
+			continue
+		var end_d: float = minf(pr.t, 1.0 - pr.t) * ed.len
+		if end_d > map.half_corridor(e):
+			up = true
+	return up
+
+func _unstick(thr: float, delta: float) -> void:
+	## Giữ ga mà nhích không nổi trên vỉa hè: tự quay đầu xe ra đường và lách qua vật cản.
+	_ghost = maxf(0.0, _ghost - delta)
+	if thr <= 0.0 or frozen > 0.0 or not on_sidewalk(position):
+		_stuck_t = 0.0
+		_stuck_from = position
+	else:
+		_stuck_t += delta
+		if position.distance_to(_stuck_from) > 0.7:
+			_stuck_t = 0.0
+			_stuck_from = position
+		elif _stuck_t > 0.9:
+			_stuck_t = 0.0
+			_ghost = 2.0
+			stuck.emit()
+	if _ghost > 0.0 and thr > 0.0:
+		var ne := map.nearest_edge(position)
+		if ne.edge >= 0 and on_sidewalk(position):
+			var d := map.edge_dir(ne.edge)
+			if d.dot(forward()) < 0.0:
+				d = -d
+			var to: Vector3 = ne.point - position
+			to.y = 0.0
+			_turn_to(d + to.normalized() * 0.8, 2.6 * delta)
+
+func _turn_to(dir: Vector3, step: float) -> void:
+	yaw = rotate_toward(yaw, atan2(dir.x, dir.z), step)
+
+func _wall(nxt: Vector3, delta: float) -> Vector3:
+	## Chạm tường nhà: trượt dọc theo tường, đầu xe tự quay song song, không bị dính.
+	_wall_cd -= delta
+	if map.is_drivable(nxt, RADIUS):
+		return nxt
+	var ne := map.nearest_edge(nxt)
+	if ne.edge < 0:
+		speed = 0.0
+		return position
+	var lim := map.half_corridor(ne.edge) - RADIUS - 0.02
+	var off: Vector3 = nxt - ne.point
+	off.y = 0
+	if off.length() <= lim:
+		return nxt
+	var n := off.normalized()
+	var into := forward().dot(n)
+	nxt = ne.point + n * lim
+	if into > 0.0:
+		if into > 0.25 and speed > 3.0 and _crash_cd <= 0.0:
+			_crash_cd = 1.0
+			crashed.emit(speed * into / MAX_SPEED)
+			Sfx.play("crash")
+		if _wall_cd <= 0.0:
+			speed *= 1.0 - into * 0.85      # cú chạm đầu mất đà, sau đó chỉ còn cọ sát
+		speed *= maxf(0.0, 1.0 - into * 2.5 * delta)
+		var along := forward() - n * into
+		if along.length() < 0.15:
+			along = map.edge_dir(ne.edge) * (1.0 if map.edge_dir(ne.edge).dot(forward()) >= 0.0 else -1.0)
+			along -= n * along.dot(n)
+		if along.length() > 0.01:
+			_turn_to(along.normalized() - n * 0.12, 2.4 * delta)
+	_wall_cd = 0.4
+	return nxt
+
+func _rub(from: Vector3, to: Vector3, keep: float) -> void:
+	## Chỉ mất tốc độ khi đang đâm vào, còn đang lách ra thì không bị giữ lại.
+	var n := from - to
+	n.y = 0.0
+	var into: float = clampf(forward().dot(n.normalized()), 0.0, 1.0) if n.length() > 0.0001 else 0.0
+	speed *= lerpf(1.0, keep, into)
+
 func _collide_world(nxt: Vector3, delta: float) -> Vector3:
-	if not map.is_drivable(nxt, RADIUS):
-		# bị chặn: đẩy về trong hành lang đường gần nhất, mất tốc độ theo góc va
-		var ne := map.nearest_edge(nxt)
-		if ne.edge >= 0:
-			var lim := map.half_corridor(ne.edge) - RADIUS - 0.02
-			var off: Vector3 = nxt - ne.point
-			off.y = 0
-			if off.length() > lim:
-				var n := off.normalized()
-				var into := forward().dot(n)
-				nxt = ne.point + n * lim
-				if into > 0.25 and abs(speed) > 3.0 and _crash_cd <= 0.0:
-					_crash_cd = 1.0
-					crashed.emit(abs(speed) * into / MAX_SPEED)
-					Sfx.play("crash")
-				speed *= clamp(1.0 - into * 0.9, 0.1, 1.0)
-		else:
-			nxt = position
-			speed = 0.0
+	nxt = _wall(nxt, delta)
+	if _ghost > 0.0:
+		return nxt
+	var hit_at := speed
 	# va chạm xe khác
 	if traffic and traffic.has_method("push_player"):
 		var res: Dictionary = traffic.push_player(nxt, forward(), speed)
 		if res.hit:
+			_rub(nxt, res.pos, 0.3)
 			nxt = res.pos
-			if _crash_cd <= 0.0 and abs(speed) > 2.0:
+			if _crash_cd <= 0.0 and hit_at > 2.0:
 				_crash_cd = 1.0
-				crashed.emit(clamp(abs(speed) / MAX_SPEED, 0.2, 1.0))
+				crashed.emit(clamp(hit_at / MAX_SPEED, 0.2, 1.0))
 				Sfx.play("crash")
 				hit_vehicle.emit(res.v, res.rel)
-			speed *= 0.3
 	if street:
 		var pr: Dictionary = street.push(nxt, forward(), speed)
 		if pr.hit:
+			_rub(nxt, pr.pos, 0.2)
 			nxt = pr.pos
-			if _crash_cd <= 0.0 and speed > 2.0:
+			if _crash_cd <= 0.0 and hit_at > 2.0:
 				_crash_cd = 1.0
-				crashed.emit(clamp(speed / MAX_SPEED, 0.2, 1.0))
+				crashed.emit(clamp(hit_at / MAX_SPEED, 0.2, 1.0))
 				Sfx.play("crash", -10.0)
-				hit_person.emit(pr.ent, speed)
-			speed *= 0.2
-	return nxt
+				hit_person.emit(pr.ent, hit_at)
+	return _wall(nxt, 0.0)      # bị đẩy lùi cũng không được lọt vào trong nhà

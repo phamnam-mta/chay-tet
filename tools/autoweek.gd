@@ -23,6 +23,10 @@ func _process(d: float) -> void:
 	last = key
 	if stuck > 30.0:
 		print("KẸT: ", key, " ", m.director.ride.get("id", ""), " stack ", m.director._stack.size(), " busy ", m.director._busy, " wait ", m.director._wait, " còn ", m.gps.remaining, " vui ", m.director._arrived, " tốc độ ", m.bike.speed, " pos ", m.bike.position, " dest ", m.gps.dest, " d ", m.director.ride.get("detour", {}), " dw ", m.director._detour_wait, " route ", m.gps.route.slice(0, 5), " seg ", m.gps._seg, " paused ", get_tree().paused, " ts ", Engine.time_scale)
+		for c in m.screens.root.find_children("*", "", true, false):
+			if c is Button or c is Label:
+				print("   màn hình: ", c.get_class(), " ", c.text.left(70), " hiện ", c.is_visible_in_tree(), " khóa ", c.disabled if c is Button else false, " sắp xóa ", c.is_queued_for_deletion())
+		print("   kể ", m.screens._story.size(), " sau ", m.screens._story_after.size(), " giây ", stuck)
 		get_tree().quit(1); return
 	t -= d
 	if t > 0.0: return

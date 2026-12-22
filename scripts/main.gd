@@ -184,6 +184,13 @@ func _ready() -> void:
 			add_child(sh)
 			sh.run()
 			return
+	if "--curb-test" in OS.get_cmdline_user_args():
+		_start_playing()
+		var ct: Node = load("res://tools/curb_test.gd").new()
+		ct.m = self
+		add_child(ct)
+		ct.run()
+		return
 	if "--drive-test" in OS.get_cmdline_user_args():
 		_start_playing()
 		var dt: Node = load("res://tools/drive_test.gd").new()
@@ -234,6 +241,7 @@ func _connect() -> void:
 	screens.result_closed.connect(_on_result_closed)
 	screens.phase_continue.connect(_next_phase)
 	screens.end_phase_requested.connect(_end_phase)
+	bike.stuck.connect(func(): hud.toast("Đang gỡ kẹt: giữ ga và lái ra đường, hoặc nhấn R"))
 	screens.closed.connect(func():
 		if playing:
 			_menu_pause(false))

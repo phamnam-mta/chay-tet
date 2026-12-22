@@ -39,6 +39,15 @@ func _desired_pos() -> Vector3:
 	var p := target.position - fwd * back + Vector3.UP * up
 	if cinematic:
 		p += side * 1.4
+	# lưng quay vào tường (vừa leo vỉa hè): kéo máy quay lại gần, không cho chui vào trong nhà
+	elif target.map != null and not target.map.is_drivable(p, 0.35):
+		var flat := p - target.position
+		flat.y = 0.0
+		for i in 8:
+			flat *= 0.8
+			if target.map.is_drivable(target.position + flat, 0.35):
+				break
+		p = target.position + flat + Vector3.UP * (up + (back - flat.length()) * 0.18)
 	return p
 
 func _process(delta: float) -> void:
