@@ -447,6 +447,8 @@ func _unhandled_input(event: InputEvent) -> void:
 # ------------------------------------------------------------------ phụ đề
 func say(who: String, text: String, tags: Array = [], hold: float = 0.0, clip_len: float = 0.0) -> void:
 	sub_panel.visible = true
+	sub_text.remove_theme_font_size_override("font_size")
+	sub_text.modulate = Color.WHITE
 	sub_name.text = who
 	sub_text.text = text
 	_typer = Typer.new(text, clip_len)
@@ -460,6 +462,15 @@ func narrate(text: String, tags: Array = []) -> void:
 	Voice.stop()
 	say("", text, tags, 3.5 + text.length() * 0.05, Voice.narrate(text))
 	sub_name.text = "…"
+
+func note(text: String, tags: Array = []) -> void:
+	## Lời tả trong lúc chạy xe: chữ nhỏ, mờ hơn, hiện ngay, không đọc.
+	Voice.stop()
+	say("", text, tags, 2.6 + text.length() * 0.045)
+	_typer = null
+	sub_text.visible_characters = -1
+	sub_text.add_theme_font_size_override("font_size", 19)
+	sub_text.modulate = Color(1, 0.94, 0.84, 0.82)
 
 func typing_time() -> float:
 	## Thời gian để câu hiện hết và người chơi kịp đọc nốt vài chữ cuối.

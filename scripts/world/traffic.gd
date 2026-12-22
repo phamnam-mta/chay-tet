@@ -31,6 +31,11 @@ var wrong_lane := false                 # người chơi đang ở làn ngược
 var _flash: Array[MeshInstance3D] = []
 var _count: Array[Label3D] = []         # số giây đếm ngược ở ngã tư gần nhất
 signal shout(cat: String, pos: Vector3)
+signal jammed(name: String)
+var jam_on := true
+var jam := {}                           # đoạn đang tắc: {e, from, t}
+var route_hint := Callable()            # danh sách nút trên tuyến đang đi, để tắc đúng chỗ người chơi sắp qua
+var _jam_cd := 25.0
 var _mat: ShaderMaterial
 
 func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
@@ -51,7 +56,7 @@ func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
 	]
 	Models.detail = 0.62 if Gfx.level > 0 else 0.42
 	for c2 in bike_combos:
-		_add_kind(Models.scooter(c2[0], true, c2[1], c2[2], rng.randf() < 0.35, Color("#8e44ad")), 24, 1.8, 0.55, 11.5, 6.0, true)
+		_add_kind(Models.scooter(c2[0], true, c2[1], c2[2], rng.randf() < 0.35, Color("#8e44ad"), rng.randf() < 0.5), 24, 1.8, 0.55, 11.5, 6.0, true)
 	for col in [Color("#f4f4f2"), Color("#1f1f22"), Color("#a7adb3"), Color("#8b1e24")]:
 		_add_kind(Models.car(col), 8, 4.4, 1.15, 12.5, 1.0, false)
 	_add_kind(Models.bus_mesh(), 3, 10.8, 1.5, 10.0, 0.35, false)
@@ -219,7 +224,7 @@ func _update_light_visuals() -> void:
 # ------------------------------------------------------------------ xe
 func target_count() -> int:
 	var r: float = Game.rush_factor()
-	return int(clamp(26.0 * r * density_mult * Gfx.q("crowd"), 8.0, 72.0))
+	return int(clamp(28.0 * r * density_mult * Gfx.q("crowd"), 8.0, 76.0))
 
 func _pick_kind() -> int:
 	var total := 0.0
@@ -350,10 +355,93 @@ func _choose_next(v: Dictionary) -> bool:
 	v.stopline = false
 	return true
 
+# ------------------------------------------------------------------ tắc đường
+func _jam_tick(delta: float) -> void:
+	if not jam.is_empty():
+		jam.t -= delta
+		var mid: Vector3 = (map.nodes[map.edges[jam.e].a] + map.nodes[map.edges[jam.e].b]) * 0.5
+		if jam.t <= 0.0 or mid.distance_to(player.position) > DESPAWN:
+			jam = {}
+		elif horn_cd <= 0.0 and mid.distance_to(player.position) < 70.0:
+			horn_cd = rng.randf_range(1.2, 4.0)
+			Sfx.play("horn", -20.0, rng.randf_range(0.75, 1.25))
+		return
+	_jam_cd -= delta
+	if not jam_on or _jam_cd > 0.0:
+		return
+	var rush: float = Game.rush_factor()
+	_jam_cd = rng.randf_range(45.0, 90.0) / maxf(0.6, rush)
+	if rng.randf() < clampf((rush - 0.7) * 0.75, 0.0, 0.95):
+		var pick := _jam_spot()
+		if not pick.is_empty():
+			start_jam(pick[0], pick[1])
+
+func _jam_spot() -> Array:
+	## [cạnh, nút vào]: ưu tiên phố lớn trên tuyến phía trước, không thì một phố gần đó. Phải đủ xa để không thấy xe hiện ra.
+	var out: Array = []
+	var r: Array = route_hint.call() if route_hint.is_valid() else []
+	for i in r.size() - 1:
+		for e in map.adj[r[i]]:
+			if map.other(e, r[i]) == r[i + 1] and _jam_ok(e, r[i]):
+				out.append([e, r[i]])
+	if not out.is_empty():
+		return out[rng.randi() % mini(out.size(), 3)]
+	for e in map.edges.size():
+		var from: int = map.edges[e].a if rng.randf() < 0.5 else map.edges[e].b
+		if _jam_ok(e, from):
+			out.append([e, from])
+	return out[rng.randi() % out.size()] if not out.is_empty() else []
+
+func _jam_ok(e: int, from: int) -> bool:
+	var ed: Dictionary = map.edges[e]
+	if ed.hidden or not ed.kind in [CityMap.Kind.MAIN, CityMap.Kind.STREET] or ed.len < 70.0 or not map.can_travel(e, from):
+		return false
+	var a := map.project(player.position, e)
+	return a.dist > 75.0 and map.nodes[from].distance_to(player.position) < 260.0
+
+func start_jam(e: int, from: int) -> void:
+	var ed: Dictionary = map.edges[e]
+	var to := map.other(e, from)
+	jam = {"e": e, "from": from, "t": rng.randf_range(70.0, 120.0)}
+	var half: float = CityMap.WIDTH[ed.kind] * 0.5
+	var lanes: Array = [0.24, 0.52, 0.8] if ed.kind == CityMap.Kind.MAIN else [0.3, 0.72]
+	var s0: float = ed.len - city.node_radius(to) - 3.0
+	var n := int((26 if ed.kind == CityMap.Kind.MAIN else 16) * clampf(Gfx.q("crowd") + 0.2, 0.6, 1.1))
+	var tail: Array = lanes.map(func(_l): return s0)
+	for i in n:
+		var ki := _pick_kind()
+		if ki < 0:
+			break
+		var kd: Dictionary = kinds[ki]
+		var l := 0
+		for j in lanes.size():
+			if tail[j] > tail[l]: l = j
+		if not kd.alley:
+			l = 0 if lanes.size() == 2 else mini(l, 1)      # ô tô đứng làn trong, chừa mép cho xe máy lách
+		var s: float = tail[l] - kd.len * 0.5
+		if s < 10.0:
+			continue
+		tail[l] = s - kd.len * 0.5 - rng.randf_range(1.4, 3.2)
+		var v := {"kind": ki, "e": e, "from": from, "s": s, "lane": (lanes[l] + rng.randf_range(-0.05, 0.05)) * half, "speed": 0.0,
+			"vmax": kd.max_speed * rng.randf_range(0.8, 1.1), "len": kd.len, "radius": kd.radius, "yaw": 0.0, "pos": Vector3.ZERO,
+			"blocked": 0.0, "stopline": false, "habit": "", "shift": 0.0, "shift_to": 0.0, "shift_t": 0.0, "stun": 0.0, "fall": 0.0}
+		_place(v)
+		if vehicles.any(func(o): return o.pos.distance_to(v.pos) < (o.len + v.len) * 0.5 and absf(o.lane - v.lane) < 1.5):
+			continue
+		v.yaw = v.target_yaw
+		vehicles.append(v)
+		kd.used += 1
+	jammed.emit(ed.name)
+
+func _jam_crawl(v: Dictionary) -> float:
+	## Nhích rồi lại dừng, dồn thành từng đợt từ đầu hàng xuống cuối hàng.
+	return 2.6 * clampf(sin(time * 0.55 + v.s * 0.07) + 0.25, 0.0, 1.0)
+
 func _process(delta: float) -> void:
 	if map == null:
 		return
 	time += delta
+	_jam_tick(delta)
 	_update_light_visuals()
 	horn_cd -= delta
 	# sinh và cất xe
@@ -397,6 +485,8 @@ func _process(delta: float) -> void:
 		var desired: float = v.vmax * (slow if ed.kind == CityMap.Kind.MAIN else 0.85)
 		if ed.kind == CityMap.Kind.ALLEY:
 			desired = min(desired, 5.5)
+		if not jam.is_empty() and v.e == jam.e and v.from == jam.from and v.s > 8.0:
+			desired = minf(desired, _jam_crawl(v))
 		# đèn đỏ
 		var stop_at := INF
 		var r := city.node_radius(v.to)
@@ -541,6 +631,8 @@ func push_player(p: Vector3, fwd: Vector3, speed: float) -> Dictionary:
 
 func congestion(e: int) -> float:
 	## 0..1: mức đông của cạnh, dùng để tô bản đồ và tính tuyến tránh tắc.
+	if not jam.is_empty() and jam.e == e:
+		return 1.0
 	var ed: Dictionary = map.edges[e]
 	var base: float = clamp((Game.rush_factor() - 1.0) * 0.45, 0.0, 0.7) if ed.kind == CityMap.Kind.MAIN else 0.0
 	var load: float = edge_load.get(e, 0) / max(1.0, ed.len / 25.0)

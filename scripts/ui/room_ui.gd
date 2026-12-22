@@ -18,12 +18,15 @@ var _cap_l: Label
 var _ty: Typer
 var _skip := false
 var _opts: VBoxContainer
+var _ask_n := 0
 var _bar: ProgressBar
 var _info: Label
 var _hint: Label
 
 var seated := false              # ngồi tại chỗ: chọn việc bằng mũi tên, không đi lại
 var _name: Label
+var _note: Label
+var _note_tw: Tween
 
 func setup(main: Node, title: String = "") -> RoomUI:
 	m = main
@@ -79,6 +82,18 @@ func setup(main: Node, title: String = "") -> RoomUI:
 	cv.add_child(_cap_l)
 	_opts = UIKit.vbox(8)
 	cv.add_child(_opts)
+	_note = UIKit.label("", 21, Color("#f6e9d0"))
+	_note.anchor_left = 0.5
+	_note.anchor_right = 0.5
+	_note.offset_left = -380
+	_note.offset_right = 380
+	_note.offset_top = 40
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note.add_theme_constant_override("outline_size", 8)
+	_note.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_note.modulate.a = 0.0
+	add_child(_note)
 	return self
 
 func set_spots(list: Array) -> void:
@@ -175,6 +190,12 @@ func _act(i: int) -> void:
 	s.cb.call()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _ask_n > 0 and event is InputEventKey and event.pressed and not event.echo:
+		var d: int = event.physical_keycode - KEY_1
+		if d >= 0 and d < _ask_n:
+			picked.emit(d)
+			get_viewport().set_input_as_handled()
+			return
 	if seated and not busy and not spots.is_empty():
 		var step := 0
 		for a in ["steer_right", "arrow_right", "arrow_down"]:
@@ -299,6 +320,19 @@ func say(text: String, who: String = "", name: String = "") -> void:
 	_ty = null
 	_cap_l.visible_characters = -1
 
+func note(text: String, quick: bool = false) -> void:
+	## Lời tả: chữ nhỏ phía trên, không đọc. quick: chỉ chờ một nhịp, chữ tự tan sau khi đọc kịp.
+	var full := clampf(1.1 + text.length() * 0.045, 1.8, 5.5)
+	_note.text = text
+	_note.modulate.a = 0.0
+	if _note_tw: _note_tw.kill()
+	_note_tw = _note.create_tween()
+	_note_tw.tween_property(_note, "modulate:a", 1.0, 0.25)
+	_note_tw.tween_interval(full + (1.2 if quick else 0.2))
+	_note_tw.tween_property(_note, "modulate:a", 0.0, 0.5)
+	_cap.visible = false
+	await wait(minf(full, 1.0) if quick else full)
+
 func quiet() -> void:
 	_cap.visible = false
 
@@ -318,7 +352,9 @@ func ask(text: String, options: Array) -> int:
 	_cap.visible = true
 	if g.get_child_count() > 0:
 		g.get_child(0).grab_focus()
+	_ask_n = options.size()
 	var r: int = await picked
+	_ask_n = 0
 	for b in _opts.get_children():
 		b.queue_free()
 	_cap.visible = false

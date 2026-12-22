@@ -162,7 +162,7 @@ func morning(done: Callable) -> void:
 		return
 	if Game.flag("cat_nuoc"):
 		Game.add_energy(-10.0)
-		await ui.say(HomeLife.COLD)
+		await ui.note(HomeLife.COLD)
 	_free()
 
 func _enter() -> void:
@@ -227,7 +227,7 @@ func _cook() -> void:
 	m.stage.eat(a == "chung", a == "banh")
 	m.stage.shot(5)
 	await ui.wait(0.6)
-	await ui.say({"banh": HomeLife.BANH, "mi": HomeLife.NOODLE, "chung": HomeLife.SHARE}[a])
+	await ui.note({"banh": HomeLife.BANH, "mi": HomeLife.NOODLE, "chung": HomeLife.SHARE}[a])
 	await ui.wait(1.2)
 	_ate = true
 	Game.s.ate = true
@@ -248,7 +248,7 @@ func _wake() -> void:
 	var k: int = await ui.ask(HomeLife.SON_WAKE, ["Giật chăn, lôi nó dậy", "Thôi, cho nó ngủ"])
 	m.stage.set_me({"pose": "stand", "anim": "stand"})
 	if k == 1:
-		await ui.say(HomeLife.SON_LET)
+		await ui.note(HomeLife.SON_LET)
 		_free()
 		return
 	_woke = true
@@ -256,7 +256,7 @@ func _wake() -> void:
 	m.stage.set_son({"pose": "floor", "anim": "stretch", "at": Vector3(-1.3, 0.14, -1.1), "yaw": 0.35})
 	var n: int = int(Game.s.get("son_woken", 0)) + 1
 	var clue: bool = n == 2 and Game.s.roles.get("liar", "dat") == "son"
-	await ui.say(HomeLife.SON_UP[2] if clue else HomeLife.SON_UP[clampi(n - 1, 0, 1) if n < 3 else 3])
+	await Acting.perform(ui, m.stage.cast.get("son"), [HomeLife.SON_UP[2] if clue else HomeLife.SON_UP[clampi(n - 1, 0, 1) if n < 3 else 3]], "son", "Sơn")
 	if clue:
 		Game.set_flag("liar_noticed")
 	Game.add_rel("son", 1)
@@ -268,7 +268,7 @@ func _calendar() -> void:
 	_looked = true
 	m.stage.shot(3)
 	if Game.s.day == 0:
-		await ui.say(HomeLife.CALENDAR)
+		await ui.note(HomeLife.CALENDAR)
 	await ui.say(_debts())
 	_free()
 

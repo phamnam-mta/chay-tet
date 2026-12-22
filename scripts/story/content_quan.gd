@@ -4,7 +4,7 @@ extends RefCounted
 ## Chuyện nào có "fx": chot (thấy chốt công an trên bản đồ), ngo (biết thêm ngõ tắt), khach (có khách gọi), oc (xe đỡ hỏng).
 
 const OWNERS := [
-	{"id": "thom", "voice": "pho_nu", "name": "Cô Thơm", "look": {"shirt": "#8e44ad", "female": true, "scarf": true},
+	{"id": "thom", "voice": "pho_nu", "name": "Chị Thơm", "look": {"shirt": "#8e44ad", "female": true, "scarf": true},
 		"hello": "Ngồi đi em. Ghế thấp thế thôi chứ ngồi vào là không muốn đứng dậy đâu.",
 		"again": "A, xe ôm của chị đây rồi. Vẫn chỗ cũ nhé, ghế chị chưa cho ai ngồi.",
 		"chat": [
@@ -23,7 +23,7 @@ const OWNERS := [
 			{"t": "Trà ngon hay dở là ở người ngồi cùng. Trà này dở lắm, cậu ngồi thêm tí nữa đi."},
 			{"t": "Ngày xưa bác cũng chở người ta, bằng xe đạp. Có một cô bác chở nhầm đường ba lần. Giờ cô ấy đang nấu cơm ở nhà."}]},
 	{"id": "nhan", "voice": "pho_gia_nu", "name": "Bà Nhàn", "look": {"shirt": "#6b5a78", "female": true, "non": true, "hair": "#c9c5bd"},
-		"hello": "Ngồi xuống cháu. Để bà lau cái ghế, vừa có ông khách béo ngồi, nó còn đang thở.",
+		"hello": "Ngồi xuống cháu. Để bà lau cái ghế đã. Chạy từ sáng đến giờ hả, tay lạnh cóng thế kia.",
 		"again": "Lại là cháu à? Gầy đi rồi. Hôm trước bà cũng bảo thế, nhưng hôm nay gầy thật.",
 		"chat": [
 			{"t": "Đứng đây mà đợi, tầm này người ta tan ra gọi xe đông lắm. Bà nhìn là bà biết.", "fx": "khach"},

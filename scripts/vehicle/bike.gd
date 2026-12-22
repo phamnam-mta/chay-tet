@@ -24,6 +24,8 @@ var street: StreetLife = null
 var frozen := 0.0             # vừa va chạm: đứng lại nói chuyện
 var top_mult := 1.0          # xe hỏng thì chạy chậm hơn
 var potholes: Array[Vector3] = []
+var covers: Array[Vector3] = []      # nắp cống: xóc nhẹ hơn ổ gà
+var _bumps := {}                     # ô lưới 8 m -> [[chỗ xóc, độ mạnh]]
 
 var speed := 0.0
 var yaw := 0.0
@@ -52,6 +54,7 @@ var _lean_node: Node3D
 var headlight: SpotLight3D
 var rider_shirt := Color("#e8711a")
 var pass_color := Color("#c0392b")
+var pass_female := false
 
 func _ready() -> void:
 	_lean_node = Node3D.new()
@@ -69,13 +72,14 @@ func _ready() -> void:
 	headlight.shadow_enabled = false
 	_lean_node.add_child(headlight)
 
-func set_passenger(on: bool, shirt: Color = Color("#c0392b")) -> void:
+func set_passenger(on: bool, shirt: Color = Color("#c0392b"), female: bool = false) -> void:
 	has_passenger = on
+	pass_female = female
 	pass_color = shirt
 	_refresh_mesh()
 
 func _refresh_mesh() -> void:
-	_mesh.mesh = Models.scooter(Color("#c83a2c"), true, rider_shirt, Color("#ff8a1d"), has_passenger, pass_color)
+	_mesh.mesh = Models.scooter(Color("#c83a2c"), true, rider_shirt, Color("#ff8a1d"), has_passenger, pass_color, pass_female)
 	if _mesh.material_override == null:
 		var m := ShaderMaterial.new()
 		m.shader = Gfx.shader("res://shaders/city.gdshader")
@@ -184,7 +188,11 @@ func _physics_process(delta: float) -> void:
 	var turn_rate: float = lerp(1.5, 0.5, pow(clamp(speed / MAX_SPEED, 0.0, 1.0), 0.8))
 	# gần như đứng yên mà vẫn giữ ga: chống chân xoay xe tại chỗ (thay cho số lùi)
 	turn_rate *= -1.0 if speed < -0.05 else 1.0      # lùi thì đuôi xe đi về phía bẻ lái
-	turn_rate *= clamp(max(absf(speed) / 1.6 if speed < 0.0 else speed / 2.2, 0.75 if thr > 0.0 else 0.0), 0.0, 1.0)
+	# đứng yên bẻ lái: chống chân xoay xe tại chỗ, không cần ga
+	var pivot := 0.75 if thr > 0.0 or (absf(speed) < 0.6 and brk <= 0.0) else 0.0
+	if not input_enabled or frozen > 0.0:
+		pivot = 0.0
+	turn_rate *= clamp(max(absf(speed) / 1.6 if speed < 0.0 else speed / 2.2, pivot), 0.0, 1.0)
 	yaw -= steer * turn_rate * delta
 	lean = lerp(lean, steer * clamp(speed / MAX_SPEED, 0.0, 1.0) * 0.42, delta * 4.0)
 	_lean_node.rotation = Vector3(0, yaw, lean)
@@ -205,18 +213,47 @@ func _physics_process(delta: float) -> void:
 	# ổ gà
 	_bump_cd -= delta
 	if _bump_cd <= 0.0 and speed > 2.5:
-		for p in potholes:
-			if abs(p.x - position.x) < 0.8 and abs(p.z - position.z) < 0.8:
+		for b in _bumps_at(position):
+			if abs(b[0].x - position.x) < 0.75 and abs(b[0].z - position.z) < 0.75:
 				_bump_cd = 0.8
-				bumped.emit(clamp(speed / 10.0, 0.3, 1.2))
-				Sfx.play("bump")
+				if b[1] < 1.0:
+					Sfx.play("bump", -14.0, 1.5)      # nắp cống kêu cạch, khách không để ý
+					_jolt = 0.5
+				else:
+					_jolt = 1.0
+					bumped.emit(clamp(speed / 10.0, 0.3, 1.2))
 				break
+	_jolt = move_toward(_jolt, 0.0, delta * 3.0)
+	_mesh.position.y = absf(sin(_jolt * 9.0)) * _jolt * 0.09
 	_crash_cd -= delta
 	if Input.is_action_just_pressed("horn") and input_enabled:
 		Sfx.play("horn")
 		honked.emit()
 	var ne := map.nearest_edge(position)
 	current_edge = ne.edge
+
+var _jolt := 0.0
+
+func _bumps_at(p: Vector3) -> Array:
+	if _bumps.is_empty() and not potholes.is_empty():
+		for l in [[potholes, 1.0], [covers, 0.4]]:
+			for q in l[0]:
+				# ghi vào cả các ô lân cận để chỉ phải tra một ô
+				for dx in [-1.0, 1.0]:
+					for dz in [-1.0, 1.0]:
+						var k := Vector2i(floori((q.x + dx) / 8.0), floori((q.z + dz) / 8.0))
+						if not _bumps.has(k): _bumps[k] = []
+						if not _bumps[k].any(func(o): return o[0] == q): _bumps[k].append([q, l[1]])
+	return _bumps.get(Vector2i(floori(p.x / 8.0), floori(p.z / 8.0)), [])
+
+func pothole_ahead(dist: float) -> bool:
+	var f := forward()
+	for i in 4:
+		for b in _bumps_at(position + f * dist * (i + 1) / 4.0):
+			var d: Vector3 = b[0] - position
+			if b[1] >= 1.0 and d.dot(f) > 0.0 and d.length() < dist and absf(d.dot(f.cross(Vector3.UP))) < 1.6:
+				return true
+	return false
 
 var _ghost := 0.0            # đang gỡ kẹt: lách qua người, xe chắn lối
 var _pass_people := 0.0      # bị người đứng chắn giữa đường: lách qua

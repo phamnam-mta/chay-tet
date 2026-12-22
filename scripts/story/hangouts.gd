@@ -119,17 +119,17 @@ func _menu(text: String, list: Array) -> String:
 	return l[k][0]
 
 func _say(key: String) -> void:
-	for x in L[key]:
-		await _line(x[0], x[1])
+	for i in L[key].size():
+		await _line(L[key][i][0], L[key][i][1], i + 1 < L[key].size() and L[key][i + 1][0] != "")
 
-func _line(who: String, text: String) -> void:
+func _line(who: String, text: String, quick: bool = false) -> void:
 	if who == "liar":
 		who = Game.s.roles.get("liar", "dat")
 	var a: StageActor = m.stage.cast.get(who)
 	if a:
 		a.play("talk")
 	if who == "":
-		await ui.say(Story.fill(text))
+		await ui.note(Story.fill(text), quick)
 	else:
 		await ui.say(text, who, WHO.get(who, who))
 	if a and is_instance_valid(a):

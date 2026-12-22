@@ -51,6 +51,7 @@ func run() -> void:
 	for vl in Hangouts.voice_lines():
 		if vl[0] == "": _narr(Story.fill(vl[1]))
 		else: _line(vl[0], vl[1])
+	for vl in Acting.quotes(HomeLife.SON_UP, "son"): _line(vl[0], vl[1])
 	for vl in ContentQuan.voice_lines(): _line(vl[0], vl[1])
 	for r in ContentWild.ROAM:
 		if not Roadside.ACT.has(r.id) or Roadside.ACT[r.id].size() < r.options.size(): fail(r.id + ": thiếu hành động cho lựa chọn")

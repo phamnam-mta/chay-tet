@@ -96,7 +96,10 @@ func _board() -> void:
 	ride.eta_min = est_min
 	ride.deadline = Game.s.clock + est_min * ride.get("slack", 1.45) + 2.0
 	var cargo: bool = ride.get("cargo", false)      # chở hàng: không ai ngồi sau
-	bike.set_passenger(not cargo, ride.shirt)
+	var who: String = str(ride.get("name", ""))
+	var woman: bool = ride.get("female", ["Bà", "Cô", "Chị", "Mẹ", "Linh"].any(func(w): return who.begins_with(w)))
+	bike.set_passenger(not cargo, ride.shirt, woman)
+	hud.mirror.female = woman
 	hud.mirror.visible = not cargo
 	hud.mirror.shirt = ride.shirt
 	hud.mirror.hat = ride.get("hat", "helmet")
@@ -338,8 +341,17 @@ func _exec(b: Dictionary) -> void:
 		hud.say("Bạn", Story.fill(b.me))
 		_say_t = maxf(1.4 + b.me.length() * 0.04, hud.typing_time())
 	elif b.has("narr"):
-		hud.narrate(Story.fill(b.narr), b.get("tags", []))
-		_say_t = maxf(2.5 + b.narr.length() * 0.05, hud.typing_time())
+		var cue := Acting.pick(Acting.CUES, b.narr)
+		hud.mirror.act(cue)
+		if cue in ["ring", "buzz"]:
+			Sfx.play(cue, -6.0)
+		if _stop_t <= 0.0 and not "“" in b.narr:
+			# tả người, tả cử chỉ: gương chiếu hậu diễn, chữ nhỏ đi kèm, không đọc
+			hud.note(Story.fill(b.narr), b.get("tags", []))
+			_say_t = 1.2 + b.narr.length() * 0.032
+		else:
+			hud.narrate(Story.fill(b.narr), b.get("tags", []))
+			_say_t = maxf(2.5 + b.narr.length() * 0.05, hud.typing_time())
 	elif b.has("wait"):
 		_wait = {"type": b.wait, "v": b.get("v", 0.0), "max": b.get("max", 40.0)}
 	elif b.has("choice"):
@@ -549,12 +561,9 @@ func _update_lock() -> void:
 		chat_locked = true
 		_lock_reason = "Sắp rẽ"
 	else:
-		for p in bike.potholes:
-			var d: Vector3 = p - bike.position
-			if d.length() < 16.0 and d.dot(bike.forward()) > 0.0:
-				chat_locked = true
-				_lock_reason = "Ổ gà phía trước"
-				break
+		if bike.speed > 2.0 and bike.pothole_ahead(12.0):
+			chat_locked = true
+			_lock_reason = "Ổ gà phía trước"
 
 func can_chat() -> bool:
 	return (state == "riding" or state == "detour") and not _ai_waiting
@@ -563,12 +572,16 @@ func try_open_chat() -> bool:
 	if not can_chat():
 		return false
 	if chat_locked:
-		_say(ride.get("line_lock", "Để qua đoạn này đã em."), [], true)
+		_say(ride.get("line_lock", "Khoan, để qua đoạn này đã."), [], true)
 		hud.flash_lock("Chưa nói được: %s" % _lock_reason.to_lower())
 		return false
 	var sug: Array = ride.get("suggest", [])
 	if sug.is_empty():
-		sug = ["Anh/chị về quê ăn Tết không?", "Dạo này đường đông quá.", "Anh/chị làm ở đây lâu chưa?"]
+		sug = ["Hôm nay đường đông quá nhỉ.", "Trời này đi xe lạnh thật.", "Cuối năm ai cũng vội."]
+	# mới lên xe thì hỏi han một câu đã, rồi mới tới chuyện riêng
+	var hi := Story.greeting(ride)
+	if hi != "" and ride.get("chat_log", []).is_empty():
+		sug = [hi] + sug.slice(0, 2)
 	hud.open_chat(Story.fill_list(sug))
 	return true
 
@@ -592,10 +605,10 @@ func submit_chat(text: String) -> void:
 			Story.crisis_support.emit()
 			return
 		"danger":
-			_say("Mấy chuyện đó tôi không biết, mà cậu cũng đừng dính vào.", [], true)
+			_say("Thôi, mấy chuyện đó đừng dính vào thì hơn.", [], true)
 			return
 		"too_long":
-			_say("Em nói chậm thôi, anh nghe không kịp.", [], true)
+			_say("Nói từ từ thôi, gió to nghe không kịp.", [], true)
 			return
 	var log: Array = ride.get("chat_log", [])
 	log.append({"who": "player", "text": text})
@@ -667,7 +680,7 @@ func _fallback_reply(text: String, repeat: bool, clue_hit: String) -> void:
 	var tp: float = ride.get("talk_pref", 0.0)
 	var pool: Array = ride.get("deflect", [])
 	if pool.is_empty():
-		pool = ["Ừ…", "Thế à em.", "Ừ, em nói cũng phải.", "Chắc thế.", "Để anh nghĩ đã." if tp < 0 else "Ừ, mà Tết năm nay lạnh nhỉ."]
+		pool = ["Ừ…", "Thế à.", "Ừ, nói cũng phải.", "Chắc thế.", "Để nghĩ đã." if tp < 0 else "Ừ, mà Tết năm nay lạnh nhỉ."]
 	_say(pool[randi() % pool.size()], [], true)
 	_gain_talk(1 if tp >= 0.0 else -2, repeat)
 	if clue_hit != "":

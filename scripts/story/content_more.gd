@@ -151,7 +151,7 @@ const ENCOUNTERS := [
 		"message": "“Đến đúng giờ hẹn. Không sớm. Không muộn. Nếu sớm, đi thêm một vòng.”", "slack": 1.7, "big_tip": 60000,
 		"beats": [
 			{"narr": "Ông khách mặc áo ghi lê, ba cái đồng hồ trên tay trái. Ông nhìn cả ba, rồi nhìn bạn, như đang so bạn với chúng."},
-			{"say": "Trên máy cậu có giờ hẹn. Tôi muốn đến trong vòng sáu phút trước giờ đó. Sớm hơn nữa cũng là sai."},
+			{"say": "Chào cậu. Trên máy cậu có giờ hẹn. Tôi muốn đến trong vòng sáu phút trước giờ đó. Sớm hơn nữa cũng là sai."},
 			{"choice": [
 				{"t": "Sớm thì mình đứng đợi, có sao đâu ông?", "fx": {"mood": 0}, "then": [{"say": "Tôi đợi bốn mươi năm rồi. Hôm nay thì không."}]},
 				{"t": "Vâng. Ông xem giờ, cháu xem đường.", "fx": {"mood": 5}, "then": [{"say": "Tốt. Một người lái, một người giữ giờ. Tàu nào cũng chạy như thế."}]},

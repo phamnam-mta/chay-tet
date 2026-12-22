@@ -104,10 +104,12 @@ func meet(c: Dictionary, apply: Callable, done: Callable, xe: String = "") -> vo
 	_open("ven_duong", o, c.title)
 	var who: String = ROAM_WHO.get(id, c.title)
 	var st: Array = STAND[id]
+	if c.has("narr"):
+		ui.note(Story.fill(c.narr), true)      # vừa đi tới vừa thấy, không đứng nghe tả
 	await _go(st[0], st[1], st[2])
 	m.stage.shot(1)
 	if c.has("narr"):
-		await ui.say(Story.fill(c.narr))
+		await ui.wait(1.5)
 	await _speak(c.open, c.voice, who)
 	var opts: Array = c.options.filter(func(x): return not x.has("if") or Story.cond(x["if"]))
 	var i: int = await ui.ask("", opts.map(func(x): return m.streets._label(x)))
@@ -115,8 +117,7 @@ func meet(c: Dictionary, apply: Callable, done: Callable, xe: String = "") -> vo
 	m.stage.shot(0)
 	apply.call(p)
 	await _run_steps(ACT[id][c.options.find(p)] if ACT.has(id) else _crash_steps(p))
-	for t in Story.fill_list(p.after):
-		await ui.say(t)
+	await Acting.perform(ui, m.stage.cast.get("npc"), Story.fill_list(p.after), c.voice, who)
 	await _leave(not p.get("run", false))
 	done.call(p)
 
@@ -278,7 +279,7 @@ func tea(at: Vector3) -> void:
 				m.stage.shot(1)
 				var n: int = known[w.id]
 				if n >= w.chat.size():
-					await ui.say(ContentQuan.DO.het[0])
+					await ui.note(ContentQuan.DO.het[0])
 				else:
 					known[w.id] = n + 1
 					await _speak(w.chat[n].t, w.voice, w.name)
@@ -288,7 +289,7 @@ func tea(at: Vector3) -> void:
 				m.stage.cut(2)
 				m.stage.me.rotation.y = 0.25
 				await ui.wait(1.2)
-				await ui.say(ContentQuan.DO["ngam_" + str(Game.s.phase)][0])
+				await ui.note(ContentQuan.DO["ngam_" + str(Game.s.phase)][0])
 				Game.advance(4.0)
 				Game.add_energy(2.0)
 				m.stage.me.rotation.y = -1.5
@@ -308,14 +309,14 @@ func _order(what: String) -> void:
 	if what != "keo": m.stage.me.hold(1.0, "cup")
 	await ui.wait(1.2)
 	if short:
-		await ui.say(ContentQuan.DO.no[0])
+		await ui.note(ContentQuan.DO.no[0])
 	else:
 		Game.add_money(-price, "Quán nước")
 	# càng ngồi lâu trong một buổi thì càng ít lại sức, để quán nước không thay được bữa cơm
 	var n: int = int(Game.s.get("phase_tea", 0))
 	Game.s.phase_tea = n + 1
 	var up: float = [4.0, 2.0][n] if n < 2 else 0.0
-	await ui.say(ContentQuan.DO[what][mini(n, 2) if what == "tra" else 0])
+	await ui.note(ContentQuan.DO[what][mini(n, 2) if what == "tra" else 0])
 	Game.advance(4.0)
 	if up > 0.0: Game.add_energy(up)
 

@@ -19,6 +19,8 @@ var sides_by_chunk := {}    # Vector2i -> [[edge, side], ...]
 var landmarks_by_chunk := {}
 var reserved: Array[Rect2] = []
 var potholes: Array[Vector3] = []
+var covers: Array[Vector3] = []      # nắp cống
+var patches: Array = []               # miếng vá: [tâm, hướng, rộng, dài]
 var lamps: Array[Vector3] = []
 var lights_nodes: Array[int] = []      # nút có đèn giao thông
 var stats := {"chunks_built": 0, "last_build_ms": 0.0}
@@ -179,22 +181,73 @@ func _pick_lights() -> void:
 			if not has_alley:
 				lights_nodes.append(n)
 
+func road_grade(e: int) -> int:
+	## 0 đẹp, 1 thường, 2 xấu. Tính theo tên phố nên cả phố cùng một chất lượng. Phố lớn hầu hết đẹp, ngõ cũ hay xấu.
+	var ed: Dictionary = map.edges[e]
+	var h := CityMap.hash01(absi(hash(ed.name)) % 9973, 3, 17)
+	var cut: Array = {CityMap.Kind.MAIN: [0.72, 0.95], CityMap.Kind.STREET: [0.45, 0.8], CityMap.Kind.ALLEY: [0.3, 0.65]}.get(ed.kind, [1.0, 1.0])
+	return 0 if h < cut[0] else (1 if h < cut[1] else 2)
+
 func _make_potholes() -> void:
+	## Phố đẹp gần như phẳng lì, phố thường lác đác, phố xấu có từng cụm ổ gà; luôn chừa lối để lách.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2027
 	for e in map.edges.size():
 		var ed: Dictionary = map.edges[e]
-		var chance := 0.25 if ed.kind == CityMap.Kind.STREET else (0.55 if ed.kind == CityMap.Kind.ALLEY else 0.08)
 		if ed.kind == CityMap.Kind.BRIDGE:
 			continue
-		var count := 0
-		while rng.randf() < chance and count < 3:
-			count += 1
-			var t := rng.randf_range(0.2, 0.8)
-			var p: Vector3 = map.nodes[ed.a].lerp(map.nodes[ed.b], t)
-			var right := map.edge_dir(e).cross(Vector3.UP)
-			p += right * rng.randf_range(-0.35, 0.35) * CityMap.WIDTH[ed.kind]
-			potholes.append(p)
+		var g := road_grade(e)
+		var a: Vector3 = map.nodes[ed.a]
+		var dir := map.edge_dir(e)
+		var right := dir.cross(Vector3.UP)
+		var w: float = CityMap.WIDTH[ed.kind]
+		if g > 0:
+			var s := rng.randf_range(18.0, 90.0 if g == 1 else 40.0)
+			while s < ed.len - 16.0:
+				var side := rng.randf_range(-0.38, 0.38)
+				for k in (1 if g == 1 else rng.randi_range(2, 4)):      # một cụm nằm về một bên đường
+					var q := s + k * rng.randf_range(1.6, 3.0)
+					if q < ed.len - 14.0:
+						potholes.append(a + dir * q + right * clampf(side + rng.randf_range(-0.1, 0.1), -0.42, 0.42) * w)
+				s += rng.randf_range(90.0, 220.0) if g == 1 else rng.randf_range(45.0, 100.0)
+			s = rng.randf_range(10.0, 50.0)
+			while s < ed.len - 12.0:
+				patches.append([a + dir * s + right * rng.randf_range(-0.35, 0.35) * w, dir, rng.randf_range(0.7, 1.7), rng.randf_range(1.5, 4.5)])
+				s += rng.randf_range(60.0, 140.0) if g == 1 else rng.randf_range(18.0, 50.0)
+		# nắp cống chạy thẳng hàng dọc một bên đường, phố nào cũng có
+		if ed.kind != CityMap.Kind.ALLEY:
+			var line: float = [-0.3, 0.24, 0.33][absi(hash(ed.name)) % 3]
+			var s := rng.randf_range(16.0, 45.0)
+			while s < ed.len - 14.0:
+				covers.append(a + dir * s + right * line * w)
+				s += rng.randf_range(48.0, 72.0)
+
+func _blob(kit: MeshKit, c: Vector3, r: float, col: Color, seed_v: int, rough: float, n: int = 9) -> void:
+	var pts: Array[Vector3] = []
+	for i in n:
+		var k := r * (1.0 - rough * CityMap.hash01(seed_v, i, 5))
+		pts.append(c + Vector3(cos(TAU * i / n) * k, 0, sin(TAU * i / n) * k))
+	for i in range(1, n - 1, 2):
+		kit.quad_to(pts[0], pts[(i + 2) % n], pts[i + 1], pts[i], Vector3.UP, col)
+
+func _road_wear(kit: MeshKit) -> void:
+	for p in patches:
+		var f: Vector3 = p[1] * p[3] * 0.5
+		var rr: Vector3 = p[1].cross(Vector3.UP) * p[2] * 0.5
+		var c: Vector3 = p[0] + Vector3.UP * 0.034
+		kit.quad_to(c - f - rr, c - f + rr, c + f + rr, c + f - rr, Vector3.UP, Color("#4b4744").lerp(Color("#625c56"), CityMap.hash01(int(c.x), int(c.z), 9)))
+	for p in potholes:
+		var h := int(p.x * 7.0) + int(p.z * 13.0)
+		var r := 0.55 + 0.25 * CityMap.hash01(h, 1, 3)
+		_blob(kit, p + Vector3.UP * 0.036, r * 1.25, Color("#8a8173"), h, 0.3)      # mép nhựa vỡ, lộ đá
+		_blob(kit, p + Vector3.UP * 0.040, r, Color("#5a5046"), h + 1, 0.3)
+		_blob(kit, p + Vector3(0.05, 0.044, 0.04), r * 0.62, Color("#3a342c"), h + 2, 0.35)
+	for p in covers:
+		_blob(kit, p + Vector3.UP * 0.036, 0.52, Color("#918d85"), 0, 0.0, 13)
+		_blob(kit, p + Vector3.UP * 0.041, 0.43, Color("#575552"), 0, 0.0, 13)
+		for k in 3:
+			var c: Vector3 = p + Vector3((k - 1) * 0.2, 0.046, 0)
+			kit.quad_to(c + Vector3(-0.03, 0, 0.26), c + Vector3(0.03, 0, 0.26), c + Vector3(0.03, 0, -0.26), c + Vector3(-0.03, 0, -0.26), Vector3.UP, Color("#a5a199"))
 
 # ------------------------------------------------------------------ nền, sông, hồ
 func _build_ground_and_water() -> void:
@@ -345,11 +398,7 @@ func _build_roads() -> void:
 		var c: Vector3 = map.nodes[n] + Vector3.UP * 0.031
 		var col := Color(1.0, 0, 0)
 		_road_quad(kit, c + Vector3(-r, 0, r), c + Vector3(r, 0, r), c + Vector3(r, 0, -r), c + Vector3(-r, 0, -r), col, 0, 0, true)
-	# ổ gà: mảng tối trên mặt đường
-	for p in potholes:
-		var q := p + Vector3.UP * 0.036
-		var s := 0.55
-		walk.quad_to(q + Vector3(-s, 0, s * 0.7), q + Vector3(s, 0, s * 0.7), q + Vector3(s * 0.8, 0, -s * 0.6), q + Vector3(-s * 0.9, 0, -s * 0.7), Vector3.UP, Color("#2a2622"))
+	_road_wear(walk)
 	var road := MeshInstance3D.new()
 	road.name = "Roads"
 	road.mesh = kit.to_mesh()

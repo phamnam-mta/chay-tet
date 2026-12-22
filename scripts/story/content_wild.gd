@@ -76,7 +76,7 @@ const GUESTS := [
 		"suggest": ["Em xem clip nào của anh?", "Em đội mũ chặt chưa?"],
 		"beats": [
 			{"narr": "Cậu khách đội mũ bảo hiểm có gắn máy quay, đeo cả bọc đầu gối. Tay cậu run run vì phấn khích."},
-			{"say": "Em là fan anh từ vụ cột điện! Anh cứ đi tự nhiên nhé, như mọi ngày ấy!"},
+			{"say": "Em chào anh! Đúng anh thật rồi! Em theo dõi anh từ vụ cột điện đấy. Anh cứ đi tự nhiên nhé, như mọi ngày ấy!"},
 			{"choice": [
 				{"t": "Mọi ngày anh đi chậm lắm.", "fx": {"mood": 2}, "then": [{"say": "Dạ? Thế… thế cái clip là hôm anh không chậm ạ?"}]},
 				{"t": "Em viết di chúc chưa?", "fx": {"mood": 6}, "then": [{"say": "Haha! …Ơ, anh đùa đúng không? Anh ơi? Anh đùa đúng không?"}]},
@@ -96,7 +96,7 @@ const GUESTS := [
 		"line_crash": "Đấy! Đấy là mục số bốn trong hợp đồng đấy em!", "line_bump": "Cú này gói cơ bản chi trả nhé.",
 		"suggest": ["Bảo hiểm gì mà đắt thế chị?", "Có gói nào cho người như em không?"],
 		"beats": [
-			{"say": "Chị xem clip em mà chị khóc. Ba năm làm nghề, chưa thấy khách hàng nào tiềm năng như thế."},
+			{"say": "Chào em, chị bên bảo hiểm vừa nhắn đây. Nói thật là chị xem clip em mà chị khóc. Ba năm làm nghề, chưa thấy khách hàng nào tiềm năng như thế."},
 			{"choice": [
 				{"t": "Em không có tiền mua đâu chị.", "fx": {"mood": 2}, "then": [{"say": "Không, chị không bán cho em. Chị đi theo em, bán cho những người đứng quanh em."}]},
 				{"t": "Có gói nào cho xe em không?", "fx": {"mood": 4}, "then": [{"say": "Có. Nhưng công ty chị họp cả buổi sáng, kết luận là không dám."}]},
@@ -113,7 +113,7 @@ const GUESTS := [
 		"suggest": ["Cô mang gối làm gì ạ?", "Cô có nóng không ạ?"],
 		"beats": [
 			{"narr": "Cô khách buộc một cái gối trước bụng, một cái sau lưng, quai mũ thắt hai nút. Trông cô như cái bánh chưng chưa cắt lạt."},
-			{"say": "Cả khu bảo cô đừng gọi trúng cậu trong clip. Cô bảo gọi trúng thì cô có gối."},
+			{"say": "Chào cháu. Cháu đừng để ý mấy cái gối nhé. Cả khu cứ dặn cô đừng gọi trúng cậu trong clip. Cô bảo gọi trúng thì cô có gối."},
 			{"choice": [
 				{"t": "Cháu xin lỗi vì cô phải mang gối.", "fx": {"mood": 4, "kind": 2}, "then": [{"say": "Không phải xin lỗi. Tối cô đằng nào chẳng nằm."}]},
 				{"t": "Cô cho cháu mượn một cái được không?", "fx": {"mood": 5}, "then": [{"say": "Mang có hai cái thôi. Mai cháu tự mang."}]},
@@ -193,7 +193,7 @@ const ROAM := [
 			{"t": "Đi con mã ạ.", "fx": {"minutes": 6, "rep": 1}, "after": ["Im lặng. Rồi một ông vỗ đùi đánh đét. “Trời ơi! Con mã!” Cả hội bắt đầu cãi nhau xem ai nghĩ ra con mã trước."]},
 			{"t": "Đi con tốt. Nó đi có một bước thôi mà.", "fx": {"minutes": 6, "rep": 2}, "after": ["Ông cụ đi con tốt thật, và thua sau ba nước. “Không sao. Thua mà nghe câu ấy thì đáng.”"]},
 			{"t": "Cháu thấy hai bên hòa đi rồi đi ăn.", "fx": {"energy": 6, "minutes": 10}, "after": ["Hóa ra đấy là nước hay nhất chiều nay. Bạn được mời một bát chè, ngồi giữa hai phe."]}]},
-	{"id": "ong_do", "title": "Ông đồ trẻ", "voice": "pho_tre", "label": "Chiếu chữ", "shirt": "#8e2f2f", "call": ["pho_tre", "Xin chữ đầu năm không anh ơi?"],
+	{"id": "ong_do", "title": "Ông đồ trẻ", "voice": "pho_tre", "label": "Chiếu chữ", "shirt": "#8e2f2f", "call": ["pho_tre", "Anh ơi, xin chữ treo Tết không anh?"],
 		"narr": "Một ông đồ áo the khăn xếp, trạc hai mươi tuổi, đang vừa mài mực vừa nhắn tin.",
 		"open": "Hôm nay toàn người xin chữ Tài với chữ Lộc. Em viết hai chữ đấy nhiều quá, giờ nhìn không ra chữ nữa.",
 		"options": [
@@ -305,6 +305,7 @@ static func voice_lines() -> Array:
 	for c in LADDER + ROAM:
 		out.append([c.voice, c.open])
 		if c.has("call"): out.append(c.call)
+		for o in c.options: out.append_array(Acting.quotes(o.after, c.voice).filter(func(x): return x[0] != ""))
 	return out
 
 static func voice_narr() -> Array:

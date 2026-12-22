@@ -173,6 +173,44 @@ func run() -> void:
 	check("xe hỏng chạy chậm", b.kmh() < 36.0, "%.0f km/h" % b.kmh())
 	Game.s.bike_hp = 100.0
 
+	# 9b. đứng yên bẻ lái thì xe xoay tại chỗ
+	reset(2.0, 0.0, 60.0); no_spawn()
+	var y0: float = b.yaw
+	var at0: Vector3 = b.position
+	Input.action_press("steer_right")
+	await wait(1.5)
+	Input.action_release("steer_right")
+	check("đứng yên xoay được xe", absf(angle_difference(y0, b.yaw)) > 0.6 and b.position.distance_to(at0) < 0.3, "%.2f rad" % absf(angle_difference(y0, b.yaw)))
+
+	# 9c. cắt ngang vạch liền: lần đầu nhắc, lần sau phạt nguội
+	Game.s.cam_day = -1
+	var cut_ok := []
+	for i in 2:
+		m.streets._cam_ms = -100000
+		m.streets._line_cd = 0.0
+		reset(2.0, 6.0, 50.0); no_spawn()
+		await wait(0.2)
+		mon = Game.s.money
+		b.position -= right * 3.0
+		b.speed = 6.0
+		await wait(0.3)
+		cut_ok.append(Game.s.money - mon)
+	var main_road: bool = m.map.edges[edge].kind == CityMap.Kind.MAIN
+	check("vạch liền: nhắc rồi phạt nguội", cut_ok == ([0, -150000] if main_road else [0, 0]), str(cut_ok))
+
+	# 9d. tắc đường: hàng xe dồn lại, nhích chậm, bản đồ tô đỏ
+	reset(2.0, 0.0, 60.0)
+	m.traffic.process_mode = Node.PROCESS_MODE_INHERIT
+	m.traffic.start_jam(edge, m.map.edges[edge].a)
+	var n0: int = m.traffic.vehicles.filter(func(jv): return jv.e == edge).size()
+	await wait(4.0)
+	var spd := 0.0
+	for jv in m.traffic.vehicles:
+		if jv.e == edge and jv.from == m.map.edges[edge].a: spd = maxf(spd, jv.speed)
+	check("tắc đường", n0 >= 8 and spd < 3.5 and m.traffic.congestion(edge) == 1.0, "%d xe, nhanh nhất %.1f m/s" % [n0, spd])
+	m.traffic.jam = {}
+	m.traffic.process_mode = Node.PROCESS_MODE_DISABLED
+
 	# 10. lấn làn, có và không có cảnh sát
 	reset(-3.0, 8.0, 50.0); no_spawn()
 	await _hold(8.0, 3.2)

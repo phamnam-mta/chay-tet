@@ -119,7 +119,7 @@ const ENCOUNTERS := [
 		"message": "“Anh ơi em gửi quà về cho mẹ. Mà lát nữa em nhờ anh một việc hơi kỳ…”", "slack": 1.6,
 		"beats": [
 			{"narr": "Linh ôm một hộp quà bọc giấy báo. Bên trong là cái áo len và hai hộp cao xoa bóp."},
-			{"say": "Anh ơi, tí nữa mẹ em gọi, anh đóng vai trưởng phòng của em được không?"},
+			{"say": "Em chào anh! Em ngại quá, nhưng mà em chỉ biết nhờ anh thôi. Tí nữa mẹ em gọi, anh đóng vai trưởng phòng của em được không?"},
 			{"choice": [
 				{"t": "Trưởng phòng gì cơ?", "fx": {"mood": 2}, "then": [{"say": "Phòng kế toán. Em bảo mẹ là em làm văn phòng, có máy lạnh, có ghế xoay."}]},
 				{"t": "Lương bao nhiêu thì anh nhận.", "fx": {"mood": 4}, "then": [{"say": "Hai cái kẹo lạc. Trả trước một cái."}]},
@@ -202,7 +202,7 @@ const ENCOUNTERS := [
 		"message": "“Em ơi, chị Hạnh đây. Hai mẹ con chị muốn đi xem hoa, đi bằng xe Bánh Mì.”", "slack": 1.8,
 		"beats": [
 			{"narr": "Chị Hạnh xắn tay áo đến tận khuỷu. Vết bầm đã ngả vàng, và chị không kéo tay áo xuống nữa."},
-			{"say": "Đêm đầu ở đấy chị không ngủ được, vì yên quá. Con bé thì ngủ một mạch đến chín giờ."},
+			{"say": "Chào em. Hai mẹ con chị khỏe rồi, em đừng lo. Đêm đầu ở đấy chị không ngủ được, vì yên quá. Con bé thì ngủ một mạch đến chín giờ."},
 			{"choice": [
 				{"t": "Chị định thế nào sau Tết ạ?", "fx": {"mood": 3, "kind": 1}, "then": [{"say": "Mấy chị ở nhà tạm lánh giúp chị làm đơn. Ra Giêng chị thuê một sạp nhỏ, treo quần áo trẻ con. Biển hiệu con bé vẽ."}]},
 				{"t": "Trông chị khác hẳn.", "fx": {"mood": 3}, "then": [{"say": "Khác vì được ăn cơm nóng đấy em. Lâu lắm chị mới ăn mà không phải nghe ngóng cửa."}]},

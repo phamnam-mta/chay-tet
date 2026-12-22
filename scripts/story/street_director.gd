@@ -27,6 +27,8 @@ func setup(main: Node) -> void:
 	m.bike.honked.connect(_on_honk)
 	m.street.shout.connect(shout)
 	m.traffic.shout.connect(shout)
+	m.traffic.route_hint = func(): return m.gps.route_nodes if m.gps.active else []
+	m.traffic.jammed.connect(_on_jam)
 	m.street.yielded.connect(_on_yielded)
 
 func _log(t: String) -> void:
@@ -273,6 +275,52 @@ func tick(delta: float) -> void:
 			m.street.keep_clear.append(m.director.ride[k])
 	_rules(delta)
 
+const CAM_FINE := 150000      # phạt nguội, nhẹ hơn bị chốt dừng tận nơi
+var _side := 0
+var _side_edge := -1
+var _line_t := 0.0
+var _line_cd := 0.0
+var _cam_ms := -100000
+
+func _on_jam(street: String) -> void:
+	if not m.gps.active:
+		return
+	var i: int = m.traffic.jam.e
+	var on_way := false
+	for k in m.gps.route_nodes.size() - 1:
+		if m.gps.route_nodes[k] in [m.map.edges[i].a, m.map.edges[i].b] and m.gps.route_nodes[k + 1] in [m.map.edges[i].a, m.map.edges[i].b]:
+			on_way = true
+	if not on_way:
+		return
+	m.hud.toast("Phía trước tắc: %s. Lách qua hoặc rẽ đường khác" % street, UIKit.GOLD)
+	if m.director.state == "riding" and m.director.ride.has("deadline"):
+		m.director.ride.deadline += 3.0      # khách cũng thấy là tắc, không bắt lỗi chuyện ấy
+
+func _offend(kind: String, what: String) -> bool:
+	## Một lần phạm luật. Có chốt thì bị dừng xe (trả về true). Không có chốt: lần đầu trong ngày nhắc, từ lần sau camera ghi phạt nguội.
+	if m.police.pull(kind):
+		return true
+	if Game.s.get("cam_day", -1) != Game.s.day:
+		Game.s.cam_day = Game.s.day
+		Game.s.cam = {}
+	var n: int = int(Game.s.cam.get(kind, 0)) + 1
+	Game.s.cam[kind] = n
+	_kind(-1)
+	Game.add_rep(-1)
+	if n == 1:
+		m.hud.toast("%s! Lần sau camera ghi phạt nguội" % what, UIKit.RED)
+	elif Time.get_ticks_msec() - _cam_ms < 40000:
+		m.hud.toast("%s!" % what, UIKit.RED)      # vừa phạt xong thì chỉ nhắc
+	else:
+		_cam_ms = Time.get_ticks_msec()
+		_log("phạt nguội " + kind)
+		var e: int = m.map.nearest_edge(m.bike.position).edge
+		Game.add_money(-CAM_FINE, "Phạt nguội: " + what.to_lower())
+		Game.add_message("Phạt nguội", "Camera phố %s ghi nhận xe của bạn lúc %s, lỗi: %s. Tiền phạt %s đã trừ vào ví." % [m.map.edges[e].name, Game.clock_text(), what.to_lower(), Game.fmt_money(CAM_FINE)])
+		m.hud.toast("%s: phạt nguội %s" % [what, Game.fmt_money(CAM_FINE)], UIKit.RED)
+		Sfx.play("ding", -6.0)
+	return false
+
 func _rules(delta: float) -> void:
 	var b: Bike = m.bike
 	var ne: Dictionary = m.map.nearest_edge(b.position)
@@ -287,8 +335,21 @@ func _rules(delta: float) -> void:
 	var lat: float = (b.position - ne.point).dot((dir if al > 0.0 else -dir).cross(Vector3.UP))
 	var half: float = CityMap.WIDTH[ed.kind] * 0.5
 	var ok_here := _near_target()
+	# đường lớn hai chiều kẻ vạch đôi liền: cắt ngang hoặc cưỡi lên vạch đều là lỗi
+	var solid: bool = straight and ed.oneway == 0 and ed.kind == CityMap.Kind.MAIN and b.speed > 1.5 and not ok_here
+	var side := 0 if not solid else (1 if lat > 0.5 else (-1 if lat < -0.5 else _side))
+	var crossed: bool = _side == 1 and side == -1 and _side_edge == ne.edge
+	_side = side
+	_side_edge = ne.edge
+	_line_t = _line_t + delta if solid and absf(lat) < 0.45 else maxf(0.0, _line_t - delta * 2.0)
+	if (crossed or _line_t > 1.3) and _line_cd <= 0.0:
+		_line_cd = 5.0
+		_line_t = 0.0
+		if _offend("line", "Đè vạch liền"):
+			return
+	_line_cd -= delta
 	# làn ngược chiều (đường hai chiều)
-	if straight and ed.oneway == 0 and lat < -1.0 and b.speed > 3.0 and not ok_here:
+	if straight and ed.oneway == 0 and lat < -1.0 and b.speed > 2.0 and not ok_here:
 		_lane_t += delta
 	else:
 		_lane_t = max(0.0, _lane_t - delta * 2.0)
@@ -299,27 +360,25 @@ func _rules(delta: float) -> void:
 		if _warn_cd <= 0.0:
 			_warn_cd = 6.0
 			_log("lấn làn")
-			if m.police.pull("lane"):
+			if _offend("lane", "Đi vào làn ngược chiều"):
 				_lane_t = 0.0
 				return
 			m.wild.add(1.0, "red")
-			m.hud.toast("Bạn đang ở làn ngược chiều: đi về bên phải", UIKit.RED)
 			Sfx.play("horn", -14.0, 0.9)
 			shout("nguoc_lan", b.position + b.forward() * 12.0)
-	# vỉa hè
-	if absf(lat) > half + 0.7 and b.speed > 3.5 and end_d > 14.0 and not ok_here and ed.kind != CityMap.Kind.ALLEY:
+	# vỉa hè: đi chậm cũng tính, chỉ dắt xe vào quán hay điểm đón thì thôi
+	if absf(lat) > half + 0.6 and b.speed > 1.8 and end_d > 14.0 and not ok_here and ed.kind != CityMap.Kind.ALLEY:
 		_walk_t += delta
 	else:
-		_walk_t = max(0.0, _walk_t - delta * 2.0)
+		_walk_t = max(0.0, _walk_t - delta)
 	if _walk_t > 1.4 and _warn_cd <= 0.0:
 		_warn_cd = 6.0
 		_log("vỉa hè")
 		_kind(-1)
-		if m.police.pull("sidewalk"):
+		if _offend("sidewalk", "Đi xe trên vỉa hè"):
 			_walk_t = 0.0
 			return
 		m.wild.add(1.5, "walk")
-		m.hud.toast("Vỉa hè dành cho người đi bộ", UIKit.RED)
 		shout("via_he", b.position + b.forward() * 5.0)
 	# tốc độ: chỉ bị phạt trong tầm nhìn của chốt
 	_fast_t = _fast_t + delta if b.kmh() > 51.0 else 0.0

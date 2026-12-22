@@ -10,7 +10,7 @@ const SHOUTS := {
 		["pho_tre", "Từ từ thôi anh ơi, Tết còn dài mà!"], ["pho_gia", "Vội thế thì đi từ hôm qua đi cháu!"], ["pho_nam", "Xe tôi chứ có phải xe điện đụng đâu!"],
 		["pho_nu", "Chạm một cái rồi đấy nhé, chị ghi sổ!"], ["pho_tre", "Ui, anh em mình quen nhau à mà chào mạnh thế?"], ["pho_gia", "Phanh nó nằm bên phải, cháu ạ!"],
 		["pho_nam", "Bằng lái ông mua ở chợ nào đấy?"], ["pho_nu", "Khéo nào khéo nào, chị đang chở trứng!"], ["pho_tre", "Xước nhẹ thôi, coi như dán tem cuối năm!"],
-		["pho_gia_nu", "Đi thế thì bao giờ mới lấy được vợ hả cháu?"], ["pho_nam", "Đường rộng thế mà ông chọn đúng tôi!"]],
+		["pho_gia_nu", "Từ từ cháu ơi, chợ Tết còn họp đến chiều ba mươi cơ mà!"], ["pho_nam", "Đường rộng thế mà ông chọn đúng tôi!"]],
 	"suyt": [
 		["pho_nu", "Giời ơi, rụng cả tim!"], ["pho_gia", "Tôi bảy mươi rồi, đừng có dọa tôi!"],
 		["pho_nam", "Đua với ai đấy? Đua với ông Táo à?"], ["pho_tre", "Ối, suýt thì em lên bảng tin!"], ["pho_nu", "Đi thế thì bán xe mua mũ đi em!"],
@@ -53,7 +53,7 @@ const CRASHES := [
 	{"id": "xuexoa", "xe": ["bike"], "title": "Anh thợ sơn", "voice": "pho_nam",
 		"open": "Không sao, không sao! Xe tôi móp sẵn rồi, thêm một vết cho nó cân.",
 		"options": [
-			{"t": "Em xin lỗi anh. Anh có đau ở đâu không?", "fx": {"kind": 2, "rep": 1, "minutes": 2}, "after": ["Anh phủi quần, cười: “Đau nhất là cái ví cuối năm.” Rồi anh nổ máy đi mất."]},
+			{"t": "Em xin lỗi anh. Anh có đau ở đâu không?", "fx": {"kind": 2, "rep": 1, "minutes": 2}, "after": ["Anh phủi quần, cười: “Đau nhất là cái ví cuối năm.”"]},
 			{"t": "Gửi anh một trăm uống nước.", "fx": {"money": -100000, "kind": 3, "rep": 1, "minutes": 2}, "after": ["Anh dúi lại năm mươi nghìn. “Mỗi người một nửa, cùng cảnh cả.”"], "back": 50000},
 			{"t": "Gật đầu rồi đi luôn.", "fx": {"kind": -2}, "after": ["Anh nhìn theo, nói với: “Ừ, năm mới an toàn nhé!” Tự dưng bạn thấy hơi ngượng."]}]},
 	{"id": "anva", "xe": ["bike"], "title": "Ông chú nằm giữa đường", "voice": "pho_gia",
@@ -87,7 +87,7 @@ const CRASHES := [
 			{"t": "Em chạy xe ôm, cho em xin trả một nửa.", "fx": {"money": -250000, "minutes": 5}, "after": ["Anh nhìn bạn, nhìn cái xe của bạn, rồi nhìn vết xước. “Thôi được. Một nửa. Nửa kia coi như lì xì sớm.”"]},
 			{"t": "Phóng đi luôn.", "fx": {"kind": -7, "rep": -8, "flag": "hit_run"}, "run": true, "after": ["Trong gương, chủ xe đứng ngẩn ra. Khách của bạn không nói gì suốt một đoạn dài."]}]},
 	{"id": "xebuyt", "xe": ["bus"], "title": "Bác tài xe buýt", "voice": "pho_gia",
-		"open": "Xe tao mười tấn mày cũng húc à cháu? Cháu đang thi gan với tao đấy à?",
+		"open": "Xe bác mười tấn mà cháu cũng húc à? Cháu định thi gan với bác đấy à?",
 		"options": [
 			{"t": "Cháu xin lỗi bác, cháu thua ạ.", "fx": {"kind": 2, "minutes": 2}, "after": ["Bác cười rung cả vô lăng. Cả xe buýt thò đầu ra vẫy bạn. “Đi sau thì chừa cái mạng ra nghe chưa!”"]},
 			{"t": "Bác phanh gấp quá mà.", "fx": {"minutes": 3}, "after": ["“Phanh gấp vì có bà cụ sang đường.” Bác chỉ. Bà cụ vẫy tay với bạn. Bạn hết cãi."]}]},
@@ -100,7 +100,7 @@ const CRASHES := [
 		"open": "Ối, bà không sao. Bà ngồi xuống nghỉ tí thôi. Mà cháu đi nhanh thế thì Tết có đến sớm hơn đâu?",
 		"options": [
 			{"t": "Đỡ bà dậy, dắt bà sang đường.", "fx": {"kind": 5, "rep": 3, "minutes": 6}, "after": ["Bà nắm tay bạn rất chặt. Sang tới nơi, bà lục túi cho bạn hai quả hồng xiêm."]},
-			{"t": "Đưa bà vào hiệu thuốc xem cho chắc.", "fx": {"money": -120000, "kind": 6, "rep": 4, "minutes": 12}, "after": ["Cô dược sĩ xem kỹ: chỉ trầy khuỷu tay. Bà bảo: “Thằng bé này được. Có vợ chưa?” Cả hiệu thuốc cười."]},
+			{"t": "Đưa bà vào hiệu thuốc xem cho chắc.", "fx": {"money": -120000, "kind": 6, "rep": 4, "minutes": 12}, "after": ["Cô dược sĩ xem kỹ: chỉ trầy khuỷu tay. Bà bảo: “Thằng bé này được. Biết quay lại là được.”"]},
 			{"t": "Bỏ chạy.", "fx": {"kind": -12, "rep": -12, "flag": "hit_run"}, "run": true, "after": ["Bạn không dám nhìn gương. Khách ngồi sau nói nhỏ: “Sao lại đi?” Bạn không trả lời được."]}]},
 	{"id": "tainghe", "xe": ["sinhvien"], "title": "Bạn trẻ đeo tai nghe", "voice": "pho_tre",
 		"open": "Á! Em đang nghe đến đoạn cao trào… Mà anh ơi, em cũng sai, em có nhìn đường đâu.",
@@ -228,6 +228,7 @@ const POLICE_OPEN := {
 	"lane": "Anh đi sang làn ngược chiều. Bên này là của người ta.",
 	"speed": "Anh chạy quá tốc độ. Đường phố chứ có phải đường đua đâu.",
 	"sidewalk": "Vỉa hè dành cho người đi bộ. Anh dắt xe xuống giúp tôi.",
+	"line": "Vạch liền là không được đè, không được cắt ngang. Anh vừa đi qua nó đấy.",
 	"hit_run": "Có người báo anh va chạm rồi bỏ đi. Mời anh dừng xe.",
 }
 
@@ -241,6 +242,7 @@ static func voice_lines() -> Array:
 		out.append_array(SHOUTS[k])
 	for c in CRASHES:
 		out.append([c.voice, c.open])
+		for o in c.options: out.append_array(Acting.quotes(o.after, c.voice).filter(func(x): return x[0] != ""))
 	out.append_array(ContentWild.voice_lines())
 	for k in POLICE_OPEN:
 		out.append(["congan", POLICE_OPEN[k]])

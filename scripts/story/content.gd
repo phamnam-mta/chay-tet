@@ -177,11 +177,17 @@ const ENCOUNTERS := [
 const GUESTS := [
 	{
 		"id": "sinhvien", "age": "young", "hours": [6, 22],
-		"messages": ["Em về bến xe Giáp Bát bắt xe về quê ạ, em có cái vali nhé.", "Anh đón em ra Giáp Bát nhé, xe 2 giờ chiều ạ."],
+		"messages": ["Em về bến xe Giáp Bát bắt xe về quê ạ, em có cái vali nhé.", "Anh đón em ra Giáp Bát nhé, xe em sắp chạy rồi ạ."],
 		"drops": ["giapbat"], "talk_pref": 0.5, "slack": 1.3,
 		"suggest": ["Về quê ăn Tết à em?", "Vali nặng thế, mang gì về đấy?"],
 		"beats": [
-			{"say": "Anh ơi em kịp không ạ? Vé xe em mua rồi."},
+			{"say": "Em chào anh! Anh cho em gửi cái vali đằng trước với, hơi nặng ạ."},
+			{"choice": [
+				{"t": "Đưa đây anh đỡ cho.", "fx": {"mood": 2, "kind": 1}},
+				{"t": "Chào em. Em ngồi vững nhé.", "fx": {"mood": 1}},
+			], "timeout": 7.0},
+			{"wait": "progress", "v": 0.15},
+			{"say": "Anh ơi, đường này có kịp không ạ? Vé xe em mua rồi."},
 			{"choice": [
 				{"t": "Kịp, em yên tâm.", "fx": {"mood": 2}},
 				{"t": "Đường đông lắm, anh cố.", "fx": {"mood": 0}},
@@ -202,7 +208,13 @@ const GUESTS := [
 		"talk_pref": -0.3,
 		"suggest": ["Tăng ca muộn thế à?", "Cuối năm chắc bận lắm nhỉ?"],
 		"beats": [
-			{"say": "Bạn cứ đi bình thường, mình gọi điện tí."},
+			{"say": "Chào bạn. Bạn cho mình về thẳng nhà nhé."},
+			{"choice": [
+				{"t": "Vâng, bạn ngồi vững nhé.", "fx": {"mood": 1}},
+				{"t": "(Gật đầu, nổ máy.)", "fx": {"mood": 1}},
+			], "timeout": 7.0},
+			{"wait": "progress", "v": 0.12},
+			{"say": "Bạn cứ đi nhé, mình xin phép gọi điện một tí."},
 			{"wait": "progress", "v": 0.4},
 			{"say": "Vâng sếp, mai em gửi báo cáo ạ. Vâng… vâng."},
 			{"wait": "progress", "v": 0.7},
@@ -216,18 +228,18 @@ const GUESTS := [
 	},
 	{
 		"id": "tatnien", "age": "adult", "female": false, "hours": [19, 24],
-		"messages": ["Anh ơi đón em ở quán nhậu đầu ngõ, em say rồi không đi xe được.", "Tất niên xong, chở mình về với, xe để lại quán."],
+		"messages": ["Cậu ơi đón tôi ở quán nhậu đầu ngõ, tôi uống rồi không đi xe được.", "Tất niên xong rồi, cậu chở tôi về với, xe tôi để lại quán."],
 		"talk_pref": 0.7, "slack": 1.8, "fare_mult": 1.1,
 		"weights": {"smooth": 0.45, "ontime": 0.05, "safe": 0.2, "talk": 0.2, "kind": 0.1},
-		"suggest": ["Uống nhiều thế anh?", "Anh ngồi vững nhé."],
+		"suggest": ["Tất niên vui không anh?", "Anh ngồi vững nhé."],
 		"line_bump": "Ối ối… nhẹ thôi, tao… tôi say.",
 		"beats": [
 			{"narr": "Mùi bia và lẩu theo ông khách lên xe."},
-			{"say": "Đi! Đi đâu cũng được… à không, về nhà. Về nhà."},
+			{"say": "A, xe đây rồi! Chào cậu! Đi, đi đâu cũng được… à không, về nhà. Về nhà."},
 			{"wait": "progress", "v": 0.3},
-			{"say": "Cậu có uống không? Năm nay công ty thưởng có nửa tháng lương thôi…"},
+			{"say": "Vui thì vui, mà ngồi toàn than với nhau. Năm nay công ty thưởng có nửa tháng lương thôi cậu ạ…"},
 			{"choice": [
-				{"t": "Em đang chạy xe, không uống được anh ạ.", "fx": {"mood": 1}},
+				{"t": "Than ra được cũng nhẹ người anh nhỉ.", "fx": {"mood": 1}},
 				{"t": "Thưởng thế cũng còn hơn không anh ạ.", "fx": {"mood": 2}},
 			], "timeout": 8.0},
 			{"wait": "progress", "v": 0.65},
@@ -241,15 +253,15 @@ const GUESTS := [
 		"big_tip": 30000,
 	},
 	{
-		"id": "dao", "female": true, "hours": [6, 18],
-		"messages": ["Chở hộ chị cành đào về nhà nhé, cành to, đi cẩn thận giúp chị.", "Mua được cây quất rồi, em chở giúp anh về với."],
+		"id": "dao", "age": "adult", "female": true, "hours": [6, 18],
+		"messages": ["Chở hộ chị cành đào về nhà nhé, cành to, đi cẩn thận giúp chị.", "Chị mua được cành đào ưng quá, em chở giúp chị về với."],
 		"talk_pref": 0.3, "fare_mult": 1.3,
 		"weights": {"smooth": 0.5, "ontime": 0.1, "safe": 0.15, "talk": 0.15, "kind": 0.1},
 		"line_bump": "Gãy cành bây giờ!",
-		"suggest": ["Đào đẹp thế, mua ở đâu đấy?", "Bao nhiêu tiền cành này ạ?"],
+		"suggest": ["Đào đẹp thế, mua ở đâu đấy?", "Cành này chơi được đến rằm không chị?"],
 		"beats": [
 			{"narr": "Một cành đào cao quá đầu, buộc dây đỏ. Khách ôm nó như ôm em bé."},
-			{"say": "Đi êm êm thôi nhé, rụng hoa là mất Tết."},
+			{"say": "Chào em. Em đỡ hộ chị cái gốc với. Rồi, đi êm êm thôi nhé, rụng hoa là mất Tết."},
 			{"wait": "progress", "v": 0.5},
 			{"say": "Năm nào cũng phải có đào. Không có là thấy thiếu thiếu."},
 			{"choice": [
@@ -285,8 +297,14 @@ const GUESTS := [
 		"messages": ["Cháu ơi đưa cô vào viện, cô đi thăm con, nhanh giúp cô.", "Đón cô đi bệnh viện An Khang với cháu."],
 		"drops": ["benhvien"], "talk_pref": 0.2, "slack": 1.2,
 		"weights": {"smooth": 0.3, "ontime": 0.35, "safe": 0.15, "talk": 0.1, "kind": 0.1},
-		"suggest": ["Con cô ốm à cô?", "Cô cứ yên tâm, sắp đến rồi."],
+		"suggest": ["Cô vào thăm ai ạ?", "Cô cứ yên tâm, sắp đến rồi."],
 		"beats": [
+			{"say": "Cháu đến nhanh quá, may thế. Cho cô vào bệnh viện An Khang nhé cháu."},
+			{"choice": [
+				{"t": "Vâng, cô ngồi vững cô nhé.", "fx": {"mood": 1}},
+				{"t": "Cô đội mũ vào giúp cháu ạ.", "fx": {"mood": 1}, "then": [{"say": "Ừ, cô cứ cuống cả lên, quên mất."}]},
+			], "timeout": 7.0},
+			{"wait": "progress", "v": 0.15},
 			{"say": "Con cô nằm viện từ hôm qua. Nó bảo không sao, nhưng cô không yên."},
 			{"choice": [
 				{"t": "Cô yên tâm, cháu đi nhanh mà an toàn.", "fx": {"mood": 3, "kind": 2}},
@@ -301,9 +319,15 @@ const GUESTS := [
 		"id": "lua", "age": "young", "female": false, "hours": [9, 22],
 		"messages": ["Anh ơi cho em đi nhờ một đoạn ngắn thôi, gấp lắm ạ.", "Chở em ra đầu phố, em trả tiền mặt."],
 		"talk_pref": 0.4, "fare_mult": 0.6,
-		"suggest": ["Em đi đâu gấp thế?", "Điện thoại em đâu?"],
+		"suggest": ["Em đi đâu gấp thế?", "Hẹn ai ngoài đấy à em?"],
 		"beats": [
-			{"say": "Anh ơi điện thoại em hết pin, anh cho em mượn máy gọi tí được không?"},
+			{"say": "Anh ơi, em đây. Em đang vội tí, anh chạy luôn giúp em với."},
+			{"choice": [
+				{"t": "Ừ, lên đi em.", "fx": {"mood": 1}},
+				{"t": "Đội mũ vào đã em.", "fx": {"mood": 0}, "then": [{"say": "Vâng, em đội, em đội."}]},
+			], "timeout": 7.0},
+			{"wait": "progress", "v": 0.15},
+			{"say": "Anh ơi, máy em vừa sập nguồn. Anh cho em mượn điện thoại gọi một cuộc được không?"},
 			{"choice": [
 				{"t": "Ừ, đây em.", "fx": {"flag": "lent_phone"}, "then": [
 					{"narr": "Cậu ta bấm số, nói nhỏ, rồi cứ cầm máy không đưa lại."},
@@ -321,7 +345,8 @@ const GUESTS := [
 
 ## Câu đáp chung khi không có AI (khách nào cũng có thể nói).
 const GENERIC_FREE := [
-	{"k": ["chúc mừng năm mới", "năm mới", "an khang", "vạn sự"], "line": "Ừ, năm mới chúc em mạnh khỏe, chạy xe bình an.", "mood": 3},
+	{"k": ["vững chưa", "ngồi vững"], "line": "Vững rồi, cứ đi thôi.", "mood": 2},
+	{"k": ["chúc mừng năm mới", "năm mới", "an khang", "vạn sự"], "line": "Cảm ơn nhé. Năm mới mạnh khỏe, đi đường bình an.", "mood": 3},
 	{"k": ["lạnh", "rét", "mưa", "trời"], "line": "Ừ, mấy hôm nay rét thật. Mưa phùn này ẩm cả người.", "mood": 1},
 	{"k": ["kẹt xe", "tắc", "đông quá", "đông thế"], "line": "Cuối năm mà, đi đâu cũng tắc.", "mood": 1},
 	{"k": ["xin lỗi", "sorry"], "line": "Không sao.", "mood": 2},
@@ -329,4 +354,5 @@ const GENERIC_FREE := [
 	{"k": ["ăn gì", "đói", "ăn cơm"], "line": "Chưa, về nhà mới ăn.", "mood": 1},
 	{"k": ["quê", "về quê", "ăn tết"], "line": "Ai mà chẳng muốn về. Có điều không phải ai cũng về được.", "mood": 1},
 	{"k": ["xe ôm", "chạy xe", "app"], "line": "Chạy xe cuối năm vất vả nhỉ. Được mấy cuốc rồi?", "mood": 1},
+	{"k": ["xin chào", "chào", "hello"], "line": "Chào nhé. Đi thong thả thôi, không vội đâu.", "mood": 2},
 ]

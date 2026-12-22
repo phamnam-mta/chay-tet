@@ -254,6 +254,18 @@ func _random_curb_near(p: Vector3, rmin: float, rmax: float) -> Vector3:
 	return _curb(best)
 
 # ------------------------------------------------------------------ chat
+const CALL := {"hung": "bác", "linh": "em", "lua": "bà", "viet": "anh", "hanh": "chị", "mai": "cô", "thang": "bác", "bao": "anh", "quan": "anh", "van": "chị",
+	"quyet": "anh", "lap": "ông", "nguyet": "cô", "thu_dau": "chị", "medat": "bác", "khoa": "em"}
+
+func greeting(ride: Dictionary) -> String:
+	## Câu hỏi han đầu tiên, xưng hô đúng với người ngồi sau. "" là không cần (bạn thân, khách Tây).
+	var who: String = CALL.get(ride.get("char", ""), "")
+	if ride.get("char", "") == "guest":
+		who = str(ride.name).split(" ")[0].to_lower()
+	if who in ["em", "cậu"]:
+		return "Em ngồi vững chưa?"
+	return "%s ngồi vững chưa ạ?" % who.capitalize() if who in ["anh", "chị", "cô", "chú", "bác", "bà", "ông"] else ""
+
 func generic_free() -> Array:
 	return Content.GENERIC_FREE
 

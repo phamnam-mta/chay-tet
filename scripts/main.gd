@@ -75,6 +75,7 @@ func _ready() -> void:
 	bike = Bike.new()
 	bike.map = map
 	bike.potholes = city.potholes
+	bike.covers = city.covers
 	add_child(bike)
 	_place_at("phongtro")
 	cam = ChaseCamera.new()
@@ -231,6 +232,15 @@ func _ready() -> void:
 			be.m = self
 			add_child(be)
 			be.run()
+			return
+		if a.begins_with("--wear-show="):
+			Game.new_game()
+			_start_playing()
+			var we: Node = load("res://tools/wear_show.gd").new()
+			we.m = self
+			we.out = a.split("=")[1]
+			add_child(we)
+			we.run()
 			return
 		if a.begins_with("--street-show="):
 			Game.new_game()

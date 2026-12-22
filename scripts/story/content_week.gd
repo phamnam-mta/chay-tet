@@ -174,7 +174,7 @@ const ENCOUNTERS := [
 		"drop": "gahanoi", "drop_label": "Quán phở gần ga Hà Nội",
 		"message": "“Sáng nay cậu rảnh không. Tôi muốn đi ăn phở.”", "slack": 1.6, "big_tip": 100000, "direct_if_regular": true,
 		"beats": [
-			{"say": "Tôi không biết vào thì nói gì."},
+			{"say": "Cậu đến sớm thế. Tốt. …Mà cũng không cần sớm đến thế. Tôi không biết vào đấy thì nói gì."},
 			{"choice": [
 				{"t": "Bác cứ gọi một bát phở. Thế là đủ.", "fx": {"mood": 4, "kind": 3}},
 				{"t": "Bác nói ‘bố xin lỗi’ là được ạ.", "fx": {"mood": 1}, "then": [{"say": "Cậu nói dễ nhỉ. …Ừ. Có khi dễ thật."}]},
@@ -250,6 +250,8 @@ const ENCOUNTERS := [
 		"message": "“Anh ơi tối nay em không đi quán. Anh chở em đến tòa Hoàng Kim nhé.”", "slack": 1.4,
 		"beats": [
 			{"narr": "Linh trang điểm đậm hơn mọi hôm. Váy mỏng, áo khoác mỏng."},
+			{"say": "Anh đến nhanh thế. …Trông em có kỳ lắm không anh?"},
+			{"wait": "progress", "v": 0.12},
 			{"say": "Anh ấy bảo em chỉ rót bia thôi, một tối trả được hai triệu."},
 			{"choice": [
 				{"t": "‘Anh ấy’ là ai?", "fx": {"mood": 0}, "then": [{"say": "Anh T. Người cho em vay."}]},
@@ -320,10 +322,10 @@ const ENCOUNTERS := [
 		"drop": "toanhaDat", "drop_label": "Gần tòa Hoàng Kim",
 		"message": "“Đón anh ở ga, đi về phía tòa Hoàng Kim.”", "slack": 1.5,
 		"beats": [
-			{"say": "Em chạy khu này lâu chưa?"},
+			{"say": "Chào em. Cuối năm khu này đông xe quá nhỉ. Em chạy ở đây lâu chưa?"},
 			{"choice": [{"t": "Hai năm rồi anh.", "fx": {"mood": 1}}, {"t": "Cũng lâu ạ.", "fx": {"mood": 0}}], "timeout": 8.0},
 			{"wait": "progress", "v": 0.4},
-			{"say": "Cái karaoke Hoàng Kim ấy, em có hay chở khách đến đấy không? Con gái trẻ, đi một mình?"},
+			{"say": "Anh hỏi em việc này, em tiện thì trả lời. Cái karaoke Hoàng Kim ấy, em có hay chở khách đến đấy không? Con gái trẻ, đi một mình?"},
 			{"choice": [
 				{"t": "Có một em… bị người tên T. ép đến. Số đuôi 6868.", "if": "pin.6868>=1 || pin.T>=2 || son_t_known || t_shot || t_carry", "fx": {"mood": 3, "flag": ["t_reported"], "helped": true}, "then": [
 					{"say": "…Cảm ơn em. Anh ghi lại rồi. Em đừng kể với ai là đã gặp anh."},
@@ -347,7 +349,7 @@ const ENCOUNTERS := [
 		"message": "“Cháu ơi đón bà ở cổng chợ, bà có hai gánh rau.”", "slack": 1.8, "fare_mult": 0.8,
 		"beats": [
 			{"narr": "Ba giờ sáng. Chợ đầu mối sáng đèn vàng, mùi rau dập và khói xe tải."},
-			{"say": "Cháu chạy đêm à? Trẻ thế mà khổ."},
+			{"say": "Phiền cháu quá, đêm hôm thế này. Để bà buộc lại cái dây đã. …Rồi, đi thôi. Đêm nào cháu cũng chạy muộn thế à?"},
 			{"choice": [
 				{"t": "Cuối năm bà ạ, cố kiếm tiền về quê.", "fx": {"mood": 3}},
 				{"t": "Bà cũng đi đêm còn gì ạ.", "fx": {"mood": 2}, "then": [{"say": "Ừ, già với trẻ, đêm nào cũng gặp nhau."}]},
@@ -372,9 +374,9 @@ const ENCOUNTERS := [
 		"drop": "hoguom", "drop_label": "Khách sạn gần Hồ Gươm",
 		"message": "“Hi em, anh mới bay về, đi về phố cổ nhé.”", "slack": 1.6, "big_tip": 100000,
 		"beats": [
-			{"say": "Ba mươi năm rồi anh mới về. Hà Nội nhiều xe quá."},
+			{"say": "Chào em, may có em nhắn, anh đứng nhầm cửa. Ba mươi năm rồi anh mới về. Hà Nội nhiều xe quá."},
 			{"wait": "progress", "v": 0.3},
-			{"say": "Anh về tìm mẹ. Mẹ anh bán rau ở một cái chợ gần cầu sắt. Anh chỉ nhớ thế, với món canh cua rau đay.", "tags": ["viet", "canh_cua"]},
+			{"say": "Thật ra anh về để tìm mẹ. Mẹ anh bán rau ở một cái chợ gần cầu sắt. Anh chỉ nhớ thế, với món canh cua rau đay.", "tags": ["viet", "canh_cua"]},
 			{"choice": [
 				{"t": "Có một bà bán rau ở chợ Long Biên, nấu canh cua để phần con trai ở Đức!", "if": "pin.canh_cua>=1 || lua_soup", "fx": {"mood": 6, "kind": 4}, "then": [
 					{"say": "…Em nói gì? Em… em chở anh đến đó được không? Ngay bây giờ?"},
@@ -403,6 +405,12 @@ const ENCOUNTERS := [
 		"beats": [
 			{"narr": "Chị kéo tay áo xuống tận ngón tay dù trời không lạnh lắm. Bao quần áo trẻ con to hơn người chị."},
 			{"wait": "progress", "v": 0.3},
+			{"say": "Chào em. Em chờ chị buộc cái bao một tí nhé, hàng nhẹ mà cồng kềnh quá."},
+			{"choice": [
+				{"t": "Chị để em buộc cho.", "fx": {"mood": 3, "kind": 2}, "then": [{"say": "Ừ, chị cảm ơn em. Khéo tay thế."}]},
+				{"t": "Vâng, em không vội đâu chị.", "fx": {"mood": 2}},
+			], "timeout": 7.0},
+			{"wait": "progress", "v": 0.2},
 			{"narr": "Điện thoại reo. Tiếng đàn ông quát to đến mức bạn nghe được qua mũ bảo hiểm."},
 			{"say": "Vâng… em đi bán… em về ngay… vâng.", "tags": ["hanh"]},
 			{"choice": [
@@ -502,7 +510,7 @@ const ENCOUNTERS := [
 		"drop": "trieukhuc", "drop_label": "Khu trọ Triều Khúc",
 		"message": "“Anh ơi em đây, bố bé Ôm đây! Anh đón em về lấy đồ được không?”", "slack": 1.6, "big_tip": 50000, "free_ride": false,
 		"beats": [
-			{"say": "Con gái! Ba cân hai! Anh có biết nhà em đặt tên ở nhà là gì không?"},
+			{"say": "Anh ơi, em đây, bữa trước ba người một xe ấy! Con gái anh ạ, ba cân hai, mẹ tròn con vuông! Anh đoán xem nhà em gọi nó là gì?"},
 			{"choice": [
 				{"t": "Là gì?", "fx": {"mood": 3}, "then": [{"say": "Bé Ôm! Vì sinh ra nhờ xe ôm! Vợ em bảo thế, em cãi không được!"}]},
 				{"t": "Đừng bảo là đặt theo tên em nhé.", "fx": {"mood": 4}, "then": [{"say": "Gần đúng! Bé Ôm! Xe ôm! Haha!"}]},
@@ -522,7 +530,7 @@ const ENCOUNTERS := [
 		"message": "“Cháu ơi cô ở quê lên, cháu chở cô đến địa chỉ này với.”", "slack": 1.6,
 		"beats": [
 			{"narr": "Người phụ nữ cầm tờ giấy viết địa chỉ bằng bút bi, chữ đã nhòe. Cái làn nhựa đựng gà luộc và bánh chưng."},
-			{"say": "Thằng Khoa nhà cô ở trọ Triều Khúc. Ba tháng không gọi về. Cô lên xem nó thế nào."},
+			{"say": "Chào cháu, may quá gặp được cháu. Cái địa chỉ này nhòe hết rồi, cháu xem hộ cô với. Thằng Khoa nhà cô ở trọ Triều Khúc. Ba tháng không gọi về. Cô lên xem nó thế nào."},
 			{"choice": [
 				{"t": "Cháu cũng ở Triều Khúc đấy cô!", "fx": {"mood": 4}, "then": [{"say": "Thật à? Thế cháu có biết thằng Khoa không? Cao cao, nốt ruồi ở cằm.", "tags": ["khoa"]}]},
 				{"t": "Cô cứ yên tâm ạ.", "fx": {"mood": 2}},
@@ -540,7 +548,7 @@ const ENCOUNTERS := [
 		"drop": "toanhaDat", "drop_label": "Tòa nhà Hoàng Kim",
 		"message": "“Cháu ơi, cô Mai đây. Cô biết chỗ thằng Khoa làm rồi.”", "slack": 1.5,
 		"beats": [
-			{"say": "Hàng xóm bảo nó làm ở karaoke Hoàng Kim. ‘Chạy việc’ cho người ta. Chạy việc là gì hả cháu?"},
+			{"say": "Cháu đến rồi à, may quá. Cô hỏi được rồi cháu ạ. Hàng xóm bảo nó làm ở karaoke Hoàng Kim. ‘Chạy việc’ cho người ta. Chạy việc là gì hả cháu?"},
 			{"choice": [
 				{"t": "Là làm vặt thôi cô ạ.", "fx": {"mood": 1}},
 				{"t": "Cô để cháu vào hỏi giúp nhé.", "fx": {"mood": 3, "kind": 2}},
@@ -756,13 +764,19 @@ const GUESTS := [
 		"messages": ["Cháu ơi đón cô ở đầu ngõ, cô đi chợ.", "Đón cô đi ăn cỗ nhé cháu."],
 		"suggest": ["Cô đi chợ mua gì ạ?", "Ngõ mình có chuyện gì vui không cô?"],
 		"beats": [
-			{"say": "Cháu biết nhà số 12 ngõ cô không? Con dâu nhà ấy mua cái túi ba chục triệu. Ba chục triệu! Bằng một con trâu!"},
+			{"say": "Chào cháu! Cô xách cái làn hơi lỉnh kỉnh, cháu cứ đi từ từ cho cô nhé."},
+			{"choice": [
+				{"t": "Cô đưa làn cháu treo phía trước cho.", "fx": {"mood": 3, "kind": 1}, "then": [{"say": "Ôi, được đấy. Thanh niên bây giờ hiếm người ý tứ thế."}]},
+				{"t": "Vâng, cô ngồi chắc cô nhé.", "fx": {"mood": 1}},
+			], "timeout": 7.0},
+			{"wait": "progress", "v": 0.15},
+			{"say": "Ngõ cô dạo này lắm chuyện lắm. Con dâu nhà số 12 ấy, nó mua cái túi ba chục triệu. Ba chục triệu! Bằng một con trâu!"},
 			{"choice": [
 				{"t": "Thế cô có trâu không ạ?", "fx": {"mood": 4}, "then": [{"say": "Không! Nhưng cô có mắt! Cô nhìn thấy hết!"}]},
 				{"t": "Chắc túi đẹp lắm ạ.", "fx": {"mood": 2}, "then": [{"say": "Đẹp gì! Như cái bao tải in chữ!"}]},
 			], "timeout": 8.0},
 			{"wait": "progress", "v": 0.5},
-			{"say": "Mà cháu có vợ chưa? Cô có đứa cháu gái, xinh lắm, mỗi tội hơi kén. Kén xe ô tô."},
+			{"say": "Này, cô hỏi khí không phải, cháu đã có ai chưa? Tại cô có đứa cháu gái, xinh lắm, mỗi tội hơi kén. Kén người đi ô tô."},
 			{"choice": [
 				{"t": "Cháu đi xe máy thôi cô.", "fx": {"mood": 4}, "then": [{"say": "Thế thôi. Nhưng cháu hiền, cô cho số, biết đâu nó đổi ý."}]},
 				{"t": "Cháu chưa nghĩ ạ.", "fx": {"mood": 1}},
@@ -776,6 +790,11 @@ const GUESTS := [
 		"messages": ["Đón chú ở cổng trường đại học nhé.", "Chú đi họp phụ huynh… à không, họp lớp."],
 		"suggest": ["Con chú học gì ạ?", "Chú đi đâu đấy ạ?"],
 		"beats": [
+			{"say": "Chào cháu. Hôm nay chú vui, cháu cứ đi thong thả, chú không vội đâu."},
+			{"choice": [
+				{"t": "Có chuyện gì vui thế chú?", "fx": {"mood": 3}},
+				{"t": "Vâng, chú ngồi vững nhé.", "fx": {"mood": 1}, "then": [{"say": "Cháu không hỏi chuyện gì à? Thôi, để chú tự kể."}]},
+			], "timeout": 7.0},
 			{"say": "Thằng con chú vừa được học bổng. Toàn phần. Đi Úc. Cháu biết Úc không? Có chuột túi."},
 			{"choice": [
 				{"t": "Giỏi quá chú ơi!", "fx": {"mood": 4}, "then": [{"say": "Giỏi giống bố! …Không, giống mẹ. Nhưng bố cũng có phần!"}]},
@@ -796,7 +815,7 @@ const GUESTS := [
 		"suggest": ["Con gà đẹp thế anh!", "Gà này cúng giao thừa ạ?"],
 		"beats": [
 			{"narr": "Một con gà trống mào đỏ thò đầu ra khỏi cái giỏ, nhìn bạn với vẻ khinh thường."},
-			{"say": "Gà Đông Tảo, cúng giao thừa đấy. Em đi êm kẻo nó gáy."},
+			{"say": "Chào em. Gà Đông Tảo, cúng giao thừa đấy. Em đi êm giúp anh kẻo nó gáy."},
 			{"wait": "progress", "v": 0.4},
 			{"narr": "Con gà gáy. Ba người đi đường giật mình. Một bà bán xôi suýt đánh rơi nồi."},
 			{"choice": [
@@ -811,16 +830,22 @@ const GUESTS := [
 	},
 	{
 		"id": "xemboi", "age": "adult", "female": true, "hours": [8, 20], "talk_pref": 0.8,
-		"messages": ["Em ơi chở chị đi xem bói đầu năm, chỗ thầy hay lắm.", "Đi lễ đầu năm em ơi."],
-		"suggest": ["Thầy có hay không chị?", "Chị xem bói gì ạ?"],
+		"messages": ["Em ơi chở chị sang chỗ thầy, cuối năm chị đi tạ lễ.", "Chị đi lễ tạ cuối năm, em đón chị nhé."],
+		"suggest": ["Thầy có hay không chị?", "Cuối năm đi lễ đông không chị?"],
 		"beats": [
-			{"say": "Em tuổi gì? Chị xem cho. Chị học được của thầy một ít."},
+			{"say": "Chào em. Đi êm êm giúp chị nhé, chị đang ôm mâm đồ lễ."},
 			{"choice": [
-				{"t": "Em tuổi Thìn chị ạ.", "fx": {"mood": 4}, "then": [{"say": "Thìn à! Năm nay em có quý nhân phù trợ. Quý nhân ngồi sau xe. Là chị đấy!"}]},
-				{"t": "Em không tin bói lắm.", "fx": {"mood": 1}, "then": [{"say": "Không tin cũng được, nhưng tháng Giêng đừng đi về hướng tây. Hay hướng đông. Thôi đi hướng nào cũng cẩn thận."}]},
+				{"t": "Chị đi lễ ở đâu thế ạ?", "fx": {"mood": 2}, "then": [{"say": "Chỗ thầy quen của chị. Cuối năm đi tạ, tiện hỏi luôn chuyện sang năm."}]},
+				{"t": "Chị đưa em treo bớt phía trước cho.", "fx": {"mood": 3, "kind": 1}, "then": [{"say": "Ừ, em nhẹ tay nhé, trong đấy có chục trứng."}]},
+			], "timeout": 7.0},
+			{"wait": "progress", "v": 0.25},
+			{"say": "Đi lại chỗ thầy mãi, chị cũng học lỏm được một ít. Em có thích nghe không, chị xem vui cho một quẻ?"},
+			{"choice": [
+				{"t": "Vâng, chị xem giúp em. Em tuổi Thìn.", "fx": {"mood": 4}, "then": [{"say": "Thìn à! Sang năm em có quý nhân phù trợ. Quý nhân ngồi sau xe. Là chị đấy!"}]},
+				{"t": "Thôi chị ạ, em không tin bói lắm.", "fx": {"mood": 1}, "then": [{"say": "Không tin cũng được, nhưng tháng Giêng đừng đi về hướng tây. Hay hướng đông. Thôi đi hướng nào cũng cẩn thận."}]},
 			], "timeout": 8.0},
 			{"wait": "progress", "v": 0.5},
-			{"say": "Thầy bảo năm nay chị có lộc. Lộc rơi từ trên cao xuống. Chị đang đợi."},
+			{"say": "Thầy bảo cuối năm nay chị có lộc. Lộc rơi từ trên cao xuống. Chị đang đợi."},
 			{"narr": "Một chiếc lá vàng rơi đúng mũ bảo hiểm của chị."},
 			{"say": "Thấy chưa! Lộc đấy!"},
 		],
@@ -831,7 +856,7 @@ const GUESTS := [
 		"messages": ["Đi nhanh giúp mình, mình đang có việc gấp.", "Chở mình đến trung tâm thương mại."],
 		"suggest": ["Anh ổn không ạ?", "Anh mua quà Tết à?"],
 		"beats": [
-			{"say": "Alo em à… Anh đang đi mua rồi. …Không, anh không quên. …Màu gì? Em bảo màu hồng mà."},
+			{"say": "Bạn ơi, đi luôn giúp mình nhé. …Alo, anh đây em. Anh đang đi mua rồi. …Không, anh không quên. …Màu gì? Em bảo màu hồng mà."},
 			{"wait": "progress", "v": 0.3},
 			{"say": "…Hồng đất khác hồng phấn à? …Thế hồng cánh sen là hồng gì? …Ừ anh xin lỗi. Anh xin lỗi hồng cánh sen."},
 			{"choice": [
@@ -839,7 +864,7 @@ const GUESTS := [
 				{"t": "(Giả vờ không nghe.)", "fx": {"mood": 2}},
 			], "timeout": 8.0, "silent": {"fx": {"mood": 2}}},
 			{"wait": "progress", "v": 0.7},
-			{"say": "Bạn ơi, bạn có người yêu chưa? Chưa à? Tốt. Giữ gìn nhé."},
+			{"say": "Bạn nghe thấy hết rồi đúng không? …Thôi, đừng kể với ai nhé. Nhất là đoạn hồng cánh sen."},
 		],
 		"comments": {"high": "Cảm ơn bạn. Chúc bạn không bao giờ phải phân biệt màu hồng.", "low": "Hôm nay đen thật."},
 	},
@@ -851,7 +876,7 @@ const GUESTS := [
 		"line_red": "Đấy, đèn đỏ. Hồi xưa không có đèn, có công an đứng bục, còn sợ hơn!",
 		"suggest": ["Bác chạy xe ôm lâu chưa ạ?", "Hồi xưa có app không bác?"],
 		"beats": [
-			{"say": "Tôi chạy xe ôm ở ngã tư này ba mươi năm. Cái app của các cậu cướp hết khách của tôi."},
+			{"say": "Chào cậu. Tôi chạy xe ôm ở ngã tư này ba mươi năm, hôm nay mới ngồi đằng sau đấy. Khách của tôi giờ sang app của các cậu hết rồi."},
 			{"choice": [
 				{"t": "Cháu xin lỗi bác ạ.", "fx": {"mood": 3}, "then": [{"say": "Xin lỗi gì. Tôi nghỉ hưu rồi. Hôm nay tôi đi thử xem các cậu có ra gì không."}]},
 				{"t": "Thế bác chấm cháu mấy điểm?", "fx": {"mood": 4}, "then": [{"say": "Để xem. Hiện tại là ba điểm. Thang mười."}]},
@@ -868,10 +893,16 @@ const GUESTS := [
 		"messages": ["Đón cô ở trường nhé em.", "Cô đi chấm thi về."],
 		"suggest": ["Cô dạy môn gì ạ?", "Cô nghỉ Tết chưa ạ?"],
 		"beats": [
-			{"say": "Em nhìn cái biển kia: ‘Sửa chữa xe máy uy tính’. Uy TÍNH. Thiếu chữ n. Cô dạy văn ba mươi năm, đi đường khổ lắm."},
+			{"say": "Chào em. Cô vừa chấm xong một chồng bài, mắt hoa hết cả. Em cứ đi từ từ nhé."},
+			{"choice": [
+				{"t": "Cuối năm mà cô vẫn bận thế ạ.", "fx": {"mood": 2}, "then": [{"say": "Bận chứ em. Chữ học trò bây giờ đọc như giải mật mã."}]},
+				{"t": "Vâng, cô ngồi vững cô nhé.", "fx": {"mood": 1}},
+			], "timeout": 7.0},
+			{"wait": "progress", "v": 0.15},
+			{"say": "Đấy, em nhìn cái biển kia: ‘Sửa chữa xe máy uy tính’. Uy TÍNH. Thiếu chữ n. Cô dạy văn ba mươi năm, đi đường khổ lắm."},
 			{"choice": [
 				{"t": "Uy tính cũng là một kiểu uy tín cô ạ.", "fx": {"mood": 4}, "then": [{"say": "Hay! Em có khiếu chơi chữ đấy. Tám điểm."}]},
-				{"t": "Để cháu đi đường khác cho cô đỡ khổ.", "fx": {"mood": 3}},
+				{"t": "Để em đi đường khác cho cô đỡ khổ.", "fx": {"mood": 3}},
 			], "timeout": 8.0},
 			{"wait": "progress", "v": 0.5},
 			{"say": "‘Bánh chưng chính gốc làng Tranh Khúc, có shíp’. SHÍP. Cô muốn khóc."},

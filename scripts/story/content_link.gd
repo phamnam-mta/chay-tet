@@ -13,7 +13,7 @@ const ENCOUNTERS := [
 		"message": "“Có một ca khó. Đồng hồ treo tường, chậm sáu tiếng. Chủ nhà bán rau. Mang tôi đến.”", "slack": 1.7, "big_tip": 40000,
 		"beats": [
 			{"narr": "Ông Lập ôm một cái hộp gỗ đựng đồ nghề. Hôm nay ông chỉ đeo hai cái đồng hồ."},
-			{"say": "Bà ấy đến ga bán rau cho người gác cổng. Người gác cổng bảo ở đấy có ông già rảnh. Tôi không rảnh. Tôi về hưu."},
+			{"say": "Chào cậu. Hôm nay tôi đi làm, tạm gọi là thế. Có một bà hay bán rau cho người gác cổng ga. Người gác cổng bảo ở đấy có ông già rảnh. Tôi không rảnh. Tôi về hưu."},
 			{"choice": [
 				{"t": "Có phải bà Lựu không ông?", "fx": {"mood": 4}, "then": [{"say": "Cậu quen à? Thành phố này nhỏ thật. Hay cậu đi nhiều quá."}]},
 				{"t": "Chậm sáu tiếng thì hỏng nặng rồi ạ.", "fx": {"mood": 2}, "then": [{"say": "Lạ ở chỗ ấy. Đồng hồ hỏng thì chậm lung tung. Cái này chậm đúng sáu tiếng, mười năm không sai."}]},
@@ -55,7 +55,7 @@ const ENCOUNTERS := [
 		"message": "“Thám tử ơi, chị lại cần em. Lần này không có vịt.”", "slack": 1.6, "big_tip": 50000,
 		"beats": [
 			{"narr": "Chị Vân lên xe, tay cầm một tờ sơ yếu lý lịch, mặt đúng kiểu người vừa thấy một con số không khớp."},
-			{"say": "Phòng chị tuyển một bạn phụ sổ sách. Có đứa tên Linh, Cao Bằng, nộp hồ sơ. Ngoan, nhanh, chữ đẹp."},
+			{"say": "Chào em, chị đang có chuyện này buồn cười lắm. Phòng chị tuyển một bạn phụ sổ sách. Có đứa tên Linh, Cao Bằng, nộp hồ sơ. Ngoan, nhanh, chữ đẹp."},
 			{"wait": "progress", "v": 0.2},
 			{"say": "Chị hỏi kinh nghiệm. Nó bảo chưa có. Nhưng mẹ nó gọi cho chị, bảo con bác làm kế toán hai năm rồi, trưởng phòng còn khen."},
 			{"wait": "time", "v": 1.2},
@@ -99,7 +99,7 @@ const ENCOUNTERS := [
 		"message": "“Em ơi anh Bảo đây! Hết bánh rồi, giờ anh bán áo trẻ con! Hàng của một chị em quen đấy!”", "slack": 1.6, "big_tip": 50000,
 		"beats": [
 			{"narr": "Anh Bảo ôm một bao tải áo trẻ con. Trên miệng bao có mẩu giấy vẽ một cái xe máy màu đỏ."},
-			{"say": "Áo chị Hạnh khâu. Bốn mươi cái, cái nào cũng có túi. Chị ấy bảo trẻ con phải có chỗ cất kẹo."},
+			{"say": "Chào em trai! Xích lên cho anh đặt cái bao. Áo chị Hạnh khâu đấy, bốn mươi cái, cái nào cũng có túi. Chị ấy bảo trẻ con phải có chỗ cất kẹo."},
 			{"choice": [
 				{"t": "Sao anh quen chị Hạnh?", "fx": {"mood": 4}, "then": [{"say": "Bé con nhà chị ấy xem kênh anh. Nó bình luận: chú ơi bánh ăn được không mà chú không ăn. Câu hay nhất cả năm."}]},
 				{"t": "Có dê không anh?", "fx": {"mood": 4}, "then": [{"say": "Dê nghỉ Tết rồi. Nó có hợp đồng đàng hoàng đấy."}]},

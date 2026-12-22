@@ -5,8 +5,8 @@ extends RefCounted
 static var _cache := {}
 static var detail := 1.0          # xe trong dòng xe dựng ít mặt hơn xe của mình
 
-static func scooter(body: Color, with_rider: bool = true, rider_shirt: Color = Color("#2c6fbb"), helmet: Color = Color("#d9d9d9"), passenger: bool = false, pass_shirt: Color = Color("#c0392b")) -> ArrayMesh:
-	var key := str(detail) + "%s|%s|%s|%s|%s|%s" % [body.to_html(), with_rider, rider_shirt.to_html(), helmet.to_html(), passenger, pass_shirt.to_html()]
+static func scooter(body: Color, with_rider: bool = true, rider_shirt: Color = Color("#2c6fbb"), helmet: Color = Color("#d9d9d9"), passenger: bool = false, pass_shirt: Color = Color("#c0392b"), pass_female: bool = false) -> ArrayMesh:
+	var key := str(detail) + str(pass_female) + "%s|%s|%s|%s|%s|%s" % [body.to_html(), with_rider, rider_shirt.to_html(), helmet.to_html(), passenger, pass_shirt.to_html()]
 	if _cache.has(key):
 		return _cache[key]
 	var k := MeshKit.new()
@@ -42,7 +42,7 @@ static func scooter(body: Color, with_rider: bool = true, rider_shirt: Color = C
 	if with_rider:
 		Figure.add(k, t, {"pose": "ride", "shirt": rider_shirt, "helmet": helmet, "pants": Color("#2d3440"), "mask": helmet.v < 0.5, "q": 8})
 	if passenger:
-		Figure.add(k, t, {"pose": "back", "shirt": pass_shirt, "helmet": Color("#f0f0f0"), "pants": Color("#46403f"), "female": pass_shirt.r > pass_shirt.b, "q": 8})
+		Figure.add(k, t, {"pose": "back", "shirt": pass_shirt, "helmet": Color("#f0f0f0"), "pants": Color("#46403f"), "female": pass_female, "q": 8})
 	var m := k.to_mesh()
 	_cache[key] = m
 	return m
