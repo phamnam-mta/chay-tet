@@ -80,6 +80,9 @@ func street(key: String, text: String, dist: float) -> void:
 	_street_player.volume_db = clampf(1.0 - dist * 0.5, -14.0, 1.0)
 	_play_clip(_street_player, clip_path(key, text))
 
+func talking() -> bool:
+	return _player.playing or _nav_player.playing or _street_player.playing
+
 func clip_length() -> float:
 	## Độ dài tệp giọng đang phát, để chữ chạy khớp với tiếng; 0 nếu không có tệp.
 	return _player.stream.get_length() if _player.playing and _player.stream else 0.0

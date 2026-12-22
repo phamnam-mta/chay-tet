@@ -395,6 +395,17 @@ func show_pause() -> void:
 	vol.custom_minimum_size = Vector2(360, 30)
 	vr.add_child(vol)
 	v.add_child(vr)
+	var mr := UIKit.hbox(12)
+	mr.add_child(UIKit.label("Nhạc nền", 19))
+	var mus := HSlider.new()
+	mus.min_value = 0.0
+	mus.max_value = 1.0
+	mus.step = 0.05
+	mus.value = Sfx.music_volume
+	mus.custom_minimum_size = Vector2(360, 30)
+	mus.value_changed.connect(func(x): Sfx.music_volume = x)
+	mr.add_child(mus)
+	v.add_child(mr)
 	var voice_cb := CheckButton.new()
 	voice_cb.text = "Giọng đọc (khách và chỉ đường)"
 	voice_cb.button_pressed = Voice.npc_enabled

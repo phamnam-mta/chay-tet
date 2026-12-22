@@ -652,7 +652,7 @@ func _process(delta: float) -> void:
 		city.update_stream(bike.position)
 		city.build_next(5.0)
 	_apply_time()
-	Sfx.set_engine(clamp(abs(bike.speed) / Bike.MAX_SPEED, 0.0, 1.0), Inputs.drive("throttle"))
+	Sfx.set_engine(clamp(abs(bike.speed) / Bike.MAX_SPEED, 0.0, 1.0), Inputs.drive("throttle"), playing)
 	if not playing or get_tree().paused:
 		return
 	bike.wobble = 0.0 if Game.s.energy > 20.0 else (20.0 - Game.s.energy) / 20.0

@@ -9,12 +9,19 @@ var engine: AudioStreamPlayer
 var ambience: AudioStreamPlayer
 var rain: AudioStreamPlayer
 var _pool: Array[AudioStreamPlayer] = []
-var master_volume := 0.8
+var music: AudioStreamPlayer
+var music_volume := 0.8        # 0..1, chỉnh trong menu tạm dừng
+const SILENT := -80.0
+var _driving := false
+var _running := false
+var _engine_db := -21.0
+var _rain := 0.0
+var _duck := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	streams.engine = _make_engine()
-	streams.ambience = _make_noise(2.0, 0.16, 0.02, true)
+	streams.engine = _loop("res://assets/sfx/engine.wav")
+	streams.ambience = _loop("res://assets/sfx/street.wav")
 	streams.rain = _make_noise(2.0, 0.3, 0.6, true)
 	streams.horn = _make_horn()
 	streams.bump = _make_thud(0.18, 70.0, 0.9)
@@ -27,35 +34,61 @@ func _ready() -> void:
 	streams.bark = _make_bark()
 	engine = AudioStreamPlayer.new()
 	engine.stream = streams.engine
-	engine.volume_db = -14.0
+	engine.volume_db = SILENT
 	add_child(engine)
 	ambience = AudioStreamPlayer.new()
 	ambience.stream = streams.ambience
-	ambience.volume_db = -20.0
+	ambience.volume_db = SILENT
 	add_child(ambience)
 	rain = AudioStreamPlayer.new()
 	rain.stream = streams.rain
-	rain.volume_db = -80.0
+	rain.volume_db = SILENT
 	add_child(rain)
+	music = AudioStreamPlayer.new()
+	music.stream = load("res://assets/sfx/music.mp3")
+	music.volume_db = -20.0
+	add_child(music)
+	# hết bài thì nghỉ một lúc rồi mới chơi lại
+	music.finished.connect(func():
+		await get_tree().create_timer(12.0 if _running else 2.0).timeout
+		music.play())
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_pool.append(p)
 
 func start_loops() -> void:
-	if not engine.playing:
-		engine.play()
-	if not ambience.playing:
-		ambience.play()
-	if not rain.playing:
-		rain.play()
+	music.play()
+	engine.play()
+	ambience.play()
 
-func set_engine(speed01: float, throttle: float) -> void:
-	engine.pitch_scale = 0.7 + speed01 * 1.1 + throttle * 0.15
-	engine.volume_db = -18.0 + throttle * 5.0 + speed01 * 3.0
+func set_engine(speed01: float, throttle: float, running: bool) -> void:
+	## running = đang lái thật. Ở màn hình chính và lúc tạm dừng thì máy tắt, phố lùi xa, nhạc lên.
+	_driving = running
+	engine.pitch_scale = 0.72 + speed01 * 1.05 + throttle * 0.12
+	_engine_db = -21.0 + throttle * 4.0 + speed01 * 4.0
 
 func set_rain(amount: float) -> void:
-	rain.volume_db = linear_to_db(max(0.0001, amount * 0.5))
+	_rain = amount
+
+func _process(delta: float) -> void:
+	## Đổi âm lượng từ từ; có người nói thì mọi thứ khác nhỏ xuống nhường.
+	_running = _driving and not get_tree().paused
+	_duck = move_toward(_duck, 1.0 if Voice.talking() else 0.0, delta * (5.0 if Voice.talking() else 1.2))
+	var k := minf(1.0, delta * 5.0)
+	_level(engine, _engine_db - 7.0 * _duck if _running else SILENT, k)
+	_level(ambience, (-13.0 if _running else -26.0) - 6.0 * _duck, k)
+	_level(rain, linear_to_db(maxf(0.0001, _rain * 0.35)) - 5.0 * _duck, k)
+	_level(music, (linear_to_db(maxf(0.0001, music_volume)) + (-13.0 if _running else -3.0) - 9.0 * _duck), k)
+
+func _level(p: AudioStreamPlayer, db: float, k: float) -> void:
+	# tính theo biên độ để tắt/mở nghe đều; chỉ cho phát khi thật sự nghe được
+	p.volume_db = linear_to_db(maxf(0.0001, lerpf(db_to_linear(p.volume_db), db_to_linear(db), k)))
+	if p == rain:
+		if p.volume_db < -65.0 and p.playing:
+			p.stop()
+		elif p.volume_db > -60.0 and not p.playing:
+			p.play()
 
 func play(name: String, vol_db: float = -6.0, pitch: float = 1.0) -> void:
 	if not streams.has(name):
@@ -67,6 +100,13 @@ func play(name: String, vol_db: float = -6.0, pitch: float = 1.0) -> void:
 			p.pitch_scale = pitch
 			p.play()
 			return
+
+func _loop(path: String) -> AudioStreamWAV:
+	var w: AudioStreamWAV = load(path)
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = int(round(w.get_length() * w.mix_rate))
+	return w
 
 func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var data := PackedByteArray()
@@ -84,19 +124,6 @@ func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 		w.loop_begin = 0
 		w.loop_end = samples.size()
 	return w
-
-func _make_engine() -> AudioStreamWAV:
-	# tiếng máy xe số: chuỗi nổ đều 50 Hz có hài, thêm chút nhiễu
-	var n := int(RATE * 0.4)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var f := 50.0
-	for i in n:
-		var t := float(i) / RATE
-		var ph := fmod(t * f, 1.0)
-		var pulse := exp(-ph * 9.0)
-		s[i] = (pulse * 0.6 + sin(TAU * f * 2.0 * t) * 0.15 + (randf() - 0.5) * 0.08) * 0.8
-	return _wav(s, true)
 
 func _make_noise(dur: float, amp: float, bright: float, loop: bool, decay: bool = false) -> AudioStreamWAV:
 	var n := int(RATE * dur)
