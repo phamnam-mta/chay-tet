@@ -21,6 +21,10 @@ var _who := ""
 var _story_after: Array = []      # nút chỉ hiện khi đã kể xong
 var _story_scroll: ScrollContainer
 var _story_hint: Label
+var _lines: Array = []            # mọi nhãn của lượt kể đang chạy
+var scene_mode := false           # khung lời nằm dưới, nhìn thấy cảnh phía sau
+var cues: Array = []              # việc làm khi bắt đầu kể từng dòng (đổi cảnh, đổi góc máy)
+var _cues: Array = []
 
 func _ready() -> void:
 	layer = 20
@@ -41,6 +45,7 @@ func close() -> void:
 	Voice.stop_narr()
 	UIKit.clear(root)
 	current = ""
+	scene_mode = false
 	closed.emit()
 
 # ------------------------------------------------------------------ kể dần từng tiếng
@@ -48,22 +53,30 @@ func _tell(labels: Array, after: Array, scroll: ScrollContainer = null) -> void:
 	_story = []
 	_who = line_voice
 	line_voice = ""
+	_lines = labels.duplicate()
+	_cues = cues
+	cues = []
 	for l in labels:
+		if scene_mode:
+			l.visible = false
 		l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 		l.visible_characters = 0
 		_story.append([l, null])      # tới lượt mới tạo, cho khớp độ dài giọng đọc
 	_story_after = after
 	_story_scroll = scroll
-	_story_hint = UIKit.label("Nhấn phím bất kỳ để hiện hết", 16, UIKit.MUTED)
+	_story_hint = UIKit.label("Nhấn phím bất kỳ để hiện hết", 13 if scene_mode else 16, UIKit.MUTED)
 	_story_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_story_hint.offset_left = -300
 	_story_hint.offset_right = 300
-	_story_hint.offset_top = -44
+	_story_hint.offset_top = -25 if scene_mode else -44
 	_story_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(_story_hint)
 	for n in after:
 		n.modulate.a = 0.0
+		n.visible = not scene_mode
 		_set_buttons(n, true)
+	if labels.is_empty():
+		finish_telling()
 
 func _set_buttons(n: Node, off: bool) -> void:
 	if n is Button:
@@ -77,12 +90,22 @@ func telling() -> bool:
 func finish_telling() -> void:
 	if is_instance_valid(_story_hint):
 		_story_hint.queue_free()
-	for s in _story:
-		if is_instance_valid(s[0]):
-			s[0].visible_characters = -1
+	if not _story.is_empty():      # bấm bỏ qua: hiện lại đủ các dòng, nhảy tới cảnh cuối
+		for l in _lines:
+			if is_instance_valid(l):
+				l.visible = true
+				l.visible_characters = -1
+				if l.has_meta("bubble"):
+					l.get_meta("bubble").visible = true
+		for i in range(_cues.size() - 1, -1, -1):
+			if _cues[i] != null:
+				_cues[i].call()
+				break
+	_cues = []
 	_story = []
 	for n in _story_after:
 		if is_instance_valid(n):
+			n.visible = true
 			n.modulate.a = 1.0
 			_set_buttons(n, false)
 	# chỉ có một nút thì chọn sẵn để Enter là đi tiếp; nhiều lựa chọn thì để người chơi tự chọn
@@ -102,9 +125,22 @@ func _process(delta: float) -> void:
 		return
 	var l: Label = _story[0][0]
 	if _story[0][1] == null:
-		_story[0][1] = Typer.new(l.text, Voice.narrate(l.text, _who))
+		var idx := _lines.find(l)
+		if scene_mode:
+			l.visible = true
+			if idx >= 2:            # như phụ đề: chỉ giữ dòng vừa nói và dòng đang nói
+				_lines[idx - 2].visible = false
+		if idx < _cues.size() and _cues[idx] != null:
+			_cues[idx].call()
+			_cues[idx] = null
+		_story[0][1] = Typer.new(l.text, Voice.narrate(l.get_meta("say", l.text), _who))
 	var ty: Typer = _story[0][1]
 	l.visible_characters = ty.step(delta / maxf(0.05, Engine.time_scale))
+	if l.has_meta("bubble"):       # bong bóng tin nhắn hiện nguyên câu
+		l.visible_characters = -1
+		if not l.get_meta("bubble").visible:
+			l.get_meta("bubble").visible = true
+			Sfx.play("tick", -10.0)
 	if _story_scroll and is_instance_valid(_story_scroll):
 		_story_scroll.ensure_control_visible(l)
 	# nghỉ một nhịp giữa hai đoạn
@@ -152,6 +188,152 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 
+func _scene_sheet(title: String, side: bool = false) -> VBoxContainer:
+	## Khung lời ở đáy màn hình (hoặc bên phải khi gọi video), không che cảnh.
+	UIKit.clear(root)
+	scene_mode = true
+	var fs := UIKit.fullscreen(Color(0, 0, 0, 0))
+	root.add_child(fs)
+	var p := UIKit.panel(Color(0.09, 0.055, 0.065, 0.86), 18, 24)
+	p.anchor_top = 1.0
+	p.anchor_bottom = 1.0
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_bottom = -26
+	p.offset_top = -26
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.offset_left = -580
+	p.offset_right = 580
+	if side:
+		p.anchor_left = 0.52
+		p.anchor_right = 0.97
+		p.offset_left = 0
+		p.offset_right = 0
+		p.anchor_top = 0.5
+		p.anchor_bottom = 0.5
+		p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	fs.add_child(p)
+	var v := UIKit.vbox(9)
+	p.add_child(v)
+	if title != "":
+		v.add_child(UIKit.label(title, 21, UIKit.GOLD, true))
+	return v
+
+func _phone_frame(who: String = "", w: float = 640.0) -> VBoxContainer:
+	## Điện thoại giữa màn hình; trả về phần nội dung bên trong.
+	UIKit.clear(root)
+	var fs := UIKit.fullscreen(Color(0.03, 0.02, 0.03, 0.55))
+	root.add_child(fs)
+	var p := PanelContainer.new()
+	var st := UIKit.box(Color("#191416"), 48, Color("#07080a"), 14, 26)
+	st.shadow_color = Color(0, 0, 0, 0.5)
+	st.shadow_size = 22
+	p.add_theme_stylebox_override("panel", st)
+	p.custom_minimum_size.y = 900
+	fs.add_child(UIKit.center(p, w))
+	var v := UIKit.vbox(12)
+	p.add_child(v)
+	var bar := UIKit.hbox(8)
+	bar.add_child(UIKit.label(Game.clock_text(), 18, UIKit.INK, true))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(gap)
+	bar.add_child(UIKit.label("4G   %d%%" % clampi(100 - int(fmod(Game.s.clock, 1440.0) / 17.0), 9, 100), 16, UIKit.MUTED))
+	v.add_child(bar)
+	if who != "":
+		v.add_child(UIKit.label(who, 25, UIKit.GOLD, true))
+	return v
+
+func _bubble(text: String, from: String, mine: bool, size: int = 19) -> Array:
+	## Trả về [khung, nhãn chữ].
+	var row := UIKit.vbox(2)
+	if from != "" and not mine:
+		row.add_child(UIKit.label(from, 15, UIKit.MUTED))
+	var h := UIKit.hbox(0)
+	row.add_child(h)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UIKit.box(Color("#2b6fd6") if mine else Color("#3a3033"), 18, Color(0, 0, 0, 0), 0, 14))
+	var l := UIKit.label(text, size, Color.WHITE)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if text.length() > 34 else TextServer.AUTOWRAP_OFF
+	if text.length() > 34:
+		l.custom_minimum_size.x = 400
+	p.add_child(l)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for n in ([gap, p] if mine else [p, gap]):
+		h.add_child(n)
+	return [row, l]
+
+## Tin nhắn tới từng cái một rồi mới có câu trả lời. msgs: [[người gửi, lời, câu đọc]].
+func show_chat(title: String, msgs: Array, options: Array, cb: Callable) -> void:
+	current = "choice"
+	var v := _phone_frame(title)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var lv := UIKit.vbox(12)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(lv)
+	v.add_child(sc)
+	var told: Array = []
+	for x in msgs:
+		var b := _bubble(x[1], x[0], false, 20)
+		lv.add_child(b[0])
+		b[0].visible = false
+		b[1].set_meta("bubble", b[0])
+		b[1].set_meta("say", x[2] if x.size() > 2 else x[1])
+		told.append(b[1])
+	var after: Array = []
+	for i in options.size():
+		var idx: int = i
+		var ob := UIKit.button(str(options[i]), func():
+			close()
+			cb.call(idx), 19)
+		v.add_child(ob)
+		after.append(ob)
+	_tell(told, after, sc)
+	for l in told:
+		l.get_meta("bubble").visible = false
+
+func show_incoming(who: String, cb: Callable) -> void:
+	## Có người gọi video tới: chuông reo cho tới khi nghe máy.
+	current = "choice"
+	var v := _phone_frame("", 520.0)
+	var top := Control.new()
+	top.custom_minimum_size.y = 90
+	v.add_child(top)
+	var av := UIKit.label(who.left(1), 110, Color.WHITE, true)
+	av.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var ap := PanelContainer.new()
+	ap.add_theme_stylebox_override("panel", UIKit.box(Color("#a2487a"), 110, Color(0, 0, 0, 0), 0, 0))
+	ap.custom_minimum_size = Vector2(220, 220)
+	ap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ap.add_child(av)
+	v.add_child(ap)
+	for q in [[who, 38, UIKit.INK], ["đang gọi video…", 21, UIKit.MUTED]]:
+		var l := UIKit.label(q[0], q[1], q[2], q[1] > 30)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(gap)
+	var b := UIKit.button("Nghe máy", func():
+		close()
+		cb.call(), 25)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size.y = 74
+	b.add_theme_stylebox_override("normal", UIKit.box(Color("#2f9e5b"), 37))
+	v.add_child(b)
+	var tw := ap.create_tween().set_loops()
+	tw.tween_callback(func():
+		Sfx.play("ring", -7.0)
+		Sfx.play("buzz", -10.0))
+	tw.tween_property(ap, "modulate", Color(1.35, 1.35, 1.35), 0.35)
+	tw.tween_property(ap, "modulate", Color.WHITE, 0.35)
+	tw.tween_interval(1.1)
+	b.grab_focus.call_deferred()
+
 func _sheet(title: String, width: float = 900.0, bg: Color = UIKit.BG) -> VBoxContainer:
 	UIKit.clear(root)
 	var fs := UIKit.fullscreen(bg)
@@ -167,7 +349,7 @@ func _sheet(title: String, width: float = 900.0, bg: Color = UIKit.BG) -> VBoxCo
 # ------------------------------------------------------------------ màn tựa
 func show_title(has_save: bool) -> void:
 	current = "title"
-	var v := _sheet("", 860, Color("#140c0e"))
+	var v := _sheet("", 860, Color(0.08, 0.05, 0.055, 0.62))
 	var t := UIKit.label("CHẠY TẾT", 86, UIKit.RED, true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
@@ -188,7 +370,7 @@ func show_title(has_save: bool) -> void:
 
 func show_intro() -> void:
 	current = "intro"
-	var v := _sheet("Bạn là ai?", 1120)
+	var v := _sheet("Bạn là ai?", 1120, Color(0.08, 0.05, 0.055, 0.62))
 	var intro := UIKit.label(Narr.INTRO, 20)
 	v.add_child(intro)
 	var after: Array = []
@@ -268,73 +450,118 @@ func show_intro() -> void:
 func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
 	current = "phone"
 	_offers = offers
-	var v := _sheet("Điện thoại", 980)
-	var top := UIKit.hbox(20)
-	top.add_child(UIKit.label("%s · %s" % [Game.day_label(), Game.clock_text()], 20, UIKit.MUTED))
-	top.add_child(UIKit.label("Ví: " + Game.fmt_money(Game.s.money), 20, UIKit.GREEN))
-	top.add_child(UIKit.label("Nợ tiền nhà: " + Game.fmt_money(Game.s.rent_debt), 20, UIKit.GOLD))
-	top.add_child(UIKit.label("Vé về quê: " + Game.fmt_money(Game.ticket_price()), 20, UIKit.MUTED))
-	v.add_child(top)
-	var tabs := TabContainer.new()
-	tabs.custom_minimum_size = Vector2(0, 470)
-	v.add_child(tabs)
-	# tab cuốc xe
-	var rides := UIKit.vbox(10)
-	rides.name = "Cuốc xe (XeNhanh)"
-	tabs.add_child(rides)
+	var v := _phone_frame(["XeNhanh Tài xế", "Tin nhắn", "Ví Nhanh", "Mua sắm"][tab])
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var page: Control = [_app_rides, _app_msgs, _app_wallet, _shop_tab][tab].call(offers, can_end)
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(page)
+	# thanh ứng dụng
+	var unread: int = Game.s.messages.filter(func(m): return not m.read).size()
+	var nav := UIKit.hbox(8)
+	var names := ["Cuốc xe", "Tin nhắn" + (" (%d)" % unread if unread > 0 else ""), "Ví", "Mua sắm"]
+	for i in 4:
+		var k: int = i
+		var nb := UIKit.button(names[i], func(): show_phone(offers, can_end, k), 17)
+		nb.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nb.toggle_mode = true
+		nb.set_pressed_no_signal(i == tab)
+		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nav.add_child(nb)
+	v.add_child(nav)
+	var bot := UIKit.hbox(8)
+	bot.add_child(UIKit.button("Cất điện thoại (P)", func():
+		close()
+		phone_closed.emit(), 18))
+	if can_end:
+		bot.add_child(UIKit.button("Nghỉ, kết thúc buổi này", func():
+			close()
+			end_phase_requested.emit(), 18))
+	for b in bot.get_children():
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(bot)
+
+func _app_rides(offers: Array, _can_end: bool) -> Control:
+	var rides := UIKit.vbox(12)
 	var sg := Game.surge()
 	if sg > 1.05:
 		rides.add_child(UIKit.label("Giá đang tăng ×%.1f vì đông khách" % sg, 17, UIKit.GOLD))
 	for o in offers:
 		var ob: Dictionary = o
 		var d: float = ob.pickup_pos.distance_to(ob.drop_pos) * 1.3
-		var txt := "%s%s  ·  %s → %s  ·  %.1f km  ·  %s" % [
+		var txt := "%s%s  ·  %s\n%s → %s  ·  %.1f km" % [
 			ob.name, "  ★ khách quen" if Game.s.regulars.has(ob.get("char", "")) else "",
-			ob.pickup_label, ob.drop_label, d * 2.2 / 1000.0,
-			"miễn phí" if ob.get("free_ride", false) else Game.fmt_money(ob.fare)]
-		var box := UIKit.vbox(4)
-		var b := UIKit.button(txt, func():
-			close()
-			offer_chosen.emit(ob), 19)
-		box.add_child(b)
+			"miễn phí" if ob.get("free_ride", false) else Game.fmt_money(ob.fare),
+			ob.pickup_label, ob.drop_label, d * 2.2 / 1000.0]
 		if ob.get("message", "") != "":
-			box.add_child(UIKit.label("   " + ob.message, 16, UIKit.MUTED))
-		rides.add_child(box)
-	# tab tin nhắn
-	var msgs := ScrollContainer.new()
-	msgs.name = "Tin nhắn"
-	var mv := UIKit.vbox(8)
-	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	msgs.add_child(mv)
-	tabs.add_child(msgs)
-	var arr: Array = Game.s.messages.duplicate()
-	arr.reverse()
-	if arr.is_empty():
-		mv.add_child(UIKit.label("Chưa có tin nhắn.", 18, UIKit.MUTED))
-	for m in arr.slice(0, 30):
-		mv.add_child(UIKit.label("[%s %s] %s: %s" % [_ds(m.day), m.clock, m.from, m.text], 18, UIKit.INK if m.read else UIKit.GOLD))
-		m.read = true
-	# tab ví
-	var wallet := UIKit.vbox(8)
-	wallet.name = "Ví & lời hứa"
-	tabs.add_child(wallet)
-	wallet.add_child(UIKit.label("Đã kiếm được: " + Game.fmt_money(Game.s.earned_total), 19))
-	wallet.add_child(UIKit.label("Số cuốc: %d · Sao trung bình: %.2f · Khách quen: %d" % [Game.s.rides, Game.stars(), Game.s.regulars.size()], 19))
-	var pr: Dictionary = Game.s.promises
-	wallet.add_child(UIKit.label("Lời hứa với nhà:", 19, UIKit.GOLD))
-	for k in [["ve", "Mua vé xe về quê"], ["qua_bo", "Quà cho %s" % Game.s.dad], ["ao_em", "Áo mới cho em"], ["lixi", "Tiền lì xì"]]:
-		wallet.add_child(UIKit.label(("☑ " if pr.get(k[0], false) else "☐ ") + k[1], 18))
-	tabs.add_child(_shop_tab(offers, can_end))
-	tabs.current_tab = tab
-	var bot := UIKit.hbox(12)
-	bot.add_child(UIKit.button("Đóng (P)", func():
-		close()
-		phone_closed.emit(), 20))
-	if can_end:
-		bot.add_child(UIKit.button("Nghỉ, kết thúc buổi này", func():
+			txt += "\n" + ob.message
+		rides.add_child(UIKit.button(txt, func():
 			close()
-			end_phase_requested.emit(), 20))
-	v.add_child(bot)
+			offer_chosen.emit(ob), 19))
+	return rides
+
+var _thread := ""                  # cuộc trò chuyện đang mở trong mục Tin nhắn
+
+func _app_msgs(offers: Array, can_end: bool) -> Control:
+	var box := UIKit.vbox(10)
+	var names: Array = []          # mới nhất lên đầu
+	var last := {}
+	var unread := {}
+	for m in Game.s.messages:
+		names.erase(m.from)
+		names.push_front(m.from)
+		last[m.from] = m
+		if not m.read:
+			unread[m.from] = unread.get(m.from, 0) + 1
+	if names.is_empty():
+		box.add_child(UIKit.label("Chưa có tin nhắn.", 18, UIKit.MUTED))
+	if _thread != "" and _thread in names:
+		var who := _thread
+		_thread = ""
+		box.add_child(UIKit.button("←  " + who, func(): show_phone(offers, can_end, 1), 20))
+		for m in Game.s.messages.filter(func(x): return x.from == who).slice(-14):
+			box.add_child(UIKit.label("%s  %s" % [_ds(m.day), m.clock], 13, UIKit.MUTED))
+			box.add_child(_bubble(m.text, "", m.get("me", false))[0])
+			m.read = true
+		return box
+	for n in names:
+		var who: String = n
+		var m: Dictionary = last[n]
+		var b := UIKit.button("%s%s   %s\n%s%s" % [n, "  ● %d mới" % unread[n] if unread.has(n) else "", m.clock, "Bạn: " if m.get("me", false) else "", m.text.left(52) + ("…" if m.text.length() > 52 else "")], func():
+			_thread = who
+			show_phone(offers, can_end, 1), 18)
+		if unread.has(n):
+			b.add_theme_color_override("font_color", UIKit.GOLD)
+		box.add_child(b)
+	return box
+
+func _app_wallet(_offers2: Array, _can_end: bool) -> Control:
+	var w := UIKit.vbox(8)
+	w.add_child(UIKit.label("Số dư", 16, UIKit.MUTED))
+	w.add_child(UIKit.label(Game.fmt_money(Game.s.money), 44, UIKit.GREEN if Game.s.money >= 0 else UIKit.RED, true))
+	w.add_child(UIKit.label("Nợ tiền nhà %s  ·  Vé về quê %s" % [Game.fmt_money(Game.s.rent_debt), Game.fmt_money(Game.ticket_price())], 17, UIKit.GOLD))
+	w.add_child(UIKit.label("%d cuốc  ·  ★ %.2f  ·  %d khách quen  ·  đã kiếm %s" % [Game.s.rides, Game.stars(), Game.s.regulars.size(), Game.fmt_money(Game.s.earned_total)], 16, UIKit.MUTED))
+	w.add_child(UIKit.label("Lời hứa với nhà", 19, UIKit.GOLD, true))
+	for k in [["ve", "Mua vé xe về quê"], ["qua_bo", "Quà cho %s" % Game.s.dad], ["ao_em", "Áo mới cho em"], ["lixi", "Tiền lì xì"]]:
+		w.add_child(UIKit.label(("☑ " if Game.s.promises.get(k[0], false) else "☐ ") + k[1], 18))
+	w.add_child(UIKit.label("Giao dịch gần đây", 19, UIKit.GOLD, true))
+	var tx: Array = Game.s.get("tx", []).duplicate()
+	tx.reverse()
+	if tx.is_empty():
+		w.add_child(UIKit.label("Chưa có giao dịch.", 17, UIKit.MUTED))
+	for t in tx.slice(0, 15):
+		var h := UIKit.hbox(8)
+		var a := UIKit.label("%s %s  %s" % [_ds(t.day), t.clock, t.why], 17)
+		a.autowrap_mode = TextServer.AUTOWRAP_OFF
+		a.clip_text = true
+		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(a)
+		h.add_child(UIKit.label(("+" if t.v > 0 else "−") + Game.fmt_money(absi(int(t.v))), 17, UIKit.GREEN if t.v > 0 else Color("#ff8a7a")))
+		w.add_child(h)
+	return w
 
 # ------------------------------------------------------------------ kết quả cuốc
 func show_result(res: Dictionary) -> void:
@@ -463,7 +690,7 @@ func show_pause() -> void:
 # ------------------------------------------------------------------ hết buổi
 func show_phase_end(title: String, lines: Array, btn: String = "Tiếp", advance: bool = true) -> void:
 	current = "phase" if advance else "story"
-	var v := _sheet(title, 820)
+	var v := _scene_sheet(title)
 	var told := _story_labels(v, lines)
 	var nb := UIKit.button(btn, func():
 		close()
@@ -472,7 +699,7 @@ func show_phase_end(title: String, lines: Array, btn: String = "Tiếp", advance
 	v.add_child(nb)
 	_tell(told, [nb])
 
-func _story_labels(v: Control, lines: Array, size: int = 20) -> Array:
+func _story_labels(v: Control, lines: Array, size: int = 22) -> Array:
 	var out: Array = []
 	for l in lines:
 		var lb := UIKit.label(str(l), size)
@@ -481,36 +708,45 @@ func _story_labels(v: Control, lines: Array, size: int = 20) -> Array:
 	return out
 
 ## Bảng kể chuyện có lựa chọn; cb nhận số thứ tự câu được chọn.
-func show_choice(title: String, lines: Array, options: Array, cb: Callable) -> void:
+func show_choice(title: String, lines: Array, options: Array, cb: Callable, call_from: String = "") -> void:
 	current = "choice"
-	var v := _sheet(title, 860)
+	var v := _scene_sheet(title if call_from == "" else "", call_from != "")
+	if call_from != "":
+		var cf := CallFrame.new(call_from)
+		root.get_child(root.get_child_count() - 1).add_child(cf)
+		cf.get_parent().move_child(cf, 0)
 	var told := _story_labels(v, lines)
-	v.add_child(HSeparator.new())
 	var after: Array = []
+	var box: Container = v
+	if options.size() > 3:         # nhiều việc để chọn thì xếp hai cột cho đỡ che cảnh
+		box = GridContainer.new()
+		(box as GridContainer).columns = 2
+		v.add_child(box)
 	for i in options.size():
 		var idx: int = i
 		var ob := UIKit.button(str(options[i]), func():
 			close()
 			cb.call(idx), 21)
-		v.add_child(ob)
+		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(ob)
 		after.append(ob)
 	_tell(told, after)
 
 func show_ending(e: Dictionary, cb: Callable) -> void:
 	current = "ending"
-	var v := _sheet(e.title, 980, Color("#140c0e"))
+	var v := _scene_sheet(e.title)
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, 660)
+	sc.custom_minimum_size = Vector2(0, 250)
 	var lv := UIKit.vbox(12)
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(lv)
 	v.add_child(sc)
-	var told := _story_labels(lv, e.lines, 21)
+	var told := _story_labels(lv, e.lines, 22)
 	if not e.epilogue.is_empty():
 		var hd := UIKit.label("Những người bạn đã chở", 25, UIKit.GOLD, true)
 		lv.add_child(hd)
 		told.append(hd)
-		told.append_array(_story_labels(lv, e.epilogue, 19))
+		told.append_array(_story_labels(lv, e.epilogue, 20))
 	var sm := UIKit.label(e.summary, 18, UIKit.MUTED)
 	lv.add_child(sm)
 	told.append(sm)

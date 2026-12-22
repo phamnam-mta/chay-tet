@@ -114,6 +114,7 @@ func _narr_all(flags: Dictionary) -> void:
 			for liar in ["dat", "son"]:
 				Game.new_game("Tùng", home, call)
 				Game.s.roles = {"t_link": "son", "liar": liar}
+				for x in HomeLife.narration(): _narr(Story.fill(x))
 				for e in Week._all_events():
 					for x in e.lines: _narr(Story.fill(x))
 					for o in e.options:

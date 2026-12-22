@@ -46,6 +46,8 @@ Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC
 - `godot --headless -- --check-story`: soát dữ liệu truyện (địa danh, cờ, điều kiện, chỗ trống).
 - `godot --headless --fixed-fps 10 -- --autoweek=1 [keen]`: người chơi máy đi hết 7 ngày.
 - `godot --headless --fixed-fps 60 -- --street-test --log`: thử chuyện ngoài đường (nhường người đi bộ, va chạm, còi, lấn làn, vỉa hè, tốc độ, cảnh sát, đèn đếm giây).
+- `-- --stage-show=<thư mục>`: chụp mọi cảnh ngoài cuốc xe (phòng 204, quán ăn, bếp ở quê, giao thừa…). Cảnh dựng trong `scripts/world/stage.gd`, nhân vật nhìn gần trong `stage_actor.gd`.
+- `-- --home-show=<thư mục> --part=1|2|3`: đi qua luồng phòng trọ, điện thoại, bữa ăn, gọi video, kết và chụp. Lời nằm trong `scripts/story/home_life.gd`, điều khiển ở `home_director.gd`.
 - `-- --street-show=<thư mục>`: chụp hình các loại xe, người và bảng va chạm. Lời thoại đường phố nằm trong `scripts/story/content_street.gd`.
 - `godot --headless --fixed-fps 60 -- --drive-test`: đo cảm giác lái bằng phím mũi tên.
 

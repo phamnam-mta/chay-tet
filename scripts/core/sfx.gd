@@ -28,6 +28,8 @@ func _ready() -> void:
 	streams.crash = _make_noise(0.45, 0.9, 0.5, false, true)
 	streams.ding = _make_ding([880.0, 1320.0])
 	streams.msg = _make_ding([660.0, 990.0])
+	streams.buzz = _make_buzz()
+	streams.ring = _make_ding([784.0, 988.0, 1175.0, 988.0])
 	streams.tick = _make_thud(0.04, 900.0, 0.3)
 	streams.coin = _make_ding([1046.0, 1568.0, 2093.0])
 	streams.whistle = _make_whistle()
@@ -107,6 +109,16 @@ func _loop(path: String) -> AudioStreamWAV:
 	w.loop_begin = 0
 	w.loop_end = int(round(w.get_length() * w.mix_rate))
 	return w
+
+func _make_buzz() -> AudioStreamWAV:
+	## Điện thoại rung hai nhịp trên mặt bàn.
+	var out := PackedFloat32Array()
+	for i in int(RATE * 0.42):
+		var t := float(i) / RATE
+		var on := 1.0 if t < 0.16 or (t > 0.24 and t < 0.4) else 0.0
+		var x := sin(t * TAU * 165.0)
+		out.append((signf(x) * 0.35 + x * 0.4 + sin(t * TAU * 330.0) * 0.2) * on * 0.7)
+	return _wav(out, false)
 
 func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var data := PackedByteArray()

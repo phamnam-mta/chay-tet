@@ -16,6 +16,9 @@ var waypoint: Waypoint
 var police: Police
 var street: StreetLife
 var streets: StreetDirector
+var stage: Stage
+var homelife: HomeDirector
+var feed: PhoneFeed
 
 var playing := false
 var offers: Array = []
@@ -110,8 +113,15 @@ func _ready() -> void:
 	street.setup(map, city, bike, traffic)
 	bike.street = street
 
+	stage = Stage.new()
+	add_child(stage)
 	screens = Screens.new()
 	add_child(screens)
+	feed = PhoneFeed.new()
+	add_child(feed)
+	homelife = HomeDirector.new()
+	homelife.m = self
+	add_child(homelife)
 
 	streets = StreetDirector.new()
 	add_child(streets)
@@ -132,6 +142,21 @@ func _ready() -> void:
 		st.run()
 		return
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--home-show="):
+			var hs: Node = load("res://tools/home_show.gd").new()
+			hs.m = self
+			hs.out = a.split("=")[1]
+			add_child(hs)
+			hs.run()
+			return
+		if a.begins_with("--stage-show="):
+			Game.new_game()
+			var sg: Node = load("res://tools/stage_show.gd").new()
+			sg.m = self
+			sg.out = a.split("=")[1]
+			add_child(sg)
+			sg.run()
+			return
 		if a.begins_with("--street-show="):
 			Game.new_game()
 			_start_playing()
@@ -164,6 +189,7 @@ func _ready() -> void:
 			_on_new_game("Tùng", from)
 			return
 	if not _shot:
+		stage.open("phong", {"time": "sang", "dao": true})
 		screens.show_title(Game.has_save())
 		_menu_pause(true)
 
@@ -296,17 +322,13 @@ func _on_new_game(name: String, home: String, call_idx: int = -1) -> void:
 	_place_at("phongtro")
 	_build_near()
 	cam.snap()
-	Game.add_message(Game.s.mom.capitalize(), "Con ơi, Tết này con về được không? Em nó hỏi mãi. %s con dạo này ho nhiều." % Game.s.dad.capitalize())
-	Game.add_message("Chủ trọ", "Phòng 204 còn thiếu 700 nghìn tiền nhà tháng này nhé, trước 30 Tết gửi cô.")
-	Game.add_message("Đạt", "Tối nay ai nấu cơm? Tao về muộn.")
 	_start_playing()
-	screens.show_phase_end("23 tháng Chạp", [
-		Narr.FIXED.dawn,
-		"Bạn có bảy ngày. Tiền nhà còn nợ %s. Vé xe về %s bây giờ là %s." % [Game.fmt_money(Game.s.rent_debt), Game.s.home, Game.fmt_money(Game.ticket_price())],
-		Narr.FIXED.help1,
-		Narr.FIXED.help2,
-	], "Dắt xe ra ngõ", false)
-	_menu_pause(true)
+	feed.clear()
+	homelife.morning(func():
+		stage.close()
+		cam.snap()
+		screens.show_phase_end("Đầu ngõ trọ Triều Khúc", [Narr.FIXED.help1, Narr.FIXED.help2], "Nổ máy", false)
+		_menu_pause(true))
 
 func _on_continue() -> void:
 	if not Game.load_save():
@@ -315,6 +337,8 @@ func _on_continue() -> void:
 	_build_near()
 	cam.snap()
 	_start_playing()
+	if Game.s.phase == "sang" and Game.s.clock < 6 * 60 + 40:
+		homelife.morning(func(): pass)
 
 func _start_playing() -> void:
 	playing = true
@@ -476,14 +500,14 @@ func _end_phase() -> void:
 	var lines: Array = ["Buổi %s: %d cuốc, kiếm được %s." % [Game.phase_name().to_lower(), rides, Game.fmt_money(earned)]]
 	match Game.s.phase:
 		"sang":
-			Game.add_money(-30000, "Cơm trưa")
-			lines.append(Narr.FIXED.noon)
+			homelife.meal(lines, _next_phase)
+			return
 		"chieu":
 			if Game.s.day >= 7:
 				_show_ending()
 				return
-			Game.add_money(-35000, "Cơm tối")
-			lines.append(Narr.FIXED.dusk)
+			homelife.meal(lines, _next_phase)
+			return
 		"toi":
 			if Game.s.get("night_extended", false):
 				lines.append(Narr.FIXED.four)
@@ -498,9 +522,6 @@ func _end_phase() -> void:
 					else:
 						_room_end())
 			_menu_pause(true)
-			return
-	screens.show_phase_end("Hết buổi " + Game.phase_name().to_lower(), lines, "Đi tiếp")
-	_menu_pause(true)
 
 func _start_night() -> void:
 	Game.s.night_extended = true
@@ -516,10 +537,9 @@ func _room_end() -> void:
 	var share := 100000
 	if Game.s.money > 300000 and Game.s.rent_debt > 0:
 		share = min(share, Game.s.rent_debt)
-		Game.add_money(-share, "Góp tiền nhà")
 		Game.s.rent_debt -= share
-		hud.toast("Góp %s tiền nhà, còn nợ %s" % [Game.fmt_money(share), Game.fmt_money(Game.s.rent_debt)])
-	_play_events(Week.events(Game.s.day, "toi", "end"), _next_phase)
+		Game.add_money(-share, "Góp tiền nhà (còn nợ %s)" % Game.fmt_money(Game.s.rent_debt))
+	_play_events(Week.events(Game.s.day, "toi", "end"), func(): homelife.sleep(_next_phase))
 
 func _play_events(list: Array, done: Callable) -> void:
 	if list.is_empty():
@@ -529,20 +549,49 @@ func _play_events(list: Array, done: Callable) -> void:
 	Game.set_flag("ev_" + ev.id)
 	var opts: Array = ev.options.filter(func(o): return not o.has("if") or Story.cond(o["if"]))
 	var title: String = Story.fill(ev.title)
-	screens.show_choice(title, Story.fill_list(ev.lines), Story.fill_list(opts.map(func(o): return o.t)), func(i):
+	var sc: Dictionary = HomeLife.scene(ev)
+	var lines: Array = Story.fill_list(ev.lines)
+	var texts: Array = Story.fill_list(opts.map(func(o): return o.t))
+	var caller: String = (Game.s.mom.capitalize() if ev.id == "d2_video" else "Em gái") if sc.get("view", "") == "call" else ""
+	var picked := func(i: int) -> void:
 		var o: Dictionary = opts[i]
 		var fx: Dictionary = o.get("fx", {})
 		_week_fx(fx)
-		if o.has("after"):
-			var btns: Array = ["Về phòng nghỉ luôn", "Vẫn dắt xe đi chạy"] if fx.has("drank") else ["Tiếp"]
-			screens.show_choice(title, Story.fill_list(o.after), btns, func(k):
-				if fx.has("drank") and k == 0:
-					_room_end()
-				else:
-					_play_events(list, done))
-			_menu_pause(true)
-		else:
-			_play_events(list, done))
+		if not o.has("after"):
+			_play_events(list, done)
+			return
+		var next = null
+		if sc.has("after"):
+			var k: int = ev.options.find(o)
+			next = sc.after[k] if k < sc.after.size() else null
+		if next != null:
+			stage.open(next[0], next[1])
+		var btns: Array = ["Về phòng nghỉ luôn", "Vẫn dắt xe đi chạy"] if fx.has("drank") else ["Tiếp"]
+		screens.show_choice("" if caller != "" or sc.get("view", "") == "chat" else title, Story.fill_list(o.after), btns, func(k):
+			if fx.has("drank") and k == 0:
+				_room_end()
+			else:
+				_play_events(list, done), caller)
+		_menu_pause(true)
+	if sc.has("at") and caller == "":
+		stage.open(sc.at[0], sc.at[1])
+	if sc.has("shots"):
+		screens.cues = sc.shots.map(func(k): return func(): stage.shot(k))
+	if caller != "":
+		screens.show_incoming(caller, func():
+			stage.open(sc.at[0], sc.at[1])
+			screens.show_choice("", lines, texts, picked, caller)
+			_menu_pause(true))
+	elif sc.get("view", "") == "chat":
+		# tin nhắn thật trên màn hình điện thoại
+		var msgs: Array = []
+		for l in lines:
+			var sm: Array = HomeLife.split_msg(l)
+			msgs.append([sm[0], sm[1], l])
+			Game.s.messages.append({"from": sm[0] if not title.contains("“") else "Nhóm Phòng 204", "text": sm[1] if not title.contains("“") else "%s: %s" % sm, "day": Game.s.day, "clock": Game.clock_text(), "app": "tin_nha", "read": true})
+		screens.show_chat(title.trim_prefix("Tin nhắn "), msgs, texts, picked)
+	else:
+		screens.show_choice(title, lines, texts, picked)
 	_menu_pause(true)
 
 func _week_fx(fx: Dictionary) -> void:
@@ -593,8 +642,6 @@ func _next_phase() -> void:
 			Game.s.clock = 6 * 60 + 30
 			Game.s.energy = 50.0 if night else 85.0
 			Game.s.ai_turns_day = 0
-			if Week.MOM_MSGS.has(Game.s.day):
-				Game.add_message(Game.s.mom.capitalize(), Story.fill(Week.MOM_MSGS[Game.s.day]))
 			_place_at("phongtro")
 			_build_near()
 			cam.snap()
@@ -606,7 +653,12 @@ func _next_phase() -> void:
 	Game.phase_changed.emit(Game.s.day, Game.s.phase)
 	hud.toast("%s · %s" % [Game.day_label(), Game.phase_name()])
 	_menu_pause(false)
-	_play_events(Week.events(Game.s.day, Game.s.phase, "start"), func(): Game.save())
+	Game.save()
+	var go := func(): _play_events(Week.events(Game.s.day, Game.s.phase, "start"), func(): Game.save())
+	if Game.s.phase == "sang":
+		homelife.morning(go)
+	else:
+		go.call()
 
 func _on_pulled_over(reason: String, fine: int, lines: Array) -> void:
 	Sfx.play("whistle", -4.0)
@@ -629,7 +681,9 @@ func _on_pulled_over(reason: String, fine: int, lines: Array) -> void:
 func _show_ending() -> void:
 	playing = false
 	Game.clear_save()
-	screens.show_ending(Week.ending(), func(): get_tree().reload_current_scene())
+	var e := Week.ending()
+	screens.cues = e.scenes.map(func(q): return null if q == null else func(): stage.open(q[0], q[1]))
+	screens.show_ending(e, func(): get_tree().reload_current_scene())
 	get_tree().paused = true
 
 # ------------------------------------------------------------------ mỗi khung hình
@@ -677,8 +731,11 @@ func _process(delta: float) -> void:
 		_ping_t -= delta
 		if _ping_t <= 0.0:
 			_ping_t = 35.0
-			Sfx.play("msg", -10.0)
-			hud.toast("Có cuốc mới · nhấn P")
+			offers = Story.make_offers(bike.position, 3)
+			_offers_clock = Game.s.clock
+			if not offers.is_empty():
+				var o: Dictionary = offers[0]
+				feed.push("cuoc", "XeNhanh · có %d cuốc mới" % offers.size(), "%s, %s → %s. Nhấn P để nhận" % ["miễn phí" if o.get("free_ride", false) else Game.fmt_money(o.fare), o.pickup_label, o.drop_label])
 	if hud.debug_label.visible:
 		hud.debug_label.text = "fps %d · xe %d · khối %d · điểm %.0f · %s" % [Engine.get_frames_per_second(), traffic.vehicles.size(), city.chunks.size(), director.score_now(), str(director.components())]
 

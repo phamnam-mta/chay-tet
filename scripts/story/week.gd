@@ -160,6 +160,7 @@ static func ending() -> Dictionary:
 	var f := func(k): return Game.flag(k)
 	var pr: Dictionary = Game.s.promises
 	var lines: Array = []
+	var scenes: Array = []      # cảnh đổi khi kể tới dòng tương ứng, null là giữ nguyên
 	var title := ""
 	var kept := 0
 	for k in ["qua_bo", "ao_em", "lixi"]:
@@ -171,6 +172,7 @@ static func ending() -> Dictionary:
 		var home: String = Story.home_name()
 		var on_road := Hometowns.eve_on_road(home)
 		lines.append("Chuyến xe khách cuối cùng về %s rời bến %s lúc bốn giờ chiều. Bạn ngủ gục vào cửa kính, mũ bảo hiểm ôm trong lòng." % [home, Hometowns.station(home)])
+		scenes = [["xe_khach", {}]] + ([null] if on_road else []) + [["que", {"who": "ve"}]]
 		if on_road:
 			lines.append("Giao thừa, xe còn trên đường. Bác tài tấp vào trạm nghỉ, bật ti vi. Cả xe toàn người lạ đứng đếm ngược, rồi chia nhau gói hạt dưa.")
 		lines.append(Hometowns.arrival(home) + ", đầu ngõ nhà mình. Em gái chạy ra trước, rồi {me}, rồi {bo} khoác cái " + ("áo sơ mi" if Hometowns.region(home) == 2 else "áo bông") + " cũ.")
@@ -186,12 +188,14 @@ static func ending() -> Dictionary:
 			lines.append("{Me} hỏi chuyện xưởng may. Bạn nói dối thêm một lần nữa, rồi tự hứa là lần cuối.")
 	elif roommates >= 45 or Game.s.items.has("dao"):
 		title = "Giao thừa ở phòng 204"
+		scenes = [["phong", {"act": "tet", "dao": true}]]
 		lines.append("Bạn không về quê. Ba đứa ngồi quanh cành đào nhỏ, nồi bánh chưng nấu bằng bếp ga mini mất mười tiếng.")
 		lines.append("Đến giao thừa, cả ba cùng gọi video về ba nhà, ba cái màn hình dựng vào cái ấm siêu tốc.")
 		if Game.flag("told_not_home"):
 			lines.append("Em gái giơ que pháo bông lên màn hình, châm, rồi để nó cháy hết trong im lặng cho bạn xem.")
 	else:
 		title = "Giao thừa trên đường"
+		scenes = [["phao_hoa", {}]]
 		lines.append("Bạn không về được. Đêm ba mươi, bạn vẫn bật app. Phố vắng, khách toàn người đi xem pháo hoa.")
 		lines.append("Mười hai giờ, bạn dừng xe trên một con phố gần Hồ Gươm. Pháo hoa nổ, ai cũng ngẩng lên. Bạn gọi video về nhà, nói to hơn tiếng pháo.")
 	if Game.s.rent_debt > 0:
@@ -261,4 +265,4 @@ static func ending() -> Dictionary:
 			branches += 1
 	var summary := "Bảy ngày: %d cuốc, kiếm %s, giúp %d người, %d khách quen, sao trung bình %.2f. Mở %d/6 câu chuyện ẩn." % [
 		Game.s.rides, Game.fmt_money(Game.s.earned_total), Game.s.helped, Game.s.regulars.size(), Game.stars(), branches]
-	return {"title": title, "lines": Story.fill_list(lines), "epilogue": Story.fill_list(epi), "summary": summary}
+	return {"title": title, "scenes": scenes, "lines": Story.fill_list(lines), "epilogue": Story.fill_list(epi), "summary": summary}

@@ -87,6 +87,8 @@ func place(p: Vector3, heading: Vector3) -> void:
 	position = Vector3(p.x, 0, p.z)
 	yaw = atan2(heading.x, heading.z)
 	speed = 0.0
+	if _lean_node:
+		_lean_node.rotation = Vector3(0, yaw, 0)      # đang tạm dừng vẫn phải quay đúng hướng
 
 func back_to_road(heading: Vector3 = Vector3.ZERO) -> void:
 	## Phím R: dựng xe lại giữa làn phải khi bị kẹt.

@@ -6,6 +6,7 @@ signal changed
 signal toast(text: String)
 signal phase_changed(day: int, phase: String)
 signal money_changed(delta: int, reason: String)
+signal message_in(msg: Dictionary)
 
 const DAY_LABELS := ["23 tháng Chạp", "24 tháng Chạp", "25 tháng Chạp", "26 tháng Chạp", "27 tháng Chạp",
 	"28 tháng Chạp", "29 tháng Chạp", "30 Tết"]
@@ -133,6 +134,10 @@ func add_money(v: int, reason: String) -> void:
 	s.money += v
 	if v > 0:
 		s.earned_total += v
+	s.tx = s.get("tx", [])
+	s.tx.append({"v": v, "why": reason, "day": s.day, "clock": clock_text(), "left": s.money})
+	if s.tx.size() > 40:
+		s.tx.pop_front()
 	money_changed.emit(v, reason)
 	changed.emit()
 
@@ -202,7 +207,7 @@ func pinned_tags() -> Dictionary:
 
 func add_message(from: String, text: String, app: String = "tin_nha") -> void:
 	s.messages.append({"from": from, "text": text, "day": s.day, "clock": clock_text(), "app": app, "read": false})
-	Sfx.play("msg", -8.0)
+	message_in.emit(s.messages[-1])
 	changed.emit()
 
 func log_history(text: String) -> void:
