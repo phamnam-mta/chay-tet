@@ -67,7 +67,7 @@ func run() -> void:
 	Chats.topic("son", "tre")
 	Game.add_message("Sơn", "Sao không gọi tao? Trễ ca, bị trừ 50 nghìn rồi.")
 	m.screens._thread = "Sơn"
-	m.screens.show_phone([], false, 1)
+	m.screens.show_phone(false, 1)
 	Game.add_money(-15000, "Vỉ trứng")
 	await shot(0.7)
 	m.screens.close()

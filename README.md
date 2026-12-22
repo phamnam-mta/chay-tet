@@ -65,6 +65,9 @@ Xem `assets/LICENSES.md`. Hình khối đều dựng bằng code; kết cấu CC
 - `-- --street-show=<thư mục>`: chụp hình các loại xe, người và bảng va chạm. Lời thoại đường phố nằm trong `scripts/story/content_street.gd`.
 - `godot --headless --fixed-fps 60 -- --drive-test`: đo cảm giác lái bằng phím mũi tên.
 
+## Bảng cuốc xe
+`scripts/story/ride_board.gd`: ba chỗ, cuốc nổ dần, có đếm ngược, để lâu thì tài xế khác nhận. Khách cốt truyện đặt trước nên không mất. Kiểm tra: `-- --board-test[=thư mục ảnh]`; đếm người trên phố: `--fixed-fps 10 -- --crowd-test`.
+
 ## Phố Tết
 `scripts/world/tet_decor.gd` bày đào, quất, mai, cờ, phướn, dây cờ, cổng chào; dày dần theo ngày, chạy tự do thì đủ cả. Mẫu cây ở `tet_plants.gd`. Xem hình: `-- --view-show=<thư mục> --part=3 --market --tet-day=7` (`--kind=0..2`: phố, đường lớn, ngõ).
 

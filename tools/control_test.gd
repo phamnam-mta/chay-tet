@@ -23,11 +23,17 @@ func drives(name: String) -> void:
 		key(ks[1], true)
 		await wait(0.5)
 		key(ks[0], false); key(ks[1], false)
+		var info := "đi %.1f m, xoay %.2f, tốc %.1f, đơ %.1f, cuốc %s, bảng %s, chọn %s, đỗ %s" % [m.bike.position.distance_to(p), m.bike.yaw - y, m.bike.speed, m.bike.frozen, m.director.state, m.screens.current, m.hud.choices_open(), str(map_at())]
+		if not (m.bike.position.distance_to(p) > 1.0 and absf(m.bike.yaw - y) > 0.1): print("   ", name, " phím ", ks, ": ", info)
 		res.append(m.bike.position.distance_to(p) > 1.0 and absf(m.bike.yaw - y) > 0.1)
 		await wait(0.2)
 	var good: bool = res[0] and res[1]
 	if not good: bad += 1
 	print("[%s] %s  (WASD %s, mũi tên %s; khóa lái %s, tự lái %s, đang gõ %s, tạm dừng %s)" % ["đạt" if good else "HỎNG", name, res[0], res[1], not m.bike.input_enabled, m.bike.autopilot_speed, Inputs.typing, get_tree().paused])
+
+func map_at() -> String:
+	var ne: Dictionary = m.map.nearest_edge(m.bike.position, false)
+	return "%s cách tim %.1f, tông %s" % [m.map.edges[ne.edge].name, ne.dist, str(m.streets._crash_cd)]
 
 func through_panels() -> void:
 	## Bấm qua mọi bảng đang mở như người chơi.

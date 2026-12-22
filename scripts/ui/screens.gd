@@ -17,7 +17,9 @@ signal closed
 
 var root: Control
 var current := ""
-var _offers: Array = []
+var board: RideBoard
+var _tab := 0
+var _cards: Array = []          # ba ô cuốc xe đang hiện
 var _story: Array = []            # [nhãn, Typer] đang chờ hiện dần
 var line_voice := ""                # giọng của người đang nói trong bảng kế tiếp (người va chạm, cảnh sát)
 var _who := ""
@@ -482,9 +484,9 @@ func show_intro() -> void:
 	_tell([intro], after)
 
 # ------------------------------------------------------------------ điện thoại
-func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
+func show_phone(can_end: bool, tab: int = 0) -> void:
 	current = "phone"
-	_offers = offers
+	_tab = tab
 	_can_end = can_end
 	if tab != 1:
 		_on_thread = ""
@@ -493,7 +495,7 @@ func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
-	var page: Control = [_app_rides, _app_msgs, _app_wallet, _shop_tab][tab].call(offers, can_end)
+	var page: Control = [_app_rides, _app_msgs, _app_wallet, _shop_tab][tab].call(can_end)
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(page)
 	if _on_thread != "":      # cuộn xuống tin mới nhất
@@ -506,7 +508,7 @@ func show_phone(offers: Array, can_end: bool, tab: int = 0) -> void:
 		var k: int = i
 		if k in [0, 3] and phone_back.is_valid():
 			continue
-		var nb := UIKit.button(names[i], func(): show_phone(offers, can_end, k), 17)
+		var nb := UIKit.button(names[i], func(): show_phone(can_end, k), 17)
 		nb.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nb.toggle_mode = true
 		nb.set_pressed_no_signal(i == tab)
@@ -530,7 +532,7 @@ func await_scroll(sc: ScrollContainer) -> void:
 	if is_instance_valid(sc):
 		sc.scroll_vertical = 100000
 
-func _app_rides(offers: Array, _can_end: bool) -> Control:
+func _app_rides(_can_end: bool) -> Control:
 	var rides := UIKit.vbox(12)
 	var sg := Game.surge()
 	if sg > 1.05:
@@ -539,19 +541,78 @@ func _app_rides(offers: Array, _can_end: bool) -> Control:
 		rides.add_child(UIKit.label("Biệt danh trên mạng: “%s” · chạy êm vài cuốc là người ta quên" % WildDirector.nick(), 17, UIKit.MUTED))
 	if WildDirector.locked():
 		rides.add_child(UIKit.label("Tài khoản XeNhanh đang tạm khóa. Vẫn có việc chở hàng trả tiền mặt%s." % (" và khách quen gọi thẳng" if not Game.s.regulars.is_empty() else ""), 18, UIKit.RED))
-	for o in offers:
-		var ob: Dictionary = o
-		var d: float = ob.pickup_pos.distance_to(ob.drop_pos) * 1.3
-		var txt := "%s%s  ·  %s\n%s → %s  ·  %.1f km" % [
-			ob.name, "  ★ khách quen" if Game.s.regulars.has(ob.get("char", "")) else "",
-			"miễn phí" if ob.get("free_ride", false) else Game.fmt_money(ob.fare),
-			ob.pickup_label, ob.drop_label, d * 2.2 / 1000.0]
-		if ob.get("message", "") != "":
-			txt += "\n" + ob.message
-		rides.add_child(UIKit.button(txt, func():
-			close()
-			offer_chosen.emit(ob), 19))
+	_cards = []
+	for i in RideBoard.SLOTS:
+		var c := UIKit.vbox(4)
+		_cards.append(c)
+		rides.add_child(c)
+		refresh_ride(i)
 	return rides
+
+func on_rides() -> bool:
+	return current == "phone" and _tab == 0 and is_open()
+
+func refresh_ride(i: int) -> void:
+	## Vẽ lại một ô cuốc xe; các ô khác đứng yên nên không bấm nhầm.
+	if not on_rides() or i >= _cards.size() or not is_instance_valid(_cards[i]):
+		return
+	var c: VBoxContainer = _cards[i]
+	for x in c.get_children():
+		c.remove_child(x)
+		x.queue_free()
+	var s: Dictionary = board.slots[i]
+	if s.o.is_empty():
+		var w := UIKit.label("", 17, UIKit.MUTED)
+		w.name = "cho"
+		w.custom_minimum_size = Vector2(0, 52)
+		w.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		c.add_child(w)
+		tick_rides()
+		return
+	var ob: Dictionary = s.o
+	var d: float = ob.pickup_pos.distance_to(ob.drop_pos) * 1.3
+	var txt := "%s%s  ·  %s  ·  cách bạn %d m\n%s → %s  ·  %.1f km" % [
+		ob.name, "  ★ khách quen" if Game.s.regulars.has(ob.get("char", "")) else "",
+		"miễn phí" if ob.get("free_ride", false) else Game.fmt_money(ob.fare), board.away(ob),
+		ob.pickup_label, ob.drop_label, d * 2.2 / 1000.0]
+	if ob.get("message", "") != "":
+		txt += "\n" + ob.message
+	c.add_child(UIKit.button(txt, func():
+		if s.o != ob:      # vừa bị người khác nhận mất
+			return
+		close()
+		offer_chosen.emit(ob), 19))
+	if s.life > 0.0:
+		var h := UIKit.hbox(10)
+		h.name = "dem"
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.max_value = s.life
+		bar.custom_minimum_size = Vector2(0, 8)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(bar)
+		h.add_child(UIKit.label("", 15, UIKit.MUTED))
+		c.add_child(h)
+	else:
+		c.add_child(UIKit.label("Khách đặt trước, đang đợi bạn", 15, UIKit.GOLD))
+	tick_rides()
+
+func tick_rides() -> void:
+	## Chạy đồng hồ đếm ngược trên các ô.
+	for i in _cards.size():
+		var c: Control = _cards[i]
+		if not is_instance_valid(c):
+			continue
+		var s: Dictionary = board.slots[i]
+		var w: Label = c.get_node_or_null("cho")
+		if w:
+			var dots := ".".repeat(1 + int(Time.get_ticks_msec() / 500.0) % 3)
+			w.text = s.gone if s.gone != "" and s.wait > 3.0 else ("Đang tìm khách quanh đây" + dots if i == 0 or board.idle_for == 0.0 else "")
+		var h: Control = c.get_node_or_null("dem")
+		if h:
+			h.get_child(0).value = s.left
+			h.get_child(1).text = "còn %d giây" % ceili(s.left)
 
 var _thread := ""                  # cuộc trò chuyện đang mở trong mục Tin nhắn
 var _on_thread := ""               # đang hiện trên màn hình
@@ -575,7 +636,7 @@ func refresh_thread(who: String) -> void:
 	## Có tin mới đúng lúc đang mở cuộc trò chuyện đó thì vẽ lại.
 	if current == "phone" and _on_thread == who:
 		_thread = who
-		show_phone(_offers, _can_end, 1)
+		show_phone(_can_end, 1)
 
 func _app_thread(box: VBoxContainer, who: String) -> void:
 	_on_thread = who
@@ -583,7 +644,7 @@ func _app_thread(box: VBoxContainer, who: String) -> void:
 	var h := UIKit.hbox(10)
 	h.add_child(UIKit.button("←", func():
 		_on_thread = ""
-		show_phone(_offers, _can_end, 1), 20))
+		show_phone(_can_end, 1), 20))
 	var hv := UIKit.vbox(0)
 	hv.add_child(UIKit.label(who, 22, UIKit.INK, true))
 	if key != "":
@@ -639,7 +700,7 @@ func _app_thread(box: VBoxContainer, who: String) -> void:
 	var why := AI.why_not()
 	box.add_child(UIKit.label("%s trả lời bằng AI" % who if why == "" else "%s: đang dùng câu soạn sẵn" % why, 14, UIKit.MUTED))
 
-func _app_msgs(offers: Array, can_end: bool) -> Control:
+func _app_msgs(can_end: bool) -> Control:
 	var box := UIKit.vbox(10)
 	var names: Array = []          # mới nhất lên đầu
 	var last := {}
@@ -666,13 +727,13 @@ func _app_msgs(offers: Array, can_end: bool) -> Control:
 		var m: Dictionary = last.get(n, {"clock": "", "text": "Chưa nhắn gì"})
 		var b := UIKit.button("%s%s   %s\n%s%s" % [n, "  ● %d mới" % unread[n] if unread.has(n) else "", m.clock, "Bạn: " if m.get("me", false) else "", m.text.left(52) + ("…" if m.text.length() > 52 else "")], func():
 			_thread = who
-			show_phone(offers, can_end, 1), 18)
+			show_phone(can_end, 1), 18)
 		if unread.has(n):
 			b.add_theme_color_override("font_color", UIKit.GOLD)
 		box.add_child(b)
 	return box
 
-func _app_wallet(_offers2: Array, _can_end: bool) -> Control:
+func _app_wallet(_can_end: bool) -> Control:
 	var w := UIKit.vbox(8)
 	w.add_child(UIKit.label("Số dư", 16, UIKit.MUTED))
 	w.add_child(UIKit.label(Game.fmt_money(Game.s.money), 44, UIKit.GREEN if Game.s.money >= 0 else UIKit.RED, true))
@@ -811,16 +872,19 @@ func show_pause() -> void:
 	mr.add_child(mus)
 	v.add_child(mr)
 	var voice_cb := CheckButton.new()
-	voice_cb.text = "Giọng đọc (khách và chỉ đường)"
+	voice_cb.text = "Giọng khách và người trên phố"
 	voice_cb.button_pressed = Voice.npc_enabled
-	voice_cb.toggled.connect(func(on):
-		Voice.npc_enabled = on
-		Voice.nav_enabled = on)
+	voice_cb.toggled.connect(func(on): Voice.set_on("npc_enabled", on))
 	v.add_child(voice_cb)
+	var nav_cb := CheckButton.new()
+	nav_cb.text = "Giọng chỉ đường (rẽ trái, rẽ phải)"
+	nav_cb.button_pressed = Voice.nav_enabled
+	nav_cb.toggled.connect(func(on): Voice.set_on("nav_enabled", on))
+	v.add_child(nav_cb)
 	var narr_cb := CheckButton.new()
 	narr_cb.text = "Giọng dẫn chuyện"
 	narr_cb.button_pressed = Voice.narr_enabled
-	narr_cb.toggled.connect(func(on): Voice.narr_enabled = on)
+	narr_cb.toggled.connect(func(on): Voice.set_on("narr_enabled", on))
 	v.add_child(narr_cb)
 	var tr := UIKit.hbox(12)
 	tr.add_child(UIKit.label("Tốc độ chữ", 19))
@@ -934,10 +998,10 @@ func show_ending(e: Dictionary, cb: Callable) -> void:
 	v.add_child(eb)
 	_tell(told, [eb], sc)
 
-func _shop_tab(offers: Array, can_end: bool) -> Control:
+func _shop_tab(can_end: bool) -> Control:
 	var box := UIKit.vbox(8)
 	box.name = "Mua sắm"
-	var again := func(): show_phone(offers, can_end, 3)
+	var again := func(): show_phone(can_end, 3)
 	for it in Week.SHOP:
 		var item: Dictionary = it
 		var price: int = Game.ticket_price() if item.id == "ve" else int(item.price)

@@ -78,7 +78,7 @@ func _rise(l: int) -> void:
 		Game.s.lock_until = _abs() + LOCK_MIN
 		Game.s.wild = 50.0
 		_msg(ContentWild.LOCK[0], ContentWild.LOCK[1])
-		m.offers = []
+		m.board.clear()
 
 static func _abs() -> float:
 	return float(Game.s.day) * 1440.0 + float(Game.s.clock)
@@ -187,7 +187,7 @@ func tick(delta: float) -> void:
 	m.street.fear = level()
 	if locked() and _abs() >= float(Game.s.lock_until):
 		Game.s.erase("lock_until")
-		m.offers = []
+		m.board.clear()
 		Game.add_message(ContentWild.UNLOCK[0], ContentWild.UNLOCK[1])
 	# khách nhận ra tên thì hủy
 	if _cancel_t > 0.0 and m.director.state == "to_pickup":

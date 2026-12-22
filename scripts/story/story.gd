@@ -118,24 +118,32 @@ func _last_day(e: Dictionary) -> int:
 
 func make_offers(from: Vector3, n: int = 3) -> Array:
 	var offers: Array = []
-	var seen := {}
-	var lock := WildDirector.locked()
-	for e in available_encounters():
-		if lock and not Game.s.regulars.has(e.char):      # bị khóa: chỉ khách quen gọi thẳng
-			continue
-		if offers.size() >= 2:
+	while offers.size() < n:
+		var o := next_offer(from, offers)
+		if o.is_empty():
 			break
-		if seen.has(e.char):
-			continue
-		seen[e.char] = true
-		offers.append(_offer_from_encounter(e))
-	if lock or Game.s.money < 60000:
-		var k := rng.randi()
-		for i in (3 if lock else 1):
-			offers.append(make_from(ContentWild.JOBS[(k + i) % ContentWild.JOBS.size()], from))
-	while offers.size() < n and not lock:
-		offers.append(make_guest(from))
+		offers.append(o)
 	return offers
+
+func next_offer(from: Vector3, have: Array) -> Dictionary:
+	## Cuốc kế tiếp, khi trên bảng đã có những cuốc `have`: khách cốt truyện trước, rồi việc chở hàng, rồi khách vãng lai.
+	var lock := WildDirector.locked()
+	if have.filter(func(o): return o.get("story", false)).size() < 2:
+		for e in available_encounters():
+			if lock and not Game.s.regulars.has(e.char):      # bị khóa: chỉ khách quen gọi thẳng
+				continue
+			if not have.any(func(o): return o.char == e.char):
+				return _offer_from_encounter(e)
+	var kinds := have.map(func(o): return o.get("archetype", ""))
+	if lock or (Game.s.money < 60000 and not have.any(func(o): return o.get("cargo", false))):
+		var jobs: Array = ContentWild.JOBS.filter(func(a): return not a.id in kinds)
+		return {} if jobs.is_empty() else make_from(jobs[rng.randi() % jobs.size()], from)
+	var g := make_guest(from)
+	for i in 4:
+		if not (g.archetype in kinds or have.any(func(o): return o.name == g.name)):
+			break
+		g = make_guest(from)
+	return g
 
 func _offer_from_encounter(e: Dictionary) -> Dictionary:
 	var ch: Dictionary = _chars.get(e.char, {})

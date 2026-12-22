@@ -70,7 +70,7 @@ func run() -> void:
 	for i in 14:
 		m.wild._hit_cd = 0.0
 		m.wild.hit("person")
-	m.offers = Story.make_offers(m.bike.position, 3)
+	m.board.fill()
 	m._open_phone()
 	await wait(0.6)
 	await snap("bi_khoa")

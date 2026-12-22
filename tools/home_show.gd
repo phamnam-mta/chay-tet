@@ -55,16 +55,17 @@ func _one_old() -> void:
 	_press(0)
 	await _shot("ngoai_duong", 20)
 	Game.add_money(45000, "Cuốc xe")
-	m._ping_t = 0.0
+	m.board.clear()
+	m.board.slots[0].wait = 0.0
 	await _shot("tien_vao", 30)
 
 func _two() -> void:
 	n = 20
 	m.homelife.flush()
 	m.screens.close()
-	m.offers = Story.make_offers(m.bike.position, 3)
+	m.board.fill()
 	for t in 4:
-		m.screens.show_phone(m.offers, true, t)
+		m.screens.show_phone(true, t)
 		m._menu_pause(true)
 		await _shot("dt%d" % t)
 	m.screens.close()
@@ -161,7 +162,7 @@ func _five() -> void:
 	await _shot("dt")
 	for w in ["Chủ trọ", Game.s.mom.capitalize()]:
 		m.screens._thread = w
-		m.screens.show_phone([], false, 1)
+		m.screens.show_phone(false, 1)
 		await _shot("chat")
 		var k: String = Chats.key(w)
 		m.homelife.reply(k, Chats.options(k)[0])

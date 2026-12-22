@@ -3,7 +3,9 @@ extends Node
 ## (tạo bằng tools/make_voices.py). Câu không có tệp (lời AI tự nghĩ) thì trên web gọi lớp JS (giọng Claude khi chạy trong
 ## trang artifact, hoặc giọng tiếng Việt của trình duyệt); bản cài dùng TTS của hệ điều hành.
 
-var nav_enabled := true
+const CFG := "user://settings.cfg"
+
+var nav_enabled := false         # chỉ đường: mặc định chỉ hiện mũi tên, ai cần thì bật trong Tạm dừng
 var npc_enabled := true
 var _vi_voice := ""
 var _web := false
@@ -32,7 +34,21 @@ func _play_clip(p: AudioStreamPlayer, path: String) -> bool:
 	p.play()
 	return true
 
+func set_on(what: String, on: bool) -> void:
+	## Bật tắt một loại giọng và nhớ cho lần mở sau.
+	set(what, on)
+	if not on and what == "nav_enabled":
+		_nav_player.stop()
+	var c := ConfigFile.new()
+	c.load(CFG)
+	c.set_value("voice", what, on)
+	c.save(CFG)
+
 func _ready() -> void:
+	var c := ConfigFile.new()
+	if c.load(CFG) == OK:
+		for k in ["nav_enabled", "npc_enabled", "narr_enabled"]:
+			set(k, bool(c.get_value("voice", k, get(k))))
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_player = AudioStreamPlayer.new()
 	_player.volume_db = 3.0

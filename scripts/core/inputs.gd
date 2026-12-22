@@ -43,9 +43,18 @@ var arrows_mode := false
 var choice_open := false
 var typing := false
 
-func _process(_d: float) -> void:
-	if choice_open or typing:
+var _held := 0.0
+
+func _process(d: float) -> void:
+	if typing:
 		return
+	if choice_open:
+		# giữ mũi tên lên hoặc xuống lâu là đang muốn lái, không phải đang chọn câu
+		_held = _held + d if Input.is_action_pressed("arrow_up") or Input.is_action_pressed("arrow_down") else 0.0
+		if _held > 0.4:
+			arrows_mode = true
+		return
+	_held = 0.0
 	for a in ["arrow_up", "arrow_down", "arrow_left", "arrow_right"]:
 		if Input.is_action_pressed(a):
 			arrows_mode = true

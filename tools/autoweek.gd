@@ -94,6 +94,7 @@ func _process(d: float) -> void:
 		m.hud._pick(rng.randi() % m.hud._choices.size() if rng.randf() < 0.9 else -1); return
 	match m.director.state:
 		"idle":
+			m.board.fill()
 			m._open_phone()
 		"to_pickup":
 			if human and not m.director.ride.has("_went"):

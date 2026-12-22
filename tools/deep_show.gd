@@ -26,7 +26,7 @@ func run() -> void:
 		await snap(id)
 	m.stage.close(); m.screens.close()
 	for x in ContentDeep.news(): Game.add_message(x[0], x[1])
-	m.screens.show_phone([], false, 1)
+	m.screens.show_phone(false, 1)
 	await snap("z_tin")
 	m._show_ending()
 	await snap("z_ket")

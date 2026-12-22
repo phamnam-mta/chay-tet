@@ -9,6 +9,7 @@ signal yielded(ent: Dictionary)
 const R_MIN := 38.0
 const R_MAX := 120.0
 const DESPAWN := 150.0
+const MAX_CROSS := 2          # cùng lúc nhiều nhất chừng này người đang sang hoặc chờ sang đường
 
 var map: CityMap
 var city: CityBuilder
@@ -109,7 +110,7 @@ func spawn(kind: String, state: String, pos: Vector3, to: Vector3, speed: float)
 
 func want_count() -> int:
 	var h: float = fmod(Game.s.clock / 60.0, 24.0)
-	return 4 if h >= 22.0 or h < 6.0 else int(13 * Gfx.q("crowd"))
+	return 3 if h >= 22.0 or h < 6.0 else int(7 * minf(Gfx.q("crowd"), 1.2))
 
 func _try_spawn() -> void:
 	# ưu tiên phía trước mặt người chơi
@@ -133,14 +134,16 @@ func _try_spawn() -> void:
 	var half: float = CityMap.WIDTH[ed.kind] * 0.5
 	var walk: float = half + CityMap.SIDEWALK[ed.kind] * 0.45
 	var x := rng.randf()
-	if ed.kind == CityMap.Kind.ALLEY or x < 0.42:
+	if ed.kind == CityMap.Kind.ALLEY or x < 0.68:
 		# đi dọc vỉa hè
 		var along := dir * (1.0 if rng.randf() < 0.5 else -1.0)
 		var room: float = (1.0 - ne.t if along.dot(dir) > 0.0 else ne.t) * ed.len - 10.0
 		if room > 8.0:
 			var k: String = ["nguoi", "nguoi", "sinhvien", "bacu", "ganhhang"][rng.randi() % 5]
 			spawn(k, "walk", ne.point + right * walk, ne.point + right * walk + along * min(room, 60.0), rng.randf_range(0.7, 1.3))
-	elif x < 0.90:
+	elif x < 0.93:
+		if ents.filter(func(e): return e.state in ["wait", "cross"]).size() >= MAX_CROSS:
+			return
 		var k: String = ["nguoi", "nguoi", "sinhvien", "bacu", "ganhhang", "cho"][rng.randi() % 6]
 		var sp: float = {"nguoi": 1.4, "sinhvien": 1.3, "bacu": 0.95, "ganhhang": 1.05, "cho": 3.6}[k]
 		var e := spawn(k, "wait", ne.point + right * walk, ne.point - right * walk, sp)

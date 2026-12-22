@@ -200,7 +200,7 @@ func _phone() -> void:
 		m.stage.set_me({"pose": "stand", "anim": "stand"})
 		_enter()
 		_free()
-	m.screens.show_phone([], false, 1)
+	m.screens.show_phone(false, 1)
 	m._menu_pause(true)
 
 func _cook() -> void:

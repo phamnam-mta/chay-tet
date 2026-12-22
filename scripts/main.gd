@@ -23,9 +23,7 @@ var homelife: HomeDirector
 var feed: PhoneFeed
 
 var playing := false
-var offers: Array = []
-var _offers_clock := -999.0
-var _ping_t := 20.0
+var board: RideBoard
 var _last_node := -1
 var _wrong_edge := -1
 var _phase_money := 0
@@ -127,6 +125,11 @@ func _ready() -> void:
 	add_child(stage)
 	screens = Screens.new()
 	add_child(screens)
+	board = RideBoard.new()
+	board.m = self
+	add_child(board)
+	screens.board = board
+	board.changed.connect(screens.refresh_ride)
 	feed = PhoneFeed.new()
 	add_child(feed)
 	var wallet := Wallet.new()
@@ -253,6 +256,22 @@ func _ready() -> void:
 		add_child(ct)
 		ct.run()
 		return
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--board-test"):
+			_start_playing()
+			var bt: Node = load("res://tools/board_test.gd").new()
+			bt.m = self
+			if a.contains("="): bt.dir = a.split("=")[1]
+			add_child(bt)
+			bt.run()
+			return
+	if "--crowd-test" in OS.get_cmdline_user_args():
+		_start_playing()
+		var ct: Node = load("res://tools/crowd_test.gd").new()
+		ct.m = self
+		add_child(ct)
+		ct.run()
+		return
 	if "--drive-test" in OS.get_cmdline_user_args():
 		_start_playing()
 		var dt: Node = load("res://tools/drive_test.gd").new()
@@ -297,7 +316,7 @@ func _connect() -> void:
 	hud.chat_submitted.connect(_on_chat_submitted)
 	hud.chat_cancelled.connect(_end_chat)
 	director.ride_finished.connect(_on_ride_finished)
-	director.state_changed.connect(func(_s): offers = [])
+	director.state_changed.connect(func(_s): board.clear())
 	screens.new_game_requested.connect(_on_new_game)
 	screens.continue_requested.connect(_on_continue)
 	screens.free_requested.connect(_on_free)
@@ -322,7 +341,7 @@ func _connect() -> void:
 func _accept(o: Dictionary) -> void:
 	## Lưu đúng lúc nhận cuốc. Tắt máy giữa đường thì lần sau đón lại khách này.
 	director.accept(o)
-	offers = []
+	board.clear()
 	_note_place()
 	Game.s.resume = var_to_str(o)
 	Game.save()
@@ -528,7 +547,7 @@ func _start_playing() -> void:
 	playing = true
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides
-	offers = []
+	board.clear()
 	_apply_time()
 	police.place_for_phase(Game.s.day, Game.s.phase)
 	street.clear()
@@ -593,10 +612,7 @@ func _open_phone() -> void:
 	if director.state != "idle":
 		hud.toast("Đang có cuốc: %s" % director.ride.get("name", ""))
 		return
-	if offers.is_empty() or Game.s.clock - _offers_clock > 25.0:
-		offers = Story.make_offers(bike.position, 3)
-		_offers_clock = Game.s.clock
-	screens.show_phone(offers, not Game.s.get("free", false))
+	screens.show_phone(not Game.s.get("free", false))
 	_menu_pause(true)
 
 func _toggle_big_map() -> void:
@@ -725,7 +741,7 @@ func _start_night() -> void:
 	Game.s.clock = max(Game.s.clock, 24 * 60 + 15)
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides
-	offers = []
+	board.clear()
 	Game.s.phase_from = [_phase_money, _phase_rides]
 	_scene("")
 	hud.toast("Ca đêm: giá cao hơn, tới 4 giờ sáng")
@@ -878,7 +894,7 @@ func _next_phase() -> void:
 			cam.snap()
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides
-	offers = []
+	board.clear()
 	wild.new_phase()
 	if Game.count("idle_phases") >= 2:      # mải rong chơi: có người đang tìm mình
 		var wait_ := Story.available_encounters()
@@ -994,16 +1010,8 @@ func _process(delta: float) -> void:
 	if Game.s.clock >= Game.phase_end() and director.state == "idle" and not screens.is_open():
 		_end_phase()
 		return
-	# điện thoại kêu khi có cuốc mới
 	if director.state == "idle":
-		_ping_t -= delta
-		if _ping_t <= 0.0:
-			_ping_t = 35.0
-			offers = Story.make_offers(bike.position, 3)
-			_offers_clock = Game.s.clock
-			if not offers.is_empty():
-				var o: Dictionary = offers[0]
-				feed.push("cuoc", "XeNhanh · có %d cuốc mới" % offers.size(), "%s, %s → %s. Nhấn P để nhận" % ["miễn phí" if o.get("free_ride", false) else Game.fmt_money(o.fare), o.pickup_label, o.drop_label])
+		board.tick(delta)
 	if hud.debug_label.visible:
 		hud.debug_label.text = "fps %d · xe %d · khối %d · điểm %.0f · %s" % [Engine.get_frames_per_second(), traffic.vehicles.size(), city.chunks.size(), director.score_now(), str(director.components())]
 
