@@ -12,6 +12,7 @@ miniquad = "0.4.11"
 fontdue = "0.9"
 serde_json = { version = "1", features = ["preserve_order"] }
 indexmap = "2"
+nanomp3 = "0.2.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 png = "0.17"

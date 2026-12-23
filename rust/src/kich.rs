@@ -32,7 +32,8 @@ impl Host for Bridge {
             "js" => js(&st(0)),
             "rng" => { let mut x = a[0].int() as u64 | 1; x ^= x << 13; x ^= x >> 7; x ^= x << 17; V::I(x as i64) } "rng01" => V::F(((a[0].int() as u64).wrapping_mul(0x2545F4914F6CDD1D) >> 32) as f64 / 4294967296.0),
             "a_play" => { s.next += 1; let id = s.next; s.cmds.push(Cmd::Play { id, path: st(0), db: f(1), pitch: f(2) }); V::I(id) } "a_stop" => { s.cmds.push(Cmd::Stop(a[0].int())); V::Nil } "a_vol" => { s.cmds.push(Cmd::Vol(a[0].int(), f(1))); V::Nil } "a_bus" => V::F(s.bus as f64), "a_setbus" => { s.bus = f(0); s.cmds.push(Cmd::Bus(f(0))); V::Nil }
-            "a_len" => { let p = st(0); if let Some(l) = s.len.get(&*fname(&p)) { V::F(*l as f64) } else if p.starts_with("sfx:") { V::F(0.6) } else { V::F(if p.contains("music") { 32.0 } else { 0.0 }) } }
+            "a_len" => { let p = st(0); if let Some(l) = s.len.get(&*fname(&p)) { V::F(*l as f64) } else if p.starts_with("sfx:") || p.contains("music") { V::F(crate::am::len_of(&p)) } else { V::F(0.0) } }
+            "a_warm" => { crate::am::warm(&st(0)); V::Nil } "web_ev" => crate::store::event().map(|t| V::from_json(&serde_json::from_str(&t).unwrap_or_default())).unwrap_or(V::Nil),
             "res_has" => { let p = st(0); V::B(s.len.contains_key(&fname(&p)) || p.contains("/sfx/")) }
             "http" => V::I(crate::store::post(&st(0), &st(1))), "http_get" => crate::store::reply(a[0].int()).map(|t| V::s(&t)).unwrap_or(V::Nil),
             "b64" => { let d = st(0); V::s(&b64(d.as_bytes())) } "unb64" => { let t = st(0); let mut o = vec![]; let (mut b, mut n) = (0u32, 0); for c in t.bytes() { if let Some(i) = B64.iter().position(|x| *x == c) { b = b << 6 | i as u32; n += 6; if n >= 8 { n -= 8; o.push((b >> n) as u8); b &= (1 << n) - 1; } } } V::s(&String::from_utf8_lossy(&o)) }

@@ -38,6 +38,8 @@ var _bot := false
 var loader: Loader
 
 func _ready() -> void:
+	Sys.a_warm("narr00")
+	if OS.has_feature("web"): JavaScriptBridge.get_interface("window").ctHide = func(_a): _go_away()
 	loader = Loader.new()
 	add_child(loader)
 	map = CityMap.new()
@@ -208,6 +210,7 @@ func on_wheelie(sec: float, dist: float, best: bool) -> void:
 func _accept(o: Dictionary) -> void:
 	## Lưu đúng lúc nhận cuốc. Tắt máy giữa đường thì lần sau đón lại khách này.
 	director.accept(o)
+	Sys.a_warm(Voice.voice_key(o.get("char", "guest"), o))
 	board.clear()
 	_note_place()
 	Game.s.resume = var_to_str(o)
@@ -737,6 +740,7 @@ func _apply_time() -> void:
 	Sfx.set_rain(sky.rain_amount)
 
 func _process(delta: float) -> void:
+	JavaScriptBridge.poll()
 	if bike == null or hud == null:
 		return
 	_apply_time()

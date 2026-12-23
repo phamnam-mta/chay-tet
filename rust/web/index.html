@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><title>Chạy Tết</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="Trò chơi 3D lái xe ôm ở Hà Nội những ngày giáp Tết: nhận cuốc trên điện thoại, chở khách theo GPS qua phố ống, dây điện, biển hiệu, và trò chuyện với người ngồi sau. Trò chơi tự sự lái xe, mô phỏng xe máy, nhịp chậm, có nhiều kết thúc. A driving and conversation game about a motorbike taxi driver.">
 <style>html,body{margin:0;height:100%;background:#0f0c0b;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;outline:none}
-#t{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#ffce54;font:700 48px system-ui,sans-serif}#t small{display:block;font:400 16px system-ui,sans-serif;color:#cbbfae;margin-top:8px}</style></head>
-<body><div id="t">Chạy Tết<small id="p">đang tải…</small></div><canvas id="glcanvas" tabindex="1"></canvas>
-<script src="gl.js"></script><script src="chay.js"></script></body></html>
+#t{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;background:#0f0c0b;color:#cbbfae;font:400 16px/1.5 system-ui,sans-serif}#t a{color:#ffce54}
+#t h1{margin:0;color:#ffce54;font-size:56px;line-height:1}#t p{margin:0;max-width:560px}#bar{width:min(420px,80vw);height:6px;border-radius:3px;background:#ffffff1c;overflow:hidden}#bar div{height:100%;width:0;background:#ffce54;transition:width .2s}</style></head>
+<body><div id="t"><h1>Chạy Tết</h1><p>Lái xe ôm và trò chuyện, bảy ngày cuối năm ở Hà Nội. Dành cho người từ 18 tuổi, chơi bằng bàn phím trên máy tính.</p><div id="bar"><div></div></div><p id="p">Đang tải…</p></div><canvas id="glcanvas" tabindex="1"></canvas>
+<script src="prompt.js"></script><script src="ai.js"></script><script>window.CT_SIZE = 0;</script><script src="gl.js"></script><script src="chay.js"></script></body></html>

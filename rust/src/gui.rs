@@ -70,7 +70,7 @@ pub fn min_w(o: &O) -> f32 {
     let k = kind(o).c; let c = o.v2(s!(custom_minimum_size)).x;
     let m = match k {
         C::Label | C::Rich => if wrap(o, k) || o.b(s!(clip_text)) || o.i(s!(text_overrun_behavior)) != 0 { 1.0 } else { tlines(o, k, 0.0).iter().map(|l| l.w).fold(0.0, f32::max).ceil() },
-        C::Button | C::Check | C::Option => { let s = sk(o, bclass(k), "normal"); let t = if wrap(o, k) || o.b(s!(clip_text)) || o.i(s!(text_overrun_behavior)) != 0 { 0.0 } else { tlines(o, k, 0.0).iter().map(|l| l.w).fold(0.0, f32::max).ceil() }; s.m.x + s.m.z + t + match k { C::Check => 64.0, C::Option => 26.0, _ => 0.0 } }
+        C::Button | C::Check | C::Option => { if k == C::Option { let i = o.i(s!(selected)); let t = o.g(s!(_items)).list().get(i.max(0) as usize).cloned(); if let (Some(t), true) = (t, i >= 0) { o.set(s!(text), t); } } let s = sk(o, bclass(k), "normal"); let t = if wrap(o, k) || o.b(s!(clip_text)) || o.i(s!(text_overrun_behavior)) != 0 { 0.0 } else { tlines(o, k, 0.0).iter().map(|l| l.w).fold(0.0, f32::max).ceil() }; s.m.x + s.m.z + t + match k { C::Check => 64.0, C::Option => 26.0, _ => 0.0 } }
         C::Line => 96.0, C::Area => 60.0, C::Prog => { let s = sk(o, "ProgressBar", "background"); s.m.x + s.m.z } C::Slide => 24.0, C::HSep | C::VSep => 4.0,
         C::PanelBox => { let s = sk(o, "PanelContainer", "panel"); s.m.x + s.m.z + kids(o).iter().map(min_w).fold(0.0, f32::max) } C::Margin => con(o, "margin_left", 0.0) + con(o, "margin_right", 0.0) + kids(o).iter().map(min_w).fold(0.0, f32::max),
         C::VBox | C::Center => kids(o).iter().map(min_w).fold(0.0, f32::max), C::HBox => { let q = kids(o); q.iter().map(min_w).sum::<f32>() + sep(o) * (q.len().max(1) - 1) as f32 }
@@ -275,7 +275,12 @@ impl Gui {
     fn open(t: &[O]) -> Option<O> { fn f(o: &O) -> Option<O> { if !vis(o) { return None; } if kind(o).c == C::Option && o.b(s!(_open)) { return Some(o.clone()); } o.kids().iter().find_map(f) } t.iter().rev().find_map(f) }
     fn focusable(o: &O, out: &mut Vec<O>) { if !vis(o) { return; } if kind(o).ctl && o.i(s!(focus_mode)) == 2 && !o.b(s!(disabled)) { out.push(o.clone()); } for c in o.kids() { Self::focusable(&c, out); } }
     /// chữ gõ vào ô nhập
-    pub fn char(k: &mut Kich, c: char) -> bool { let Some(o) = k.gui.edit.clone().filter(|o| !o.dead.get() && k.view.at("focus").obj().is_some_and(|f| Rc::ptr_eq(f, o))) else { return false }; if c.is_control() { return true; } Self::ins(k, &o, &c.to_string()); true }
+    pub fn char(k: &mut Kich, c: char) -> bool { let Some(o) = k.gui.edit.clone().filter(|o| !o.dead.get() && k.view.at("focus").obj().is_some_and(|f| Rc::ptr_eq(f, o))) else { return false }; if c.is_control() { return true; }
+        if cfg!(target_os = "linux") && c.is_ascii_alphabetic() { // bỏ dấu kiểu Telex cho từ ngay trước con trỏ
+            let t: Vec<char> = ltext(&o).chars().collect(); let i = k.gui.caret.min(t.len()); let mut a = i; while a > 0 && t[a - 1].is_alphabetic() { a -= 1; }
+            let old: String = t[a..i].iter().collect(); let new = crate::telex::add(&old, c); if new != format!("{old}{c}") { let q: String = t[..a].iter().copied().chain(new.chars()).chain(t[i..].iter().copied()).collect(); k.gui.caret = a + new.chars().count(); k.gui.blink = 0.0; o.set(s!(text), V::s(&q)); k.vm.call(&V::Sig(o.clone(), sy("text_changed")), "emit", vec![V::s(&q)]); return true; }
+        }
+        Self::ins(k, &o, &c.to_string()); true }
     fn ins(k: &mut Kich, o: &O, s: &str) { let t: Vec<char> = ltext(o).chars().collect(); let i = k.gui.caret.min(t.len()); let mx = o.i(s!(max_length)); let mut n: Vec<char> = t[..i].to_vec(); let mut j = i; for c in s.chars().filter(|c| !c.is_control() || *c == '\n') { if mx > 0 && n.len() + t.len() - i >= mx as usize { break; } n.push(c); j += 1; } n.extend(&t[i..]); k.gui.caret = j; k.gui.blink = 0.0; let q: String = n.into_iter().collect(); o.set(s!(text), V::s(&q)); k.vm.call(&V::Sig(o.clone(), sy("text_changed")), "emit", vec![V::s(&q)]); }
     /// phím bấm: 1 đã nhận
     pub fn key(k: &mut Kich, code: i64) -> bool {

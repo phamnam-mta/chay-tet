@@ -3,14 +3,18 @@ use std::sync::Mutex;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum S { Bump, Scrape, Crash, Coin, Tick, Good, Horn }
-pub struct Mix { pub rpm: f32, pub thr: f32, pub speed: f32, pub horn: bool, pub on: bool, pub vol: f32, pub walk: bool, pub skid: f32, pub pump: bool, pub night: f32,
+/// một tiếng thu sẵn đang phát
+pub struct Clip { pub id: i64, pub s: std::sync::Arc<crate::am::Pcm>, pub at: f64, pub pitch: f32, pub vol: f32, pub to: f32, pub looped: bool, pub talk: bool, pub end: bool }
+pub struct Mix { pub clips: Vec<Clip>, duck: f32, pub rpm: f32, pub thr: f32, pub speed: f32, pub horn: bool, pub on: bool, pub vol: f32, pub walk: bool, pub skid: f32, pub pump: bool, pub night: f32,
     r: f32, t: f32, sp: f32, ph: f32, lp: [f32; 8], seed: u32, shots: Vec<(S, f32, f32)>, hv: f32, far: f32, far_p: f32, clock: f64, ev: f32 }
-pub static MIX: Mutex<Mix> = Mutex::new(Mix { rpm: 0.0, thr: 0.0, speed: 0.0, horn: false, on: false, vol: 0.8, walk: false, skid: 0.0, pump: false, night: 0.0, r: 0.0, t: 0.0, sp: 0.0, ph: 0.0, lp: [0.0; 8], seed: 7, shots: vec![], hv: 0.0, far: 3.0, far_p: 0.0, clock: 0.0, ev: 0.0 });
+pub static MIX: Mutex<Mix> = Mutex::new(Mix { clips: vec![], duck: 0.0, rpm: 0.0, thr: 0.0, speed: 0.0, horn: false, on: false, vol: 0.8, walk: false, skid: 0.0, pump: false, night: 0.0, r: 0.0, t: 0.0, sp: 0.0, ph: 0.0, lp: [0.0; 8], seed: 7, shots: vec![], hv: 0.0, far: 3.0, far_p: 0.0, clock: 0.0, ev: 0.0 });
 pub fn play(s: S, v: f32) { if let Ok(mut m) = MIX.lock() { if m.shots.len() < 12 { m.shots.push((s, 0.0, v)); } } }
 
 impl Mix {
     fn n(&mut self) -> f32 { self.seed ^= self.seed << 13; self.seed ^= self.seed >> 17; self.seed ^= self.seed << 5; self.seed as f32 / u32::MAX as f32 * 2.0 - 1.0 }
     fn low(&mut self, i: usize, x: f32, k: f32) -> f32 { self.lp[i] += (x - self.lp[i]) * k; self.lp[i] }
+    /// vừa có tiếng va chạm tổng hợp
+    pub fn busy(&self) -> bool { self.shots.iter().any(|s| s.1 < 0.3 && matches!(s.0, S::Bump | S::Scrape | S::Crash)) }
     pub fn fill(&mut self, out: &mut [f32], ch: usize, sr: f32) {
         let dt = 1.0 / sr; let tau = std::f32::consts::TAU;
         for f in out.chunks_mut(ch) {
@@ -62,9 +66,17 @@ impl Mix {
                 o += x * v; self.shots[i].1 += dt;
                 if t > len { self.shots.swap_remove(i); } else { i += 1; }
             }
-            let o = (o * self.vol * 1.5).tanh();
+            // có người nói thì tiếng máy, tiếng phố nhường bớt
+            let mut c = 0.0; let mut talk = false; let kv = 40.0 * dt;
+            for q in &mut self.clips {
+                let i = q.at as usize; let d = &q.s.d; if i + 1 >= d.len() { if q.looped && !q.end && d.len() > 1 { q.at = 0.0; } else { q.end = true; q.vol = 0.0; } continue; }
+                let f = (q.at - i as f64) as f32; q.vol += ((if q.end { 0.0 } else { q.to }) - q.vol) * kv; c += (d[i] + (d[i + 1] - d[i]) * f) * q.vol; talk |= q.talk && !q.end; q.at += (q.s.sr * q.pitch * dt) as f64;
+            }
+            self.duck += ((if talk { 1.0 } else { 0.0 }) - self.duck) * if talk { 8.0 } else { 2.0 } * dt;
+            let o = ((o * 1.2 * (1.0 - self.duck * 0.55) + c) * self.vol).tanh();
             for q in f { *q = o; }
         }
+        self.clips.retain(|q| !(q.end && q.vol < 0.002));
     }
 }
 #[cfg(not(target_arch = "wasm32"))]

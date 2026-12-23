@@ -219,9 +219,19 @@ func set_fullscreen(on: bool) -> void: Sys.set_full(on)
 func can_plus() -> bool: return true
 func pin() -> void: Sys.gfx_pin()
 func scale_pct() -> int: return Sys.gfx_scale()
+func _ready() -> void:
+	var c := ConfigFile.new()
+	if c.load(CFG) == OK and c.has_section_key("gfx", "bac"):
+		level = int(c.get_value("gfx", "bac", 1))
+		Sys.gfx(level)
+		Sys.gfx_pin()
 func set_level(l: int) -> bool:
 	level = l
 	Sys.gfx(l)
+	var c := ConfigFile.new()
+	c.load(CFG)
+	c.set_value("gfx", "bac", l)
+	c.save(CFG)
 	return true
 func q(_k): return 1.0
 var _sh := {}

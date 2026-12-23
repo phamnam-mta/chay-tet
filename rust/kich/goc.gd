@@ -743,10 +743,26 @@ func has_section_key(s, k) -> bool: return _d.has(s) and _d[s].has(k)
 #== JavaScriptBridge_
 func eval(c: String, _g := false): return Sys.js(c)
 func create_callback(f): return f
-func get_interface(_n): return JsWin.new()
+var win = null
+func get_interface(_n):
+	if win == null: win = JsWin.new()
+	return win
+func poll() -> void:
+	## Việc trang web gửi vào: ["ai", số, chữ] hoặc ["hide"].
+	while true:
+		var e = Sys.web_ev()
+		if e == null: return
+		if win == null: continue
+		if e[0] == "ai" and win.ctAIReply != null: win.ctAIReply.call([e[1], e[2]])
+		elif e[0] == "hide" and win.ctHide != null: win.ctHide.call([null])
 #== JsWin
 var ctAIReply = null
 var ctHide = null
+#== JSON_
+var data = null
+func parse(t: String) -> int:
+	data = JSON.parse_string(t)
+	return OK if data != null else 43
 #== RegEx_
 var pat := ""
 func _init(p := "") -> void: pat = p

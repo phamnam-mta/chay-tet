@@ -4,7 +4,8 @@ mod gd;
 mod md5;
 mod node;
 mod gui; mod kich; mod san; mod am; mod canh; mod kho;
-mod city; mod game; mod gfx; mod hud; mod kit; mod map; mod pack; mod sim; mod snd; mod store; mod tex; mod ui; mod world;
+mod city; mod game; mod gfx; mod hud; mod kit; mod map; mod pack; mod sim; mod snd; mod store;
+mod telex; mod tex; mod ui; mod world;
 use miniquad::*;
 
 struct Stage { g: Option<game::Game>, load: game::Loader }

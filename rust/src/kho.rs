@@ -41,6 +41,8 @@ pub fn get(n: &str) -> Option<Cow<'static, [u8]>> { Some(Cow::Borrowed(match n {
     "canh/vai.jpg" => include_bytes!("../data/canh/vai.jpg"),
     "canh/via.jpg" => include_bytes!("../data/canh/via.jpg"),
     "canh/voi.jpg" => include_bytes!("../data/canh/voi.jpg"),
+    "tieng/music.mp3" => include_bytes!("../data/tieng/music.mp3"),
+    "tieng/street.wav" => include_bytes!("../data/tieng/street.wav"),
     _ => return None }))
 }
 #[cfg(target_arch = "wasm32")]

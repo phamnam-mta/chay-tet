@@ -500,6 +500,7 @@ impl Vm {
             V::Ty(t) => { let (t, s) = (nm(*t), nm(n)); match (&*t, &*s) {
                 ("Sys", s) => { let h = self.host.clone(); let r = h.borrow_mut().sys(s, &a); r }
                 ("JSON", "stringify") => Ok(V::s(&a[0].json().to_string())), ("JSON", "parse_string") => Ok(serde_json::from_str::<serde_json::Value>(&a[0].str()).map(|j| V::from_json(&j)).unwrap_or(V::Nil)),
+                ("RegEx" | "JSON", "new") => { let c = match self.g(&format!("{t}_")) { V::Cl(c) => c, _ => return Err(format!("thiếu {t}_")) }; Ok(self.make(c, vec![])) }
                 ("RegEx", "create_from_string") => { let c = match self.g("RegEx_") { V::Cl(c) => c, _ => return Err("thiếu RegEx_".into()) }; Ok(self.make(c, a)) } ("Color", "from_hsv") => Ok(V::C(Vec4::ONE)),
                 (t, s) => crate::node::tcall(t, s, &a).ok_or_else(|| format!("{t} không có {s}")) } }
             V::V3(v) => { let q = a.first(); let b = q.map(|x| x.v3()).unwrap_or_default(); Ok(match &*nm(n) { "length" => v.length().into(), "length_squared" => v.length_squared().into(), "distance_to" => v.distance(b).into(), "distance_squared_to" => v.distance_squared(b).into(), "normalized" => v.normalize_or_zero().into(), "dot" => v.dot(b).into(), "cross" => v.cross(b).into(), "lerp" => v.lerp(b, a[1].f32()).into(), "abs" => v.abs().into(), s => return crate::node::mcall(&o, s, &a).ok_or_else(|| format!("Vector3 không có {s}")) }) }

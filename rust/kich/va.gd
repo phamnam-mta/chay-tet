@@ -172,6 +172,7 @@ func _loop(path: String): return _tieng("sfx:" + path.get_file())
 func _tieng(p: String):
 	var s := AudioStream.new()
 	s.path = p
+	s.len = Sys.a_len(p)
 	return s
 func _make_noise(a, _b = 0, _c = 0, l = false, _e = false): return _tieng("sfx:mua" if l else "sfx:xoang")
 func _make_horn(): return _tieng("sfx:coi")
