@@ -11,7 +11,7 @@ use std::rc::Rc;
 pub enum Cmd { Place(Vec3, f32), Shake(f32), Snap, CamMode, Stun(usize, f32, bool), Knock(usize), Jam(usize, usize), JamEnd, HonkPeople, Gfx(i64), GfxPin, Full(bool), Quit, OpenUrl(String), Ribbon(Vec<Vec3>), Play { id: i64, path: String, db: f32, pitch: f32 }, Stop(i64), Vol(i64, f32), Bus(f32) }
 /// những thứ kịch bản hỏi và phần vẽ, phần xe cập nhật mỗi khung hình
 pub struct Shared {
-    pub cmds: Vec<Cmd>, pub map: Rc<Map>, pub args: Vec<String>, pub t0: f64, pub t: f32, pub braking: bool, pub ready: f32, pub load: HashMap<usize, usize>, pub honk: (String, Vec3), pub files: HashMap<String, String>, pub mem: bool,
+    pub cmds: Vec<Cmd>, pub map: std::sync::Arc<Map>, pub args: Vec<String>, pub t0: f64, pub t: f32, pub braking: bool, pub ready: f32, pub load: HashMap<usize, usize>, pub honk: (String, Vec3), pub files: HashMap<String, String>, pub mem: bool,
     pub bus: f32, pub next: i64, pub real: f32, pub scale: i64, pub full: bool, pub clip: String, pub cam: Option<(Mat4, Vec2)>, pub web: bool, pub now: f64, pub len: Rc<HashMap<String, f32>>,
 }
 pub struct Bridge { pub sh: Rc<RefCell<Shared>>, rx: HashMap<String, regex_lite::Regex> }
@@ -58,7 +58,7 @@ fn js(c: &str) -> V { crate::store::js(c).map(|t| V::from_json(&serde_json::from
 #[cfg(not(target_arch = "wasm32"))]
 fn js(_: &str) -> V { V::Nil }
 impl Shared {
-    pub fn new(map: Rc<Map>) -> Shared { let now = crate::store::now(); Shared { cmds: vec![], map, args: vec![], t0: now, t: 0.0, braking: false, ready: 1.0, load: HashMap::new(), honk: (String::new(), Vec3::ZERO), files: HashMap::new(), mem: false, bus: 0.0, next: 0, real: 0.016, scale: 100, full: false, clip: String::new(), cam: None, web: cfg!(target_arch = "wasm32"), now, len: Rc::new(crate::am::lengths()) } }
+    pub fn new(map: std::sync::Arc<Map>) -> Shared { let now = crate::store::now(); Shared { cmds: vec![], map, args: vec![], t0: now, t: 0.0, braking: false, ready: 1.0, load: HashMap::new(), honk: (String::new(), Vec3::ZERO), files: HashMap::new(), mem: false, bus: 0.0, next: 0, real: 0.016, scale: 100, full: false, clip: String::new(), cam: None, web: cfg!(target_arch = "wasm32"), now, len: Rc::new(crate::am::lengths()) } }
     fn file(&mut self, p: &str) -> Option<String> { if !self.files.contains_key(p) { let t = if self.mem { String::new() } else { crate::store::get(&fname(p)) }; self.files.insert(p.into(), t); } self.files.get(p).filter(|t| !t.is_empty()).cloned() }
 }
 
@@ -82,6 +82,7 @@ impl Kich {
         for a in &autos { vm.call(&root, "add_child", vec![a.clone()]); }
         let (tree, input, view, engine) = (vm.g("SceneTree"), vm.g("Input"), vm.g("Viewport"), vm.g("Engine"));
         let mut k = Kich { vm, sh, root: root.obj().unwrap().clone(), m: V::Nil, tree, input, view, engine, gui: Default::default(), frames: 0, autos };
+        let t = k.vm.g("UIKit"); let t = k.vm.call(&t, "init_theme", vec![]); crate::gui::set_theme(&t);
         k.boot(); Ok(k)
     }
     fn boot(&mut self) {
@@ -119,13 +120,14 @@ impl Kich {
         }
         self.vm.flush(); false
     }
+    pub fn held(&self, c: i64) -> bool { if let V::D(d) = self.input.at("keys") { d.borrow().contains_key(&Key::I(c)) } else { false } }
     pub fn release(&mut self) { if let V::D(d) = self.input.at("keys") { d.borrow_mut().clear(); } }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     pub fn k(args: &str) -> Kich {
-        let mut s = Shared::new(Rc::new(Map::load(include_str!("../data/city.json")))); s.mem = true; s.args = args.split(' ').map(|x| x.to_string()).collect();
+        let mut s = Shared::new(std::sync::Arc::new(Map::load(include_str!("../data/city.json")))); s.mem = true; s.args = args.split(' ').map(|x| x.to_string()).collect();
         Kich::new(Rc::new(RefCell::new(s))).unwrap()
     }
     #[test] fn tuan() {

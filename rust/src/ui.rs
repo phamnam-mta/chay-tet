@@ -3,77 +3,68 @@ use crate::gfx::{Gfx, UiV};
 use glam::*;
 use std::collections::HashMap;
 
-const A: usize = 1024;
+pub const A: usize = 2048;
 #[derive(Clone, Copy)]
 struct G { uv: [f32; 4], w: f32, h: f32, ox: f32, oy: f32, adv: f32 }
-pub struct Ui { fonts: Vec<fontdue::Font>, g: HashMap<(char, u8, u16), G>, img: Vec<u8>, x: usize, y: usize, row: usize, dirty: bool, pub v: Vec<UiV>, pub s: f32, pub w: f32, pub h: f32 }
-pub const REG: u8 = 0;
-pub const SEMI: u8 = 1;
-pub const BOLD: u8 = 2;
-
-pub fn c(h: u32, a: f32) -> [u8; 4] { [(h >> 16) as u8, (h >> 8) as u8, h as u8, (a.clamp(0.0, 1.0) * 255.0) as u8] }
+/// Tọa độ vào là đơn vị màn hình 1920×1080, `s` là số điểm ảnh mỗi đơn vị.
+pub struct Ui { fonts: Vec<fontdue::Font>, g: HashMap<(char, u8, u16), G>, adv: HashMap<(char, u8, u16), f32>, img: Vec<u8>, x: usize, y: usize, row: usize, dirty: (usize, usize), pub epoch: u32, pub v: Vec<UiV>, pub s: f32, clips: Vec<[f32; 4]>, pub cut: Vec<(usize, Option<[f32; 4]>)>, off: bool }
+fn c8(c: Vec4) -> [u8; 4] { let c = c.clamp(Vec4::ZERO, Vec4::ONE) * 255.0 + 0.5; [c.x as u8, c.y as u8, c.z as u8, c.w as u8] }
 
 impl Ui {
     pub fn new() -> Ui {
         let f = |b: &[u8]| fontdue::Font::from_bytes(b, fontdue::FontSettings { scale: 40.0, ..Default::default() }).unwrap();
-        Ui { fonts: vec![f(include_bytes!("../../assets/fonts/BeVietnamPro-Regular.ttf")), f(include_bytes!("../../assets/fonts/BeVietnamPro-SemiBold.ttf")), f(include_bytes!("../../assets/fonts/BeVietnamPro-Bold.ttf"))], g: HashMap::new(), img: vec![0; A * A * 4], x: 1, y: 1, row: 0, dirty: true, v: vec![], s: 1.0, w: 1280.0, h: 720.0 }
+        Ui { fonts: vec![f(include_bytes!("../../assets/fonts/BeVietnamPro-Regular.ttf")), f(include_bytes!("../../assets/fonts/BeVietnamPro-SemiBold.ttf")), f(include_bytes!("../../assets/fonts/BeVietnamPro-Bold.ttf")), f(include_bytes!("../../assets/fonts/DejaVuSymbols.ttf"))], g: HashMap::new(), adv: HashMap::new(), img: vec![0; A * A], x: 1, y: 1, row: 0, dirty: (0, A), epoch: 0, v: vec![], s: 1.0, clips: vec![], cut: vec![], off: false }
     }
-    pub fn new_empty() -> Ui { Ui { fonts: vec![], g: HashMap::new(), img: vec![], x: 0, y: 0, row: 0, dirty: false, v: vec![], s: 1.0, w: 1.0, h: 1.0 } }
-    pub fn begin(&mut self, w: f32, h: f32) { self.v.clear(); self.s = (h / 720.0).min(w / 960.0).max(0.6); self.w = w / self.s; self.h = h / self.s; }
+    pub fn start(&mut self) { self.v.clear(); self.clips.clear(); self.cut.clear(); self.cut.push((0, None)); }
     pub fn end(&mut self, g: &mut Gfx, w: i32, h: i32) {
-        if self.dirty { if g.font == 0 { g.font = Gfx::tex_rgba(A as i32, A as i32, &self.img, false, false); } else { g.update_font(A as i32, A as i32, &self.img); } self.dirty = false; }
-        g.draw_ui(w, h, &self.v);
+        if g.font == 0 { g.font = Gfx::tex_r8(A as i32, A as i32, &self.img); } else if self.dirty.0 < self.dirty.1 { g.update_font(A as i32, self.dirty.0 as i32, &self.img[self.dirty.0 * A..self.dirty.1 * A]); } self.dirty = (A, 0);
+        g.draw_ui(w, h, &self.v, &self.cut);
     }
+    fn px(&self, px: f32) -> u16 { (px * self.s).round().max(6.0) as u16 }
+    fn pick(&self, ch: char, f: u8) -> u8 { if self.fonts[f as usize].lookup_glyph_index(ch) == 0 && self.fonts[3].lookup_glyph_index(ch) != 0 { 3 } else { f } }
+    pub fn adv(&mut self, ch: char, f: u8, px: f32) -> f32 { let q = self.px(px); let a = if let Some(a) = self.adv.get(&(ch, f, q)) { *a } else { let k = self.pick(ch, f); let a = self.fonts[k as usize].metrics(ch, q as f32).advance_width; self.adv.insert((ch, f, q), a); a }; a / self.s }
     fn glyph(&mut self, ch: char, f: u8, px: u16) -> G {
         if let Some(g) = self.g.get(&(ch, f, px)) { return *g; }
-        let (m, b) = self.fonts[f as usize].rasterize(ch, px as f32);
+        let k = self.pick(ch, f); let (m, b) = self.fonts[k as usize].rasterize(ch, px as f32);
         if self.x + m.width + 2 > A { self.x = 1; self.y += self.row + 2; self.row = 0; }
-        if self.y + m.height + 2 > A { self.g.clear(); self.img.fill(0); self.x = 1; self.y = 1; self.row = 0; }
-        for j in 0..m.height { for i in 0..m.width { let k = ((self.y + j) * A + self.x + i) * 4; self.img[k..k + 4].fill(b[j * m.width + i]); } }
-        let a = A as f32;
+        if self.y + m.height + 2 > A { self.g.clear(); self.img.fill(0); self.x = 1; self.y = 1; self.row = 0; self.epoch += 1; self.dirty = (0, A); }
+        for j in 0..m.height { let k = (self.y + j) * A + self.x; self.img[k..k + m.width].copy_from_slice(&b[j * m.width..(j + 1) * m.width]); }
+        self.dirty = (self.dirty.0.min(self.y), self.dirty.1.max(self.y + m.height)); let a = A as f32;
         let g = G { uv: [self.x as f32 / a, self.y as f32 / a, (self.x + m.width) as f32 / a, (self.y + m.height) as f32 / a], w: m.width as f32, h: m.height as f32, ox: m.xmin as f32, oy: m.ymin as f32 + m.height as f32, adv: m.advance_width };
-        self.x += m.width + 2; self.row = self.row.max(m.height); self.dirty = true;
-        self.g.insert((ch, f, px), g);
-        g
+        self.x += m.width + 2; self.row = self.row.max(m.height); self.g.insert((ch, f, px), g); g
     }
     fn quad(&mut self, p: [Vec2; 4], uv: [[f32; 2]; 4], c: [u8; 4], r: [f32; 4]) { for i in [0, 1, 2, 0, 2, 3] { self.v.push(UiV { p: p[i].into(), uv: uv[i], c, r }); } }
-    fn shape(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, c: [u8; 4], blur: f32) {
-        let s = self.s;
-        let e = 1.0 + blur * s;
-        let (cx, cy, hw, hh) = ((x + w * 0.5) * s, (y + h * 0.5) * s, w * 0.5 * s, h * 0.5 * s);
-        let q = |a: f32, b: f32| (vec2(cx + a * (hw + e), cy + b * (hh + e)), [a * (hw + e), b * (hh + e)]);
-        let v = [q(-1., -1.), q(1., -1.), q(1., 1.), q(-1., 1.)];
-        self.quad([v[0].0, v[1].0, v[2].0, v[3].0], [v[0].1, v[1].1, v[2].1, v[3].1], c, [hw, hh, (r * s).min(hw).min(hh), if blur > 0.0 { blur * s + 2.0 } else { 0.0 }]);
+    fn shape(&mut self, p: Vec2, z: Vec2, r: f32, c: Vec4, kind: f32) {
+        if c.w <= 0.002 { return; } let s = self.s; let e = 1.0; let h = z * 0.5 * s; let m = p * s + h; let q = |a: f32, b: f32| { let d = vec2(a * (h.x + e), b * (h.y + e)); (m + d, [d.x, d.y]) };
+        let v = [q(-1., -1.), q(1., -1.), q(1., 1.), q(-1., 1.)]; self.quad([v[0].0, v[1].0, v[2].0, v[3].0], [v[0].1, v[1].1, v[2].1, v[3].1], c8(c), [h.x, h.y, (r * s).min(h.x).min(h.y), kind]);
     }
-    pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, c: [u8; 4]) { self.shape(x, y, w, h, r, c, 0.0); }
-    pub fn shadow(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, a: f32) { self.shape(x, y + 3.0, w, h, r, [0, 0, 0, (a * 255.0) as u8], 16.0); }
-    pub fn dot(&mut self, p: Vec2, r: f32, c: [u8; 4]) { self.rect(p.x - r, p.y - r, r * 2.0, r * 2.0, r, c); }
-    pub fn line(&mut self, a: Vec2, b: Vec2, t: f32, c: [u8; 4]) {
-        let d = (b - a).normalize_or_zero(); let n = vec2(-d.y, d.x);
-        let (l, s) = ((b - a).length() * 0.5, self.s);
-        let (e, m) = (1.0 / s, (a + b) * 0.5);
-        let q = |u: f32, v: f32| ((m + d * u * (l + t * 0.5 + e) + n * v * (t * 0.5 + e)) * s, [u * (l + t * 0.5 + e) * s, v * (t * 0.5 + e) * s]);
-        let v = [q(-1., -1.), q(1., -1.), q(1., 1.), q(-1., 1.)];
-        self.quad([v[0].0, v[1].0, v[2].0, v[3].0], [v[0].1, v[1].1, v[2].1, v[3].1], c, [(l + t * 0.5) * s, t * 0.5 * s, t * 0.5 * s, 0.0]);
+    pub fn fill(&mut self, p: Vec2, z: Vec2, r: f32, c: Vec4) { self.shape(p, z, r, c, 0.0); }
+    pub fn ring(&mut self, p: Vec2, z: Vec2, r: f32, b: f32, c: Vec4) { self.shape(p, z, r, c, -(b * self.s).max(1.0)); }
+    pub fn glow(&mut self, p: Vec2, z: Vec2, r: f32, c: Vec4, soft: f32) { self.shape(p, z, r, c, soft * self.s + 2.0); }
+    pub fn seg(&mut self, a: Vec2, b: Vec2, t: f32, c: Vec4) {
+        let d = (b - a).normalize_or(Vec2::X); let n = vec2(-d.y, d.x); let s = self.s; let t = (t * s).max(1.0); let (l, e, m) = ((b - a).length() * 0.5 * s, 1.0, (a + b) * 0.5 * s); let (hx, hy) = (l + if t > 2.5 { t * 0.25 } else { 0.0 }, t * 0.5);
+        let q = |u: f32, v: f32| { let (x, y) = (u * (hx + e), v * (hy + e)); (m + d * x + n * y, [x, y]) }; let v = [q(-1., -1.), q(1., -1.), q(1., 1.), q(-1., 1.)]; self.quad([v[0].0, v[1].0, v[2].0, v[3].0], [v[0].1, v[1].1, v[2].1, v[3].1], c8(c), [hx, hy, 0.0, 0.0]);
     }
-    pub fn tri(&mut self, a: Vec2, b: Vec2, d: Vec2, c: [u8; 4]) { let s = self.s; for p in [a, b, d] { self.v.push(UiV { p: (p * s).into(), uv: [0.0, 0.0], c, r: [99.0, 99.0, 0.0, 0.0] }); } }
-    pub fn width(&mut self, t: &str, f: u8, px: f32) -> f32 { let q = (px * self.s).round().max(6.0) as u16; t.chars().map(|c| self.glyph(c, f, q).adv).sum::<f32>() / self.s }
-    /// căn: 0 trái, 0.5 giữa, 1 phải; y là đường chân chữ
-    pub fn text(&mut self, t: &str, x: f32, y: f32, f: u8, px: f32, c: [u8; 4], al: f32) -> f32 {
-        let q = (px * self.s).round().max(6.0) as u16;
-        let w = self.width(t, f, px);
-        let mut cx = ((x - w * al) * self.s).round();
-        let cy = (y * self.s).round();
-        for ch in t.chars() {
-            let g = self.glyph(ch, f, q);
-            if g.w > 0.0 { let (x0, y0) = (cx + g.ox, cy - g.oy); let [a, b, d, e] = g.uv; self.quad([vec2(x0, y0), vec2(x0 + g.w, y0), vec2(x0 + g.w, y0 + g.h), vec2(x0, y0 + g.h)], [[a, b], [d, b], [d, e], [a, e]], c, [0.0, 0.0, 0.0, 1.0]); }
-            cx += g.adv;
-        }
-        w
+    /// đa giác bất kỳ, cắt tai; mép có một nét mảnh cho đỡ răng cưa
+    pub fn poly(&mut self, q: &[Vec2], c: Vec4) {
+        if q.len() < 3 { return; } let ar: f32 = (0..q.len()).map(|i| q[i].perp_dot(q[(i + 1) % q.len()])).sum(); let mut id: Vec<usize> = if ar >= 0.0 { (0..q.len()).collect() } else { (0..q.len()).rev().collect() }; let col = c8(c); let s = self.s; let mut left = q.len() * 3;
+        while id.len() > 2 && left > 0 { left -= 1; let n = id.len(); let mut cut = None; for i in 0..n { let (a, b, d) = (q[id[(i + n - 1) % n]], q[id[i]], q[id[(i + 1) % n]]); if (b - a).perp_dot(d - b) < -1e-4 { continue; } if n > 3 && id.iter().any(|k| { let p = q[*k]; p != a && p != b && p != d && (b - a).perp_dot(p - a) > 0.0 && (d - b).perp_dot(p - b) > 0.0 && (a - d).perp_dot(p - d) > 0.0 }) { continue; } cut = Some((i, a, b, d)); break; }
+            let Some((i, a, b, d)) = cut else { break }; for p in [a, b, d] { self.v.push(UiV { p: (p * s).into(), uv: [0.0, 0.0], c: col, r: [99.0, 99.0, 0.0, 0.0] }); } id.remove(i); }
+        if c.w > 0.98 { for i in 0..q.len() { self.seg(q[i], q[(i + 1) % q.len()], 1.0 / s, c); } }
     }
-    /// chữ có viền tối mờ để đọc được trên nền phố
-    pub fn text_s(&mut self, t: &str, x: f32, y: f32, f: u8, px: f32, c: [u8; 4], al: f32) -> f32 { let k = [0, 0, 0, (c[3] as f32 * 0.55) as u8]; for (a, b) in [(1.2, 1.4), (-0.8, 0.8), (0.0, 2.2)] { self.text(t, x + a, y + b, f, px, k, al); } self.text(t, x, y, f, px, c, al) }
-    pub fn wrap(&mut self, t: &str, f: u8, px: f32, w: f32) -> Vec<String> { let mut o = vec![]; let mut l = String::new(); for q in t.split(' ') { let n = if l.is_empty() { q.to_string() } else { format!("{l} {q}") }; if self.width(&n, f, px) > w && !l.is_empty() { o.push(std::mem::replace(&mut l, q.into())); } else { l = n; } } o.push(l); o }
+    /// chữ từ chân chữ `p`; trả về hoành độ cuối
+    pub fn glyphs(&mut self, t: &[(char, u8)], p: Vec2, px: f32, c: Vec4) -> f32 {
+        let q = self.px(px); let mut x = p.x * self.s; let y = (p.y * self.s).round(); let col = c8(c);
+        for (ch, f) in t { if *ch == ' ' { x += self.adv(' ', *f, px) * self.s; continue; } let g = self.glyph(*ch, *f, q); if g.w > 0.0 { let (x0, y0) = ((x + g.ox).round(), y - g.oy); let [a, b, d, e] = g.uv; self.quad([vec2(x0, y0), vec2(x0 + g.w, y0), vec2(x0 + g.w, y0 + g.h), vec2(x0, y0 + g.h)], [[a, b], [d, b], [d, e], [a, e]], col, [0.0, 0.0, 0.0, 1.0]); } x += g.adv; }
+        x / self.s
+    }
+    pub fn text(&mut self, t: &str, p: Vec2, f: u8, px: f32, c: Vec4, al: f32) { let g: Vec<(char, u8)> = t.chars().map(|x| (x, f)).collect(); let w: f32 = g.iter().map(|x| self.adv(x.0, x.1, px)).sum(); self.glyphs(&g, p - vec2(w * al, 0.0), px, c); }
+    pub fn push_clip(&mut self, p: Vec2, z: Vec2) { let s = self.s; let mut r = [p.x * s, p.y * s, (p.x + z.x) * s, (p.y + z.y) * s]; if let Some(q) = self.clips.last() { r = [r[0].max(q[0]), r[1].max(q[1]), r[2].min(q[2]), r[3].min(q[3])]; } self.clips.push(r); self.note(); }
+    pub fn pop_clip(&mut self) { self.clips.pop(); self.note(); }
+    fn note(&mut self) { if self.off { return; } let n = self.v.len(); let c = self.clips.last().copied(); if let Some(l) = self.cut.last_mut() { if l.0 == n { l.1 = c; return; } } self.cut.push((n, c)); }
+    pub fn mark(&mut self) { self.off = true; }
+    pub fn unmark(&mut self) { self.off = false; }
+    pub fn warp(&mut self, from: usize, c: Vec2, sc: Vec2, ro: f32) { let c = c * self.s; let (s, k) = ro.sin_cos(); for q in &mut self.v[from..] { let d = (Vec2::from(q.p) - c) * sc; q.p = (c + vec2(d.x * k - d.y * s, d.x * s + d.y * k)).into(); } }
 }
 
 /// Bảng ảnh biển hiệu 2048×2048: 4 cột, 16 hàng

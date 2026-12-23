@@ -25,3 +25,11 @@ panic = "abort"
 
 [profile.dev]
 opt-level = 2
+
+# dựng nhanh khi đang sửa: cargo build --profile nhanh
+[profile.nhanh]
+inherits = "release"
+opt-level = 2
+lto = "off"
+codegen-units = 16
+incremental = true

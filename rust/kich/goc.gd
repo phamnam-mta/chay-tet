@@ -306,7 +306,8 @@ var rotation := 0.0
 var scale := Vector2(1, 1)
 func hide() -> void: visible = false
 func show() -> void: visible = true
-func queue_redraw() -> void: pass
+var _rd := true
+func queue_redraw() -> void: _rd = true
 func is_visible_in_tree() -> bool:
 	var n = self
 	while n:
@@ -445,7 +446,7 @@ var text_overrun_behavior := 0
 var max_lines_visible := -1
 var uppercase := false
 var _i_ = _set0()
-func _set0(): mouse_filter = 2; return null
+func _set0(): mouse_filter = 2; size_flags_vertical = 4; return null
 #== RichTextLabel
 extends Label
 var bbcode_enabled := false

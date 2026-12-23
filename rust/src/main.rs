@@ -14,8 +14,10 @@ impl EventHandler for Stage {
         if let Some(g) = &mut self.g { g.frame(); }
         else if let Some(g) = self.load.step() { self.g = Some(g); }
     }
-    fn key_down_event(&mut self, k: KeyCode, _m: KeyMods, rep: bool) { if !rep { if let Some(g) = &mut self.g { g.key(k, true); } } }
-    fn key_up_event(&mut self, k: KeyCode, _m: KeyMods) { if let Some(g) = &mut self.g { g.key(k, false); } }
+    fn key_down_event(&mut self, k: KeyCode, _m: KeyMods, rep: bool) { if let Some(g) = &mut self.g { g.key(k, true, rep); } }
+    fn char_event(&mut self, c: char, _m: KeyMods, _r: bool) { if let Some(g) = &mut self.g { g.char(c); } }
+    fn mouse_wheel_event(&mut self, x: f32, y: f32) { if let Some(g) = &mut self.g { g.wheel(x, y); } }
+    fn key_up_event(&mut self, k: KeyCode, _m: KeyMods) { if let Some(g) = &mut self.g { g.key(k, false, false); } }
     fn mouse_motion_event(&mut self, x: f32, y: f32) { if let Some(g) = &mut self.g { g.mouse(x, y); } }
     fn mouse_button_down_event(&mut self, b: MouseButton, x: f32, y: f32) { if let Some(g) = &mut self.g { g.click(b, x, y, true); } }
     fn mouse_button_up_event(&mut self, b: MouseButton, x: f32, y: f32) { if let Some(g) = &mut self.g { g.click(b, x, y, false); } }
@@ -24,7 +26,7 @@ impl EventHandler for Stage {
 #[test]
 fn pack_same() { let m = map::Map::load(include_str!("../data/city.json")); let a = pack::write(&city::build(&m, 81)); let b = pack::write(&pack::read(&a)); assert!(a == b && a.len() > 1000); }
 fn main() {
-    let shot = std::env::var("CT_SHOT").is_ok();
+    let shot = std::env::var("CT_SHOT").is_ok() || std::env::var("CT_PIC").is_ok();
     let conf = conf::Conf {
         window_title: "Chạy Tết".into(), window_width: if shot { 1600 } else { 1280 }, window_height: if shot { 900 } else { 720 }, high_dpi: true, fullscreen: !shot && std::env::args().any(|a| a == "--toan-man-hinh"),
         platform: conf::Platform { webgl_version: conf::WebGLVersion::WebGL2, ..Default::default() }, ..Default::default()

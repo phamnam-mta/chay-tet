@@ -75,6 +75,7 @@ func _ready() -> void:
 	hud.minimap.gps = gps
 	hud.minimap.traffic = traffic
 	hud.mirror.visible = false
+	hud.speed_label.modulate.a = 0.0
 	director = RideDirector.new()
 	director.map = map
 	director.bike = bike
@@ -195,6 +196,12 @@ func _connect() -> void:
 		_end_chat()
 		screens.show_crisis()
 		_menu_pause(true))
+
+func on_wheelie(sec: float, dist: float, best: bool) -> void:
+	if dist < 8.0: return
+	hud.toast("Bốc đầu %d m, %.1f giây%s" % [roundi(dist), sec, " · kỷ lục mới!" if best and dist > 25.0 else ""])
+	if director.state in ["riding", "detour"]: director.on_crash(0.25)
+	if police.near_post(): police.pull("speed")
 
 func _accept(o: Dictionary) -> void:
 	## Lưu đúng lúc nhận cuốc. Tắt máy giữa đường thì lần sau đón lại khách này.
@@ -662,7 +669,7 @@ func _next_phase() -> void:
 			if night and Game.count("nights") == 3:
 				Game.add_message("Đạt", "Ba đêm rồi mày không ngủ. Thêm đêm nữa là ngã đấy, tao nói thật.")
 			var gas: int = clampi(Game.s.money, 0, 40000)
-			if gas > 0:
+			if gas > 0 and _bot:
 				Game.add_money(-gas, "Đổ xăng")
 			_place_at("phongtro")
 			await _load(Game.day_label())

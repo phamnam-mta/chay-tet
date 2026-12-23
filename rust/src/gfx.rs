@@ -194,7 +194,8 @@ impl Gfx {
         }
     }
     pub fn set_sign(&mut self, w: i32, h: i32, d: &[u8]) { self.sign = Self::tex_rgba(w, h, d, true, true); unsafe { glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4.0); } }
-    pub fn update_font(&self, w: i32, h: i32, d: &[u8]) { unsafe { glBindTexture(GL_TEXTURE_2D, self.font); glTexImage2D(GL_TEXTURE_2D, 0, 0x8058, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, d.as_ptr() as *const _); } }
+    pub fn tex_r8(w: i32, h: i32, d: &[u8]) -> u32 { unsafe { let mut t = 0; glGenTextures(1, &mut t); glBindTexture(GL_TEXTURE_2D, t); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexImage2D(GL_TEXTURE_2D, 0, 0x8229, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, d.as_ptr() as *const _); for (k, v) in [(GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)] { glTexParameteri(GL_TEXTURE_2D, k, v as _); } t } }
+    pub fn update_font(&self, w: i32, y: i32, d: &[u8]) { unsafe { glBindTexture(GL_TEXTURE_2D, self.font); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, w, d.len() as i32 / w, GL_RED, GL_UNSIGNED_BYTE, d.as_ptr() as *const _); } }
 
     pub fn mesh(&self, m: &Mesh) -> GMesh {
         if m.i.is_empty() { return GMesh::default(); }
@@ -347,7 +348,8 @@ impl Gfx {
             glBindVertexArray(0);
         }
     }
-    pub fn draw_ui(&mut self, w: i32, h: i32, v: &[UiV]) {
+    pub fn clear(&mut self, w: i32, h: i32, c: Vec3) { unsafe { glBindFramebuffer(GL_FRAMEBUFFER, self.screen_fbo); glViewport(0, 0, w, h); glClearColor(c.x, c.y, c.z, 1.0); glClear(GL_COLOR_BUFFER_BIT); } }
+    pub fn draw_ui(&mut self, w: i32, h: i32, v: &[UiV], cut: &[(usize, Option<[f32; 4]>)]) {
         if v.is_empty() { return; }
         unsafe {
             glBindFramebuffer(GL_FRAMEBUFFER, self.screen_fbo); glViewport(0, 0, w, h);
@@ -356,8 +358,10 @@ impl Gfx {
             glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, self.font);
             glBindVertexArray(self.ui_vao); glBindBuffer(GL_ARRAY_BUFFER, self.ui_vbo);
             glBufferData(GL_ARRAY_BUFFER, (v.len() * 36) as _, v.as_ptr() as *const _, GL_STREAM_DRAW);
-            glDrawArrays(GL_TRIANGLES, 0, v.len() as i32);
-            glDisable(GL_BLEND); glBindVertexArray(0);
+            for (i, (a, r)) in cut.iter().enumerate() { let e = cut.get(i + 1).map(|c| c.0).unwrap_or(v.len()); if e <= *a { continue; }
+                if let Some(r) = r { let (x0, y0, x1, y1) = (r[0].floor(), r[1].floor(), r[2].ceil(), r[3].ceil()); if x1 <= x0 || y1 <= y0 { continue; } glEnable(GL_SCISSOR_TEST); glScissor(x0 as i32, h - y1 as i32, (x1 - x0) as i32, (y1 - y0) as i32); } else { glDisable(GL_SCISSOR_TEST); }
+                glDrawArrays(GL_TRIANGLES, *a as i32, (e - a) as i32); }
+            glDisable(GL_SCISSOR_TEST); glDisable(GL_BLEND); glBindVertexArray(0);
         }
     }
     pub fn shot(&self, w: i32, h: i32) -> Vec<u8> { let mut d = vec![0u8; (w * h * 4) as usize]; unsafe { glBindFramebuffer(GL_FRAMEBUFFER, self.screen_fbo); glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, d.as_mut_ptr() as *mut _); } let r = (w * 4) as usize; d.chunks(r).rev().flatten().copied().collect() }

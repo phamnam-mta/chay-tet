@@ -14,6 +14,7 @@ mod nat {
             let mut c = std::process::Command::new("curl").args(["-sf", "-m", "12", "-H", "Content-Type: application/json", "--data-binary", "@-", "--", &u]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().ok()?;
             c.stdin.take()?.write_all(b.as_bytes()).ok()?; let o = c.wait_with_output().ok()?; String::from_utf8(o.stdout).ok() })().unwrap_or_default(); R.lock().unwrap().get_or_insert_default().insert(id, r); }); id
     }
+    pub fn open(url: &str) { if !url.starts_with("https://") { return; } let (c, a): (&str, &[&str]) = if cfg!(windows) { ("rundll32", &["url.dll,FileProtocolHandler"]) } else { ("xdg-open", &[]) }; let _ = std::process::Command::new(c).args(a).arg(url).spawn(); }
     pub fn reply(id: i64) -> Option<String> { R.lock().unwrap().get_or_insert_default().remove(&id) }
 }
 #[cfg(not(target_arch = "wasm32"))]

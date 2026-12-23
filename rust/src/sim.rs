@@ -10,16 +10,18 @@ pub const TOP_MAX: f32 = 32.0;        // 115 km/h hết ga
 #[derive(Default, Clone, Copy)]
 pub struct Input { pub gas: f32, pub brake: f32, pub steer: f32, pub boost: bool, pub wheelie: bool, pub hand: bool }
 #[derive(Clone, Debug)]
-pub enum Ev { Bump(f32), Scrape(f32), Crash(f32), Hit(usize, f32), Dodge(usize), Wheelie(f32, f32), Dry, LowFuel, Flip, Horn(usize) }
+pub enum Ev { Bump(f32), Scrape(f32), Crash(f32), Hit(usize, f32), Dodge(usize), Person(usize, f32), Cover, Wheelie(f32, f32), Dry, LowFuel, Flip, Horn(usize) }
 
 pub struct Bike {
     pub pos: Vec3, pub yaw: f32, pub v: f32, pub steer: f32, pub lean: f32, pub y: f32, pub vy: f32,
     pub pitch: f32, pub pv: f32, pub wh_t: f32, pub wh_d: f32, pub roll: f32, pub thr: f32, pub dip: f32,
     pub fuel: f32, pub dry: bool, pub down: f32, pub slide: Vec3, pub spin: f32, pub thrown: Vec3, pub step: f32, pub rider: bool, pub load: f32,
     warned: bool, cd: f32, pub skid: f32, pub ev: Vec<Ev>, pub odo: f32,
+    /// do kịch bản đặt: xe hỏng thì yếu, mệt thì chao tay, sát khách thì tự hãm, vừa va chạm thì đứng lại
+    pub weak: f32, pub wobble: f32, pub near: bool, pub hold: bool,
 }
 impl Bike {
-    pub fn new(pos: Vec3, yaw: f32) -> Bike { Bike { pos, yaw, v: 0.0, steer: 0.0, lean: 0.0, y: 0.0, vy: 0.0, pitch: 0.0, pv: 0.0, wh_t: 0.0, wh_d: 0.0, roll: 0.0, thr: 0.0, dip: 0.0, fuel: 2.6, dry: false, down: 0.0, slide: Vec3::ZERO, spin: 0.0, thrown: Vec3::ZERO, step: 0.0, rider: true, load: 0.0, warned: false, cd: 0.0, skid: 0.0, ev: vec![], odo: 0.0 } }
+    pub fn new(pos: Vec3, yaw: f32) -> Bike { Bike { pos, yaw, v: 0.0, steer: 0.0, lean: 0.0, y: 0.0, vy: 0.0, pitch: 0.0, pv: 0.0, wh_t: 0.0, wh_d: 0.0, roll: 0.0, thr: 0.0, dip: 0.0, fuel: 2.6, dry: false, down: 0.0, slide: Vec3::ZERO, spin: 0.0, thrown: Vec3::ZERO, step: 0.0, rider: true, load: 0.0, warned: false, cd: 0.0, skid: 0.0, ev: vec![], odo: 0.0, weak: 1.0, wobble: 0.0, near: false, hold: false } }
     pub fn fwd(&self) -> Vec3 { vec3(self.yaw.sin(), 0.0, self.yaw.cos()) }
     pub fn fall(&mut self, hard: f32) {
         if self.down > 0.0 { return; }
@@ -27,7 +29,9 @@ impl Bike {
         self.spin = if self.steer >= 0.0 { 1.0 } else { -1.0 }; self.v = 0.0; self.pitch = 0.0; self.pv = 0.0; self.wh_t = 0.0; self.wh_d = 0.0;
         self.ev.push(Ev::Crash(hard));
     }
-    pub fn tick(&mut self, m: &Map, i: Input, solids: &[(Vec3, f32)], dt: f32) {
+    pub fn tick(&mut self, m: &Map, mut i: Input, solids: &[(Vec3, f32)], dt: f32) {
+        if self.hold { i = Input { brake: if self.v > 0.2 { 1.0 } else { 0.0 }, ..Default::default() }; }
+        if self.wobble > 0.0 { i.steer += (self.odo * 0.35).sin() * self.wobble * 0.12; }
         self.cd = (self.cd - dt).max(0.0); self.skid = (self.skid - dt * 3.0).max(0.0);
         let ground = if m.on_walk(self.pos) { 0.15 } else { 0.0 };
         if self.down > 0.0 { // đang ngã: xe trượt, người lăn rồi dậy
@@ -43,7 +47,7 @@ impl Bike {
         self.rider = !self.dry || self.v > 2.5;
         let gas = if self.dry { 0.0 } else { i.gas };
         self.thr += (gas - self.thr) * (1.0 - (-7.0 * dt).exp());
-        let top = (if i.boost && gas > 0.0 { TOP_MAX } else { TOP }) * (1.0 - 0.06 * self.load);
+        let top = (if i.boost && gas > 0.0 { TOP_MAX } else { TOP }) * (1.0 - 0.06 * self.load) * self.weak;
         // gần hết xăng thì máy giật
         let cough = if self.fuel < 0.12 && (self.odo * 0.9).sin() > 0.35 { 0.25 } else { 1.0 };
         let wheel_up = self.pitch > 0.05;
@@ -56,7 +60,7 @@ impl Bike {
             self.v += (t - self.v) * (1.0 - (-5.0 * dt).exp());
             self.step = (self.step + self.v.abs() * dt / 1.35).fract();
         } else {
-            let drag = if self.v > top { 1.6 } else { 0.35 + if self.thr < 0.05 { 0.9 } else { 0.0 } };
+            let drag = if self.v > top { 1.6 } else { 0.35 + if self.thr < 0.05 { if self.near { 3.4 } else { 0.9 } } else { 0.0 } };
             self.v -= self.v.signum() * (drag * dt).min(self.v.abs());
             if i.brake > 0.0 || i.hand {
                 if self.v > 0.3 { let b = (if i.hand { 11.0 } else { 8.5 }) * if wheel_up { 0.55 } else { 1.0 }; if self.v > 9.0 && i.hand { self.skid = 1.0; } self.v = (self.v - b * dt).max(0.0); }
@@ -107,7 +111,7 @@ impl Bike {
             n += d / l * (k - l); if hit > 0.5 { if self.cd <= 0.0 { self.cd = 0.5; self.ev.push(Ev::Scrape(hit)); } self.v *= 0.3; } } }
         self.pos = vec3(n.x, 0.0, n.z);
         self.y += (ground - self.y) * (1.0 - (-18.0 * dt).exp());
-        if self.cd <= 0.0 && sp > 2.5 && !wheel_up { for (p, s) in m.bumps(self.pos) { if p.distance_squared(self.pos) < 0.62 { self.cd = 0.35; self.dip = 0.05 + 0.007 * sp * s; self.ev.push(Ev::Bump(s * (sp / 12.0).min(1.5))); if *s > 0.9 { self.v *= 0.93; } } } }
+        if self.cd <= 0.0 && sp > 2.5 && !wheel_up { for (p, s) in m.bumps(self.pos) { if p.distance_squared(self.pos) < 0.62 { self.cd = 0.35; self.dip = 0.05 + 0.007 * sp * s; self.ev.push(if *s > 0.9 { Ev::Bump((sp / 10.0).clamp(0.3, 1.2)) } else { Ev::Cover }); if *s > 0.9 { self.v *= 0.93; } } } }
         self.dip += (0.0 - self.dip) * (1.0 - (-8.0 * dt).exp());
     }
 }
@@ -118,11 +122,11 @@ fn phase(n: usize, d: Vec3, t: f32) -> f32 { (t + n as f32 * 5.3 + if d.x.abs() 
 pub fn signal(n: usize, d: Vec3, t: f32) -> u8 { let q = phase(n, d, t); if q < 14.0 { 2 } else if q < 17.0 { 1 } else { 0 } }
 pub fn signal_left(n: usize, d: Vec3, t: f32) -> i32 { let q = phase(n, d, t); (if q < 14.0 { 14.0 - q } else if q < 17.0 { 17.0 - q } else { 34.0 - q }).ceil() as i32 }
 
-pub struct Car { pub kind: usize, pub car: bool, pub e: usize, pub from: usize, pub s: f32, pub lat: f32, pub v: f32, pub vmax: f32, pub pos: Vec3, pub yaw: f32, pub lean: f32, pub tint: Vec3, turn: Option<([Vec3; 3], f32, f32, usize, usize, f32)>, pub stun: f32, pub roll: f32, seed: f32, pub brake: bool }
-pub struct Ped { pub kind: usize, pub e: usize, pub side: f32, pub lat: f32, pub s: f32, pub dir: f32, pub v: f32, pub step: f32, pub pos: Vec3, pub yaw: f32, pub jump: f32, pub off: f32 }
-pub struct Life { pub cars: Vec<Car>, pub peds: Vec<Ped>, pub t: f32, rng: Rng, pub want: (usize, usize) }
+pub struct Car { pub id: usize, pub jam: bool, pub kind: usize, pub car: bool, pub e: usize, pub from: usize, pub s: f32, pub lat: f32, pub v: f32, pub vmax: f32, pub pos: Vec3, pub yaw: f32, pub lean: f32, pub tint: Vec3, turn: Option<([Vec3; 3], f32, f32, usize, usize, f32)>, pub stun: f32, pub roll: f32, seed: f32, pub brake: bool }
+pub struct Ped { pub id: usize, pub fell: f32, pub cd: f32, pub kind: usize, pub e: usize, pub side: f32, pub lat: f32, pub s: f32, pub dir: f32, pub v: f32, pub step: f32, pub pos: Vec3, pub yaw: f32, pub jump: f32, pub off: f32 }
+pub struct Life { pub cars: Vec<Car>, pub peds: Vec<Ped>, pub t: f32, rng: Rng, pub want: (usize, usize), next: usize, pub jam: Option<(usize, usize)> }
 impl Life {
-    pub fn new() -> Life { Life { cars: vec![], peds: vec![], t: 0.0, rng: Rng::new(4242), want: (46, 34) } }
+    pub fn new() -> Life { Life { cars: vec![], peds: vec![], t: 0.0, rng: Rng::new(4242), want: (46, 34), next: 0, jam: None } }
     fn lat_for(r: &mut Rng, k: usize, car: bool, one: bool) -> f32 { let h = WIDTH[k] * 0.5; if car { if one { r.r(-h * 0.3, h * 0.4) } else { h * 0.45 } } else if one { r.r(-h + 1.2, h - 1.1) } else { r.r(h * 0.30, h - 0.9) } }
     fn put(&mut self, m: &Map, c: Vec3, rmin: f32, rmax: f32) {
         let r = &mut self.rng;
@@ -142,10 +146,20 @@ impl Life {
             if self.cars.iter().any(|o| o.pos.distance(pos) < 7.0) { continue; }
             let tint = crate::kit::hex(r.pick(&[0xf0f0ee, 0x26282c, 0x8d9196, 0xa3211f, 0x24427a, 0xd8d3c6, 0x3f4a44]));
             let vm = if car { r.r(8.0, 11.5) } else { r.r(7.5, 13.0) } * if e.kind == ALLEY { 0.55 } else { 1.0 };
-            self.cars.push(Car { kind, car, e: n.e, from, s, lat, v: vm * 0.7, vmax: vm, pos, yaw: d.x.atan2(d.z), lean: 0.0, tint, turn: None, stun: 0.0, roll: 0.0, seed: r.f() * 6.28, brake: false });
+            self.next += 1; self.cars.push(Car { id: self.next, jam: false, kind, car, e: n.e, from, s, lat, v: vm * 0.7, vmax: vm, pos, yaw: d.x.atan2(d.z), lean: 0.0, tint, turn: None, stun: 0.0, roll: 0.0, seed: r.f() * 6.28, brake: false });
             return;
         }
     }
+    /// dồn một hàng xe chật cứng trên đoạn đường, nhích từng chút
+    pub fn start_jam(&mut self, m: &Map, e: usize, from: usize) {
+        self.end_jam(); self.jam = Some((e, from)); let q = &m.edges[e]; let d = if from == q.a { q.dir } else { -q.dir }; let r = &mut self.rng;
+        let to = m.other(e, from); let end = q.len - m.node_r(to) * 1.25 - 5.0; let mut s = 16.0f32; let h = WIDTH[q.kind] * 0.5;
+        while s < end { let car = r.p(0.4); let lats: Vec<f32> = if car { vec![h * 0.42] } else { vec![h * 0.22, h * 0.55, h * 0.85] };
+            for l in lats { if r.p(0.12) { continue; } let lat = l + r.r(-0.15, 0.15); let pos = m.nodes[from] + d * s + d.cross(Vec3::Y) * lat; self.next += 1;
+                self.cars.push(Car { id: self.next, jam: true, kind: if car { if r.p(0.15) { 1 } else { 0 } } else { r.n(6) }, car, e, from, s: s + if car { 0.0 } else { r.r(-0.5, 0.5) }, lat, v: 0.0, vmax: r.r(0.5, 1.1), pos, yaw: d.x.atan2(d.z), lean: 0.0, tint: crate::kit::hex(r.pick(&[0xf0f0ee, 0x26282c, 0x8d9196, 0xa3211f, 0x24427a, 0xd8d3c6])), turn: None, stun: 0.0, roll: 0.0, seed: r.f() * 6.28, brake: true }); }
+            s += if car { 6.6 } else { 2.9 }; }
+    }
+    pub fn end_jam(&mut self) { self.jam = None; for a in &mut self.cars { if a.jam { a.jam = false; a.vmax = if a.car { 9.0 } else { 10.0 }; } } }
     fn put_ped(&mut self, m: &Map, c: Vec3, rmin: f32, rmax: f32) {
         let r = &mut self.rng;
         for _ in 0..10 {
@@ -155,16 +169,16 @@ impl Life {
             if k == BRIDGE || n.point.distance(c) < rmin || n.t * e.len < 12.0 || n.t * e.len > e.len - 12.0 { continue; }
             let side = if r.p(0.5) { 1.0 } else { -1.0 };
             let lat = if k == ALLEY { WIDTH[k] * 0.5 - 0.25 } else { WIDTH[k] * 0.5 + r.r(0.45, WALK[k] * 0.55) };
-            self.peds.push(Ped { kind: r.n(10), e: n.e, side, lat, s: n.t * e.len, dir: if r.p(0.5) { 1.0 } else { -1.0 }, v: if r.p(0.14) { 0.0 } else { r.r(0.85, 1.4) }, step: r.f(), pos: Vec3::splat(1e6), yaw: 0.0, jump: 0.0, off: 0.0 });
+            self.next += 1; self.peds.push(Ped { id: self.next, fell: 0.0, cd: 0.0, kind: r.n(10), e: n.e, side, lat, s: n.t * e.len, dir: if r.p(0.5) { 1.0 } else { -1.0 }, v: if r.p(0.14) { 0.0 } else { r.r(0.85, 1.4) }, step: r.f(), pos: Vec3::splat(1e6), yaw: 0.0, jump: 0.0, off: 0.0 });
             return;
         }
     }
     pub fn tick(&mut self, m: &Map, b: &mut Bike, dt: f32, first: bool, horn: bool) {
         self.t += dt;
         let c = b.pos;
-        self.cars.retain(|a| a.pos.distance(c) < 210.0); self.peds.retain(|a| a.pos.x > 1e5 || a.pos.distance(c) < 105.0);
+        self.cars.retain(|a| a.pos.distance(c) < if a.jam { 360.0 } else { 210.0 }); self.peds.retain(|a| a.pos.x > 1e5 || a.pos.distance(c) < 105.0);
         for _ in 0..if first { 60 } else { 1 } {
-            if self.cars.len() < self.want.0 { self.put(m, c, if first { 18.0 } else { 120.0 }, 190.0); }
+            if self.cars.iter().filter(|a| !a.jam).count() < self.want.0 { self.put(m, c, if first { 18.0 } else { 120.0 }, 190.0); }
             if self.peds.len() < self.want.1 { self.put_ped(m, c, if first { 5.0 } else { 55.0 }, 95.0); }
         }
         let bf = b.fwd();
@@ -232,7 +246,7 @@ impl Life {
                     let px = (hx - x.abs()) < (hz - z.abs());
                     let push = if px { f.cross(Vec3::Y) * x.signum() * (hx - x.abs() + 0.02) } else { f * z.signum() * (hz - z.abs() + 0.02) };
                     if m.drivable(b.pos + push, 0.4) { b.pos += push; }
-                    if rel > 1.5 && a.stun <= 0.0 { b.ev.push(Ev::Hit(i, rel)); if rel > 9.0 { a.stun = if a.car { 1.5 } else { 2.6 }; b.fall(rel); break; } a.stun = 0.7; }
+                    if rel > 1.5 && a.stun <= 0.0 { b.ev.push(Ev::Hit(a.id, rel)); if rel > 9.0 { a.stun = if a.car { 1.5 } else { 2.6 }; b.fall(rel); break; } a.stun = 0.7; }
                     let k = bf.dot(push.normalize_or_zero()); if k < 0.0 { b.v *= if px { 0.92 } else { 0.25 }; }
                 }
             }
@@ -247,8 +261,11 @@ impl Life {
             let q = m.nodes[e.a] + e.dir * p.s + e.right * (p.side * (p.lat + p.off));
             // thấy xe lao tới thì né vào trong
             let d = q - b.pos; let ah = d.dot(bf);
-            let danger = b.v > 3.0 && ah > -0.5 && ah < b.v * 0.8 + 1.5 && d.dot(bf.cross(Vec3::Y)).abs() < 1.1;
-            if danger && p.jump <= 0.0 { p.jump = 1.3; if d.length() < 5.0 { b.ev.push(Ev::Dodge(i)); } }
+            if p.fell > 0.0 { p.fell -= dt; p.jump = 0.0; p.pos = vec3(q.x, if e.kind == ALLEY { 0.0 } else { 0.15 }, q.z); p.s -= p.v * p.dir * dt; continue; }
+            p.cd -= dt; if d.length_squared() < 0.36 && b.v.abs() > 1.2 && b.down <= 0.0 && p.cd <= 0.0 && p.jump < 0.9 { p.cd = 3.0; b.ev.push(Ev::Person(p.id, b.v.abs())); b.v *= 0.35; continue; }
+            let slow = p.id % 5 == 0;       // có người mải bấm điện thoại, không kịp tránh
+            let danger = !slow && b.v > 3.0 && ah > -0.5 && ah < b.v * 0.8 + 1.5 && d.dot(bf.cross(Vec3::Y)).abs() < 1.1;
+            if danger && p.jump <= 0.0 { p.jump = 1.3; if d.length() < 5.0 { b.ev.push(Ev::Dodge(p.id)); } }
             p.jump = (p.jump - dt).max(0.0);
             let room = WIDTH[e.kind] * 0.5 + WALK[e.kind] - 0.35 - p.lat;
             let t = if p.jump > 0.3 || horn && d.length() < 9.0 { room.max(0.0) } else { 0.0 };
