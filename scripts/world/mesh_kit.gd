@@ -307,7 +307,7 @@ func pool(p: Vector3, r: float, a: float, sz: float = 1.0, yaw: float = 0.0) -> 
 			dark.v.append(w[0]); dark.n.append(Vector3.UP); dark.c.append(Color(0, 0, 0, w[1])); dark.uv.append(Vector2.ZERO)
 
 func cap(xf: Transform3D, r: Vector3, line: Callable, col: Color, seg: int = 12, rings: int = 5) -> void:
-	## Mảng tóc ôm sọ: từ đỉnh đầu xuống tới chân tóc, line(góc) trả về độ dài chân tóc (góc 0 là trước trán).
+	## Mảng tóc ôm sọ: từ đỉnh đầu xuống tới chân tóc, line(góc, bên) trả về độ dài chân tóc (góc 0 là trước trán, bên -1 hoặc 1).
 	seg = maxi(8, roundi(seg * detail))
 	rings = maxi(3, roundi(rings * detail))
 	var pt: Array[PackedVector3Array] = []
@@ -318,7 +318,7 @@ func cap(xf: Transform3D, r: Vector3, line: Callable, col: Color, seg: int = 12,
 		var nr := PackedVector3Array()
 		for i in seg + 1:
 			var an := TAU * i / seg - PI
-			var f: float = line.call(absf(an)) * j / rings
+			var f: float = line.call(absf(an), signf(an)) * j / rings
 			var d := Vector3(sin(f) * sin(an), cos(f), sin(f) * cos(an))
 			var k := 1.0 if j < rings else 0.93       # mép tóc ép sát da
 			pr.append(xf * (d * r * k))

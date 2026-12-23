@@ -59,10 +59,26 @@ func run() -> void:
 			check("rẽ trái khi đỏ", drive(n, e, -1) == 1)
 			break
 	check("đủ hai loại nút", seen.size() == 2, "%d/%d nút có mũi tên" % [allow, m.traffic.light_nodes.size()])
+	# đứng ở đâu thì điểm trả cũng phải cách xa, kể cả ngoài rìa bản đồ
+	var near := 0
+	var least := 1e9
+	for e in m.map.edges:
+		var p: Vector3 = (m.map.nodes[e.a] + m.map.nodes[e.b]) * 0.5
+		for k in 30:
+			var dd: float = Story._random_curb_near(p, 500.0, 1300.0).distance_to(p)
+			least = minf(least, dd)
+			near += int(dd < 300.0)
+	check("điểm trả không trùng điểm đón", near == 0, "%d/%d lần quá gần, gần nhất %.0f m" % [near, m.map.edges.size() * 30, least])
+	if "--diem-tra" in OS.get_cmdline_user_args():
+		get_tree().quit()
+		return
 	m.set_process(true)
 
 	# trò chuyện: chỉ bấm chọn, đứng yên một chỗ, đếm xem đi được mấy lượt và câu nào cũng có lời đáp
-	for id in ["xemboi", "sinhvien", "tatnien"]:
+	var ids := ["xemboi", "sinhvien", "tatnien"]
+	for x in OS.get_cmdline_user_args():      # --khach=tatnien: chỉ chạy một khách, để chia ra chạy song song
+		if x.begins_with("--khach="): ids = [x.trim_prefix("--khach=")]
+	for id in ids:
 		m.bike.place(m.map.nodes[m.map.edges[0].a].lerp(m.map.nodes[m.map.edges[0].b], 0.5), m.map.edge_dir(0))
 		ride_of(id)
 		var dr: Node = m.director
@@ -80,6 +96,9 @@ func run() -> void:
 			elif dr._say_t <= 0.0: gap += 0.1
 			else: gap = 0.0
 			if turns < 3: worst = maxf(worst, gap)
+		if not dr.ride.has("chat_log"):      # cuốc đứt giữa chừng: báo rõ lúc nào, đừng treo
+			check(id + ": cuốc còn nguyên", false, "trạng thái %s, ngày %s, giai đoạn %s, giờ %s, mở bảng %s, lượt %d, cuốc %s" % [dr.state, Game.s.day, Game.s.phase, Game.s.get("hour", "?"), m.screens.visible, turns, dr.ride.keys()])
+			continue
 		var log: Array = dr.ride.chat_log
 		var cut := 0
 		for i in log.size() - 1:

@@ -241,15 +241,17 @@ func _random_curb_near(p: Vector3, rmin: float, rmax: float) -> Vector3:
 		var ne := map.nearest_edge(q, false)
 		if ne.edge >= 0 and map.edges[ne.edge].kind != CityMap.Kind.BRIDGE and ne.dist < 60.0:
 			return _curb(ne.point)
-	# ở rìa bản đồ, quanh đó không có đường: lấy con đường gần nhất
+	# ở rìa bản đồ, bốc mãi không trúng: lấy con đường có khoảng cách sát khoảng cần nhất, không lấy ngay chỗ đang đứng
 	var best := Vector3.ZERO
 	var bd := 1e9
 	for e in map.edges:
 		if e.hidden or e.kind == CityMap.Kind.BRIDGE:
 			continue
 		var c: Vector3 = (map.nodes[e.a] + map.nodes[e.b]) * 0.5
-		if c.distance_to(p) < bd:
-			bd = c.distance_to(p)
+		var d := c.distance_to(p)
+		var off := absf(d - clampf(d, rmin, rmax)) + rng.randf() * 40.0
+		if off < bd:
+			bd = off
 			best = c
 	return _curb(best)
 

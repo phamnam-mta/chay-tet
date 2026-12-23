@@ -3,7 +3,7 @@ extends Node3D
 ## Nhân vật nhìn gần trong các cảnh ngoài cuốc xe. Khối tròn mềm, tay chân có khớp, cử động đơn giản.
 ## Mặt quay về +Z. Tư thế: stand, stool (ngồi ghế nhựa), floor (xếp bằng), crouch (ngồi xổm), sleep (nằm ngửa).
 
-const HIP := {"stand": 0.84, "stool": 0.40, "floor": 0.13, "crouch": 0.26, "sleep": 0.84}
+const HIP := {"stand": 0.84, "stool": 0.40, "floor": 0.11, "crouch": 0.26, "sleep": 0.84}
 const LAYER := 2
 
 var anim := "idle"
@@ -22,7 +22,28 @@ static var _mats := {}
 static var tex := ""            # chất liệu đang dùng khi dựng: vai, gach, vua, go
 const TEX_SCALE := {"vai": 4.5, "gach": 0.55, "vua": 0.5, "go": 0.9}
 
-static func mat(c: Color, glow: float = 0.0) -> StandardMaterial3D:
+static var room := {}           # đang dựng trong phòng có sáng tính sẵn: {"probe", "g0", "g1", "gn", "origin", "key"}
+
+static func _room_mat(k: String, c: Color, glow: float, cloth: bool, by_vertex: bool, skin: float) -> ShaderMaterial:
+	k = "phòng %s %s" % [room.key, k]
+	if not _mats.has(k):
+		var m := ShaderMaterial.new()
+		m.shader = Gfx.shader("res://shaders/room_dyn.gdshader" if c.a >= 1.0 else "res://shaders/room_clear.gdshader")
+		m.set_shader_parameter("tint", c)
+		m.set_shader_parameter("glow", glow)
+		m.set_shader_parameter("by_vertex", 1.0 if by_vertex else 0.0)
+		m.set_shader_parameter("skin", skin)
+		if cloth:
+			m.set_shader_parameter("weave", 1.0)
+			m.set_shader_parameter("tex", load("res://assets/room/%s.jpg" % ("hoa" if tex == "hoa" else "vai")))
+			m.set_shader_parameter("weave_scale", 1.7 if tex == "hoa" else 5.0)
+		for q in ["probe", "g0", "g1", "gn", "origin"]: m.set_shader_parameter(q, room[q])
+		_mats[k] = m
+	return _mats[k]
+
+static func mat(c: Color, glow: float = 0.0) -> Material:
+	if not room.is_empty():
+		return _room_mat("%s|%.2f|%s" % [c.to_html(), glow, tex], c, glow, tex in ["vai", "hoa"], false, 0.0)
 	var k := "%s|%.2f|%s" % [c.to_html(), glow, tex]
 	if not _mats.has(k):
 		var m := StandardMaterial3D.new()
@@ -83,6 +104,8 @@ func build(o: Dictionary) -> StageActor:
 	var skin: Color = o.get("skin", Color("#dca47c"))
 	var hair: Color = o.get("hair", Color("#1d1917"))
 	var hip: float = HIP[pose]
+	if room.is_empty() and not pose in ["floor", "sleep"] and not o.has("shoes"):      # ra khỏi phòng thì mang giày
+		o = o.merged({"shoes": Color("#2f2a2b")})
 	anim = o.get("anim", "sleep" if pose == "sleep" else "idle")
 	body = Node3D.new()
 	add_child(body)
@@ -91,7 +114,7 @@ func build(o: Dictionary) -> StageActor:
 	var joints: Array = {
 		"stand": [Vector3(0.10, 0.44, 0.02), Vector3(0.11, 0.07, 0.0)],
 		"stool": [Vector3(0.14, 0.44, 0.40), Vector3(0.15, 0.07, 0.42)],
-		"floor": [Vector3(0.36, 0.16, 0.24), Vector3(-0.08, 0.09, 0.36)],
+		"floor": [Vector3(0.36, 0.10, 0.24), Vector3(-0.08, 0.062, 0.36)],
 		"crouch": [Vector3(0.18, 0.52, 0.30), Vector3(0.16, 0.07, 0.20)],
 		"sleep": [Vector3(0.10, 0.44, 0.03), Vector3(0.13, 0.07, 0.0)],
 	}[pose]
@@ -103,10 +126,15 @@ func build(o: Dictionary) -> StageActor:
 		var h := Vector3(0.09 * sx, 0.0, 0)
 		var k := Vector3(joints[0].x * sx, joints[0].y - hip, joints[0].z)
 		var f := Vector3(joints[1].x * sx, joints[1].y - hip, joints[1].z)
+		_joint.append([k, f])
 		limb(lg, h, k, 0.085, pants)
 		if o.get("shorts", false): tex = ""
-		limb(lg, k, f, 0.065, skin if o.get("shorts", false) else pants)
-		ball(lg, 0.07, o.get("shoes", skin), f + Vector3(0, -0.02, 0.06), Vector3(0.8, 0.6, 1.5))
+		limb(lg, k, f, 0.054 if o.get("shorts", false) else 0.065, skin if o.get("shorts", false) else pants)
+		tex = ""
+		ball(lg, 0.062, o.get("shoes", skin), f + Vector3(0, -0.024, 0.048), Vector3(0.74, 0.55, 1.45))
+		if not o.has("shoes"):      # chân trần có ngón
+			for t in 5:
+				ball(lg, [0.017, 0.0135, 0.0125, 0.0115, 0.0105][t], skin, f + Vector3((-0.028 + t * 0.0145) * sx, -0.03, 0.136 - t * t * 0.0022), Vector3(0.9, 0.85, 1.25))
 		tex = "vai"
 	torso = Node3D.new()
 	torso.position.y = hip
@@ -143,12 +171,17 @@ func build(o: Dictionary) -> StageActor:
 		a.position = Vector3((0.158 if fo.female else 0.19) * sx, 0.385, 0)
 		torso.add_child(a)
 		tex = "vai"
-		limb(a, Vector3.ZERO, Vector3(0, -0.24, 0), 0.048 if fo.female else 0.06, shirt)
+		if o.get("long_sleeve", true):
+			limb(a, Vector3.ZERO, Vector3(0, -0.24, 0), 0.048 if fo.female else 0.06, shirt)
+		else:      # áo cộc: ống tay rộng, cánh tay trần
+			limb(a, Vector3(-0.012 * sx, 0.004, 0), Vector3(0.004 * sx, -0.115, 0), 0.062, shirt)
+			tex = ""
+			limb(a, Vector3(0, -0.1, 0), Vector3(0, -0.24, 0), 0.046, skin)
 		var fr := Node3D.new()
 		fr.position = Vector3(0, -0.24, 0)
 		a.add_child(fr)
 		if not o.get("long_sleeve", true): tex = ""
-		limb(fr, Vector3.ZERO, Vector3(0, -0.2, 0), 0.039 if fo.female else 0.048, shirt if o.get("long_sleeve", true) else skin)
+		limb(fr, Vector3.ZERO, Vector3(0, -0.2, 0), (0.039 if fo.female else 0.048) if o.get("long_sleeve", true) else 0.041, shirt if o.get("long_sleeve", true) else skin)
 		tex = ""
 		ball(fr, 0.045, skin, Vector3(0, -0.245, 0), Vector3(0.75, 1.0, 1.0))
 		limb(fr, Vector3(0, -0.27, 0.005), Vector3(-0.008 * sx, -0.31, 0.02), 0.026, skin)
@@ -157,9 +190,12 @@ func build(o: Dictionary) -> StageActor:
 		fore[sx] = fr
 	if pose == "sleep":
 		body.rotation.x = -PI * 0.5
-		body.position = Vector3(0, 0.17, 0)
+		body.position = Vector3(0, 0.1, 0)
 	if o.has("blanket"):
-		blanket = ball(self, 0.5, o.blanket, Vector3(0, 0.16, -0.62), Vector3(0.62, 0.3, 1.02))
+		tex = "hoa" if not room.is_empty() else "vai"
+		blanket = mesh(self, _drape(), o.blanket, Vector3.ZERO)
+		for sx in arm: arm[sx].visible = false      # tay nằm trong chăn
+		tex = ""
 	position = o.get("at", Vector3.ZERO)
 	rotation.y = o.get("yaw", 0.0)
 	scale = Vector3.ONE * float(o.get("size", 1.0))
@@ -197,9 +233,52 @@ func _vmesh(parent: Node3D, k: MeshKit, cloth: String) -> void:
 		_vm[cloth] = m
 	var mi := MeshInstance3D.new()
 	mi.mesh = k.to_mesh()
-	mi.material_override = _vm[cloth]
+	mi.material_override = _vm[cloth] if room.is_empty() else _room_mat("đỉnh" + cloth, Color.WHITE, 0.0, cloth != "", true, 1.0 if cloth == "" else 0.0)
 	mi.layers = LAYER
 	parent.add_child(mi)
+
+static var _drape_mesh: ArrayMesh
+
+static func _drape() -> ArrayMesh:
+	## Chăn phủ người nằm ngửa: phồng theo thân và hai chân, rủ xuống đệm, có nếp.
+	if _drape_mesh:
+		return _drape_mesh
+	var hump := func(x: float, r: float, h: float) -> float: return h * sqrt(maxf(0.0, 1.0 - x * x / (r * r)))
+	var at := func(u: float, v: float) -> Vector3:
+		var x := (u - 0.5) * 0.86
+		var z := lerpf(-1.24, -0.2, v)
+		var leg := smoothstep(0.32, 0.55, v)
+		var y: float = lerpf(hump.call(x, 0.43, 0.305), maxf(hump.call(x - 0.12, 0.18, 0.262), hump.call(x + 0.11, 0.18, 0.255)) , leg)
+		y = maxf(y, 0.17 * exp(-x * x * 26.0) * leg)
+		y += 0.011 * sin(x * 23.0 + v * 7.0) * sin(v * 11.0 + x * 5.0) + 0.006 * sin(v * 31.0 + x * 9.0)
+		var rim := smoothstep(0.0, 0.05, v) * smoothstep(1.0, 0.96, v)
+		return Vector3(x * (1.0 + 0.03 * sin(v * 9.0)), maxf(y - 0.02 * (1.0 - rim), 0.012 + 0.01 * absf(sin(v * 14.0 + x * 3.0))), z + 0.02 * sin(x * 9.0))
+	var k := MeshKit.new()
+	var nor := func(u: float, v: float) -> Vector3: return (at.call(u, v + 0.02) - at.call(u, v - 0.02)).cross(at.call(u + 0.02, v) - at.call(u - 0.02, v)).normalized()
+	for j in 40:
+		for i in 40:
+			var q := []
+			for w in [[0, 0], [1, 0], [1, 1], [0, 1]]: q.append([(i + w[0]) / 40.0, (j + w[1]) / 40.0])
+			var p := q.map(func(w: Array) -> Vector3: return at.call(w[0], w[1]))
+			var n := q.map(func(w: Array) -> Vector3: return nor.call(w[0], w[1]))
+			for t in [[0, 1, 2], [0, 2, 3]]: k._smooth(p[t[0]], p[t[1]], p[t[2]], n[t[0]], n[t[1]], n[t[2]], Color.WHITE, 0.0)
+	_drape_mesh = k.to_mesh()
+	return _drape_mesh
+
+func balls(back: Transform3D, out: PackedVector4Array) -> void:
+	## Các hình cầu gần đúng của người, để sàn và tường tính bóng mềm.
+	var put := func(n: Node3D, p: Vector3, r: float) -> void:
+		var w := back * (n.global_transform * p)
+		out.append(Vector4(w.x, w.y, w.z, r))
+	put.call(head, Vector3(0, 0.15, 0), 0.14)
+	put.call(torso, Vector3(0, 0.34, 0), 0.17)
+	put.call(torso, Vector3(0, 0.08, 0), 0.17)
+	for i in legs.size():
+		put.call(legs[i], _joint[i][0], 0.085)
+		put.call(legs[i], (_joint[i][0] + _joint[i][1]) * 0.5, 0.07)
+		put.call(legs[i], _joint[i][1], 0.075)
+
+var _joint: Array = []
 
 func play(a: String) -> void:
 	## Đổi cử động, trả thân và chân về tư thế gốc trước.
@@ -287,7 +366,7 @@ func _process(delta: float) -> void:
 	var br := sin(_t * (1.4 if anim == "sleep" else 2.0))
 	torso.scale = Vector3(1.0 + br * 0.008, 1.0 + br * 0.01, 1.0 + br * 0.022)
 	if blanket:
-		blanket.scale.y = 0.32 + br * 0.012
+		blanket.scale.y = 1.0 + br * 0.03
 	match anim:
 		"idle":
 			head.rotation = Vector3(0.05 + sin(_t * 0.7) * 0.04, sin(_t * 0.45) * 0.22, 0)

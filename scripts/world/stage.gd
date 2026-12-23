@@ -30,6 +30,7 @@ var walking := false              # vừa di chuyển ở khung hình này
 var _buzz := 0.0
 var _prev_cam: Camera3D
 var rng := RandomNumberGenerator.new()
+var room: RoomView                # phòng 204 có ánh sáng tính sẵn
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -73,6 +74,9 @@ func open(name: String, o: Dictionary = {}) -> void:
 	current = key
 	_set = Node3D.new()
 	add_child(_set)
+	room = null
+	StageActor.room = {}
+	env.tonemap_exposure = 1.45
 	_ticks.clear()
 	_shots.clear()
 	_phone = null
@@ -101,6 +105,7 @@ func close() -> void:
 	if current == "":
 		return
 	current = ""
+	StageActor.room = {}
 	_set.queue_free()
 	_set = null
 	_ticks.clear()
@@ -358,7 +363,7 @@ func _steam(p: Vector3, s: float = 1.0) -> void:
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	var gr := Gradient.new()
-	gr.colors = [Color(1, 1, 1, 0.16), Color(1, 1, 1, 0.0)]
+	gr.colors = [Color(1, 1, 1, 0.16 if room == null else 0.07), Color(1, 1, 1, 0.0)]
 	var gt := GradientTexture2D.new()
 	gt.gradient = gr
 	gt.fill = GradientTexture2D.FILL_RADIAL
@@ -451,130 +456,25 @@ func _phong(o: Dictionary) -> void:
 	var time: String = o.get("time", "toi")
 	var act: String = o.get("act", "noi")
 	var tet: bool = o.get("dao", false)
-	var wall := Color("#cfd8c6")
-	var W := 2.5
-	var D := 1.8
-	StageActor.tex = "gach"
-	_box(Vector3(0, -0.05, 0.6), Vector3(W * 2, 0.1, D * 2 + 1.4), Color("#c9785c"))
-	StageActor.tex = "vua"
-	_box(Vector3(0, 1.4, -D - 0.05), Vector3(W * 2, 2.8, 0.1), wall)
-	_box(Vector3(-W - 0.05, 1.4, 0.6), Vector3(0.1, 2.8, D * 2 + 1.4), wall.darkened(0.06))
-	_box(Vector3(W + 0.05, 1.4, 0.6), Vector3(0.1, 2.8, D * 2 + 1.4), wall.darkened(0.06))
-	_box(Vector3(0, 2.85, 0.6), Vector3(W * 2, 0.1, D * 2 + 1.4), Color("#dcdcd2"))
-	_box(Vector3(0, 0.45, -D + 0.005), Vector3(W * 2, 0.9, 0.012), Color("#8fb3a3"))     # sơn chân tường
-	for sx in [-1.0, 1.0]:
-		_box(Vector3((W - 0.005) * sx, 0.45, 0.6), Vector3(0.012, 0.9, D * 2 + 1.4), Color("#86a898"))
-	StageActor.tex = ""
-	for x in [-1.0, 1.0]:      # len chân tường
-		_box(Vector3((W - 0.02) * x, 0.05, 0.6), Vector3(0.03, 0.1, D * 2 + 1.4), Color("#7a4636"))
-	_box(Vector3(0, 0.05, -D + 0.02), Vector3(W * 2, 0.1, 0.03), Color("#7a4636"))
-	# cửa ra vào ở vách phải, công tắc, ổ điện, bình nước, nồi cơm, sách, áo mưa
-	StageActor.tex = "go"
-	_box(Vector3(W - 0.01, 1.03, 1.5), Vector3(0.05, 2.06, 0.98), Color("#5e4a38"))
-	_box(Vector3(W - 0.045, 1.0, 1.5), Vector3(0.04, 1.96, 0.84), Color("#8fa7a0"))
-	StageActor.tex = ""
-	_ball(Vector3(W - 0.09, 0.98, 1.17), 0.032, Color("#c9b26a"))
-	_box(Vector3(W - 0.01, 1.28, 0.86), Vector3(0.02, 0.12, 0.08), Color("#f1f0ea"))
-	_box(Vector3(W - 0.01, 0.62, 0.62), Vector3(0.02, 0.09, 0.14), Color("#f1f0ea"))
-	StageActor.limb(_set, Vector3(W - 0.03, 0.6, 0.6), Vector3(W - 0.06, 0.1, 0.5), 0.007, Color("#22201f"))
-	_cyl(Vector3(2.24, 0.17, -0.78), 0.14, 0.34, Color(0.55, 0.75, 0.92, 0.75))
-	_cyl(Vector3(2.24, 0.38, -0.78), 0.05, 0.08, Color("#3f86c9"))
-	_cyl(Vector3(0.52, 0.11, -1.62), 0.15, 0.2, Color("#e9e4da"))
-	_ball(Vector3(0.52, 0.21, -1.62), 0.15, Color("#d9d2c4"), Vector3(1, 0.35, 1))
-	for k in 5:
-		_box(Vector3(-0.2 + (k % 2) * 0.015, 0.02 + k * 0.035, -1.62), Vector3(0.2, 0.032, 0.27), [Color("#b5532a"), Color("#2c6fbb"), Color("#e9e4d6"), Color("#3f7d52"), Color("#c43a2e")][k]).rotation.y = 0.12 * (k % 3)
-	_box(Vector3(-1.75, 1.72, -D + 0.012), Vector3(0.52, 0.72, 0.012), Color("#e9ddc0"))      # áp phích đội bóng
-	_box(Vector3(-1.75, 1.77, -D + 0.02), Vector3(0.46, 0.5, 0.008), Color("#c4242c"))
-	_ball(Vector3(-1.75, 1.77, -D + 0.026), 0.13, Color("#f2c21c"), Vector3(1, 1, 0.06))
-	# vết ẩm
-	_ball(Vector3(1.9, 2.4, -D), 0.42, Color("#b3bda6"), Vector3(1.3, 0.8, 0.02))
-	# cửa sổ
-	var sky: Color = {"sang": Color("#ffe2b8"), "toi": Color("#2a3558"), "dem": Color("#1c2440")}[time]
-	_box(Vector3(0.25, 1.62, -D + 0.01), Vector3(1.06, 1.0, 0.03), Color("#4a3628"))
-	_box(Vector3(0.25, 1.62, -D + 0.03), Vector3(0.94, 0.88, 0.02), sky, 1.5 if time == "sang" else 0.5)
-	for k in 5:
-		_cyl(Vector3(-0.12 + k * 0.185, 1.62, -D + 0.06), 0.009, 0.9, Color("#3a3f44"))
-	_box(Vector3(-0.34, 1.66, -D + 0.09), Vector3(0.3, 1.14, 0.03), Color("#c98b4e"))
-	# lịch bloc
-	_box(Vector3(-1.12, 1.72, -D + 0.02), Vector3(0.34, 0.5, 0.02), Color("#fbf8ef"))
-	_box(Vector3(-1.12, 1.93, -D + 0.035), Vector3(0.34, 0.1, 0.02), Color("#c4242c"))
-	_text(Vector3(-1.12, 1.71, -D + 0.05), str(30 if Game.s.day >= 7 else 23 + int(Game.s.day)), 60, Color("#c4242c"))
-	_text(Vector3(-1.12, 1.54, -D + 0.05), "tháng Chạp", 14, Color("#3a2c28"))
-	# quạt treo tường
-	_box(Vector3(-W + 0.1, 2.15, -0.7), Vector3(0.2, 0.08, 0.08), Color("#dfe4e6"))
-	var fan := _cyl(Vector3(-W + 0.26, 2.15, -0.7), 0.24, 0.05, Color(0.75, 0.82, 0.86, 0.5))
-	fan.rotation.z = PI * 0.5
-	# dây phơi quần áo
-	StageActor.limb(_set, Vector3(1.0, 2.3, -D + 0.22), Vector3(W, 2.36, -D + 0.22), 0.006, Color("#4d6fa8"))
-	var cols := [ME, Color("#e9e4d6"), SON, Color("#454f5c")]
-	for k in 4:
-		var cx := 1.2 + k * 0.33
-		StageActor.tex = "vai"
-		_soft(Vector3(cx, 2.02, -D + 0.22), Vector3(0.27, 0.54, 0.05), cols[k])
-		for sx in [-1.0, 1.0]:
-			_soft(Vector3(cx + 0.15 * sx, 2.12, -D + 0.22), Vector3(0.11, 0.3, 0.045), cols[k]).rotation.z = 0.25 * sx
-		StageActor.tex = ""
-	# đệm
-	var mats := [[Vector3(-1.45, 0.07, -1.18), Color("#6f86a8")], [Vector3(-1.45, 0.07, -0.05), Color("#a8705f")], [Vector3(1.4, 0.07, -1.18), Color("#6d8f73")]]
-	for q in mats:
-		StageActor.tex = "vai"
-		_soft(q[0], Vector3(1.95, 0.15, 0.88), q[1])
-		_soft(q[0] + Vector3(-0.76 if q[0].x < 0.0 else 0.76, 0.12, 0), Vector3(0.34, 0.14, 0.56), Color("#efe9da"))
-		StageActor.tex = ""
-	# bếp ga mini, nồi, bát, chai nước mắm
-	StageActor.tex = "go"
-	_box(Vector3(2.12, 0.385, 0.05), Vector3(0.64, 0.03, 0.92), Color("#b98a5c"))
-	for q in [Vector3(1.85, 0.18, -0.36), Vector3(1.85, 0.18, 0.46), Vector3(2.38, 0.18, -0.36), Vector3(2.38, 0.18, 0.46)]:
-		_box(q, Vector3(0.045, 0.37, 0.045), Color("#a0744a"))
-	_box(Vector3(2.12, 0.12, 0.05), Vector3(0.58, 0.02, 0.86), Color("#a0744a"))
-	StageActor.tex = ""
-	_box(Vector3(2.12, 0.21, 0.24), Vector3(0.34, 0.16, 0.26), Color("#d9b25a"))      # thùng mì
-	_cyl(Vector3(2.15, 0.22, -0.2), 0.1, 0.2, Color("#3f86c9"))
-	_soft(Vector3(2.12, 0.45, 0.2), Vector3(0.38, 0.1, 0.32), Color("#c43a2e"))
-	_cyl(Vector3(1.925, 0.45, 0.26), 0.022, 0.03, Color("#22201f")).rotation.z = PI * 0.5
-	for k in 4:
-		_box(Vector3(2.12, 0.51, 0.2), Vector3(0.24, 0.012, 0.012), Color("#2a2a2c")).rotation.y = k * PI / 4.0
-	_cyl(Vector3(2.12, 0.7, 0.2), 0.155, 0.012, Color("#cfd3d6"))
-	_ball(Vector3(2.12, 0.715, 0.2), 0.02, Color("#22201f"))
-	for sz in [-1.0, 1.0]:
-		StageActor.limb(_set, Vector3(2.07, 0.645, 0.2 + 0.17 * sz), Vector3(2.17, 0.645, 0.2 + 0.17 * sz), 0.012, Color("#22201f"))
-	_cyl(Vector3(2.12, 0.6, 0.2), 0.15, 0.17, Color("#b9bec2"))
-	_cyl(Vector3(2.1, 0.5, -0.16), 0.035, 0.2, Color("#7a3a18"))
-	for k in 3:
-		_cyl(Vector3(2.28, 0.43 + k * 0.035, -0.24), 0.05, 0.035, Color("#f3efe6"), 0.0, 0.09)
-	# giỏ giao hàng của Sơn, mũ bảo hiểm, giày
-	_soft(Vector3(-2.18, 0.21, 0.85), Vector3(0.46, 0.42, 0.46), Color("#1f8a5a"))
-	_box(Vector3(-2.18, 0.3, 1.083), Vector3(0.36, 0.05, 0.01), Color("#e9e6da"))
-	_ball(Vector3(0.55, 0.13, -1.45), 0.15, Color("#ff8a1d"), Vector3(1, 0.85, 1.1))
-	for k in [0.0, 0.17]:
-		_ball(Vector3(1.72 + k, 0.05, 1.25), 0.075, Color("#6b5a48"), Vector3(0.75, 0.6, 1.6))
+	room = RoomView.new()
+	_set.add_child(room)
+	room.setup(time, L)
+	StageActor.room = {"probe": RoomView.probe(time), "g0": RoomView.R.G0, "g1": RoomView.R.G1, "gn": Vector3(RoomView.R.GN), "origin": position, "key": time}
+	_air(Color("#1a1512"), Color.BLACK, 0.0)
+	env.tonemap_exposure = {"sang": 1.45, "toi": 1.95, "dem": 2.3}[time]
+	_text(Vector3(-1.12, 1.67, -1.772), str(30 if Game.s.day >= 7 else 23 + int(Game.s.day)), 60, Color("#c4242c")).pixel_size = 0.0036
+	_text(Vector3(-1.12, 1.53, -1.772), "tháng Chạp", 14, Color("#3a2c28"))
 	if tet:
-		_cyl(Vector3(0.62, 0.17, -1.2), 0.06, 0.34, Color("#3f7a4a"), 0.0, 0.03)
-		_dao(Vector3(0.62, 0.3, -1.2), 1.0, 40)
-	# đèn tuýp
-	_box(Vector3(0, 2.72, -D + 0.12), Vector3(1.2, 0.05, 0.06), Color("#f4fbff"), 3.0 if time == "toi" else 0.0)
-	match time:
-		"sang":
-			_air(Color("#d9c7a8"), Color("#cfd6e4"), 0.55)
-			_spot(Vector3(0.9, 2.7, -1.2), Vector3(-0.9, 0.0, 0.7), Color("#ffcf8e"), 5.0, 6.0, 38.0)
-			_omni(Vector3(0.3, 1.7, -1.1), Color("#ffdca8"), 1.0, 3.6)
-			_omni(Vector3(0.4, 2.2, 2.2), Color("#cfe0ff"), 0.7, 4.5)
-		"toi":
-			_air(Color("#14121a"), Color("#8d93ad"), 0.42)
-			_spot(Vector3(0.1, 2.7, 0.3), Vector3(0, 0, -0.1), Color("#f2f6ff"), 5.5, 5.5, 68.0)
-			_omni(Vector3(0, 2.3, -0.8), Color("#e8f1ff"), 1.1, 4.5)
-			_omni(Vector3(0.6, 1.9, 2.3), Color("#ffe6c4"), 0.6, 4.0)
-		"dem":
-			_air(Color("#0a0b12"), Color("#56628f"), 0.42)
-			_spot(Vector3(0.7, 2.6, -1.4), Vector3(-0.8, 0.0, 0.4), Color("#7f9be0"), 3.2, 6.0, 40.0)
+		_cyl(Vector3(-0.08, 0.89, -1.66), 0.05, 0.2, Color("#3f7a8a"), 0.0, 0.035)
+		_dao(Vector3(-0.08, 0.95, -1.66), 0.75, 40)
 	# người
 	var wide := [Vector3(0.6, 1.75, 3.6), Vector3(0.12, 0.72, -0.6), 57.0] if time == "sang" else [Vector3(0.75, 1.75, 3.35), Vector3(-0.15, 0.62, -0.6), 52.0]
 	if time == "dem":
-		_sleeper(Vector3(-1.45, 0.13, -0.05), ME, Color("#8c4a4a"))
+		_sleeper(Vector3(-1.45, 0.13, -0.05), ME, Color("#f0b0a0"))
 		if o.get("son", true):
-			_sleeper(Vector3(-1.45, 0.13, -1.18), SON, Color("#4f6b9c"))
+			_sleeper(Vector3(-1.45, 0.13, -1.18), SON, Color("#a9c4ec"))
 		if o.get("dat", true):
-			_sleeper(Vector3(1.4, 0.13, -1.18), DAT, Color("#5b7a5f"), true)
+			_sleeper(Vector3(1.4, 0.13, -1.18), DAT, Color("#b5dcb4"), true)
 		_shots = [wide, [Vector3(-0.2, 0.75, 0.6), Vector3(-1.5, 0.2, -1.1), 44.0]]
 		if act == "xem":
 			_handset(Vector3(-0.38, 0.145, -1.12))
@@ -586,7 +486,7 @@ func _phong(o: Dictionary) -> void:
 		set_me({"pose": "floor", "anim": "idle", "at": Vector3(-1.25, 0.14, -0.02), "yaw": 0.75})
 		_handset(Vector3(-0.38, 0.02, 0.35))
 		if o.get("son", true):
-			son = _sleeper(Vector3(-1.45, 0.14, -1.18), SON, Color("#4f6b9c"))
+			son = _sleeper(Vector3(-1.45, 0.14, -1.18), SON, Color("#a9c4ec"))
 		_shots = [wide,
 			[Vector3(0.5, 0.75, 1.35), Vector3(-0.75, 0.32, 0.05), 42.0],      # 1: mình và điện thoại
 			[Vector3(0.55, 0.62, -0.55), Vector3(-0.9, 0.14, -1.18), 40.0],     # 2: chân Sơn
@@ -631,15 +531,10 @@ func _phong(o: Dictionary) -> void:
 
 func _sleeper(p: Vector3, shirt: Color, blanket: Color, flip: bool = false) -> StageActor:
 	## Nằm trên đệm, chân thò khỏi chăn.
-	var a := _actor({"hair": Color("#5b3a22") if shirt == SON else Color("#1d1917"), "shirt": shirt, "pants": blanket, "pose": "sleep", "shorts": true, "at": p, "size": 0.98})
+	var a := _actor({"hair": Color("#5b3a22") if shirt == SON else Color("#1d1917"), "shirt": shirt, "pants": Color("#3b4658"), "blanket": blanket, "pose": "sleep", "shorts": true, "at": p, "size": 0.98})
 	# đầu ở phía gối: xoay để thân nằm dọc theo trục X
 	a.rotation.y = -PI * 0.5 if flip else PI * 0.5
 	a.position.x += -0.86 * (1.0 if flip else -1.0)
-	StageActor.tex = "vai"
-	a.blanket = _soft(Vector3.ZERO, Vector3(0.84, 0.4, 1.16), blanket)
-	a.blanket.reparent(a, false)
-	a.blanket.position = Vector3(0, 0.17, -0.68)
-	StageActor.tex = ""
 	return a
 
 func _handset(p: Vector3) -> void:
@@ -1155,7 +1050,11 @@ func _phuong(o: Dictionary) -> void:
 		_text(Vector3(0.5, 1.7, -1.38), "204", 26, Color("#f4efe0"))
 		for q in [Vector3(-0.35, 0, 0.0), Vector3(-1.05, 0, 0.12)]:
 			var c := _actor({"shirt": blue, "pants": blue.darkened(0.15), "at": q, "yaw": 1.35, "anim": "talk" if q.x > -0.5 else "idle"})
-			_ball(c.head.global_position - global_position + Vector3(0, 0.3, 0), 0.17, blue.darkened(0.2), Vector3(1, 0.32, 1.05))
+			# mũ kê pi: đai ôm đầu, chóp rộng bên trên, lưỡi trai phía trước
+			var hp: Vector3 = c.head.global_position - global_position
+			_ball(hp + Vector3(0, 0.185, 0), 0.142, blue.darkened(0.35), Vector3(1, 0.42, 1.05))
+			_ball(hp + Vector3(0, 0.232, 0), 0.172, blue.darkened(0.12), Vector3(1, 0.3, 1.05))
+			_ball(hp + Vector3(sin(1.35) * 0.115, 0.158, cos(1.35) * 0.115), 0.075, Color("#1d1f1c"), Vector3(1, 0.16, 1.2))
 		_me({"at": Vector3(0.62, 0, -0.35), "yaw": -1.2, "shirt": Color("#efe9da"), "long_sleeve": false})
 		_air(Color("#0d1120"), Color("#6c78a0"), 0.45)
 		_spot(Vector3(0.0, 2.7, 0.8), Vector3(0, 0.8, -0.3), Color("#ffe2b0"), 5.0, 6.0, 52.0)

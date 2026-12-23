@@ -231,7 +231,12 @@ static func head(k: MeshKit, hd: Transform3D, o: Dictionary, eyes: bool = true) 
 	k.sq(hd * Transform3D(Basis(Vector3.RIGHT, -0.25), Vector3(0, -0.032, R.z * 0.975)), Vector3(0.0095, 0.0125, 0.0105) if fe else Vector3(0.0125, 0.018, 0.0145), 1.0, skin.darkened(0.03), 9, 5)
 	k.tag = 0.0
 	if o.get("mask", false):
-		k.sq(hd * Transform3D(Basis(), Vector3(0, -0.066, 0.034)), Vector3(0.092, 0.052, 0.094), 0.85, Color("#dfe7ee"), q + 2, 5)
+		# khẩu trang vải ôm nửa dưới mặt, quai vòng sau tai
+		var mk := hd * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+		var mc := Color("#cfe0ea")
+		k.loft(mk, [[-0.142, 0.05, 0.05, -0.036], [-0.128, 0.072, 0.072, -0.034], [-0.1, 0.094, 0.094, -0.026], [-0.066, 0.106, 0.112, -0.015], [-0.036, 0.113, 0.123, -0.009], [-0.022, 0.112, 0.122, -0.008]], mc, q + 8, 1.5)
+		for s: float in [-1.0, 1.0]:
+			k.limb(hd, Vector3(R.x * 0.99 * s, -0.034, 0.02), Vector3((R.x + 0.006) * s, 0.006, -0.012), 0.0025, 0.0025, mc, 4)
 	else:
 		var lip := Color("#c2474a") if fe and not old else skin.lerp(Color("#9a4a42"), 0.55)
 		var ly := -0.07
@@ -262,7 +267,7 @@ static func head(k: MeshKit, hd: Transform3D, o: Dictionary, eyes: bool = true) 
 			k.limb(hd, Vector3(0.115 * s, 0.0, 0.02), Vector3(0.0, -0.142, 0.05), 0.008, 0.008, Color("#22201f"), 4)
 	if o.get("cap") is Color:
 		var cc: Color = o.cap
-		k.cap(hd * Transform3D(Basis(), Vector3(0, 0.012, -0.004)), R + Vector3(0.022, 0.022, 0.022), func(_a): return 1.5, cc, q + 4, 4)
+		k.cap(hd * Transform3D(Basis(), Vector3(0, 0.012, -0.004)), R + Vector3(0.022, 0.022, 0.022), func(_a: float, _side: float) -> float: return 1.5, cc, q + 4, 4)
 		k.sq(hd * Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 0.022, 0.165)), Vector3(0.088, 0.009, 0.078), 0.8, cc.darkened(0.15), q + 2, 3)
 	if o.get("non", false):
 		k.cone(hd * Vector3(0, 0.07, 0), 0.30, 0.2, Color("#e7d9a8"), 16)
@@ -282,28 +287,21 @@ static func _hair(k: MeshKit, hd: Transform3D, o: Dictionary, R: Vector3, c: Col
 		k.loft(hd, [[-0.05, R.x + 0.004, R.z + 0.004, -0.004], [0.0, R.x + 0.012, R.z + 0.012, -0.006], [0.045, R.x * 0.96 + 0.006, R.z * 0.96 + 0.006, -0.008]], c, q + 3, 1.25)
 		return
 	var back := 2.25 if fe else (2.32 if cut != "dinh" else 2.1)
-	var front := 0.86 if cut != "bob" else 1.05
-	k.cap(hd * Transform3D(Basis(), Vector3(0, 0.002, -0.006)), RR, func(a: float) -> float:
-		var f := lerpf(front, 1.5, smoothstep(0.7, 1.2, a))
-		return lerpf(f, back, smoothstep(1.45, 2.3, a)), c, q + 10, 8)
-	if not hat:
-		match cut:
-			"ngan":        # mái xéo
-				for i in 5:
-					var a := lerpf(0.55, -0.6, i / 4.0)
-					k.limb(hd, skull(a * 0.7 + 0.25, 0.5, thick * 0.6, R), skull(a, 1.17 + 0.08 * absf(a), 0.004, R), 0.026, 0.008, c2 if i % 2 == 0 else c, 5)
-			"remuc":       # rẽ ngôi, chải phồng
-				for i in 6:
-					var a := lerpf(0.75, -0.95, i / 5.0)
-					k.limb(hd, skull(0.6, 0.55, thick * 0.4, R), skull(a, 0.86 + 0.1 * absf(a), 0.016, R), 0.022, 0.02, c2 if i % 2 == 0 else c, 5)
-			"bob":         # mái bằng
-				for i in 7:
-					var a := lerpf(0.8, -0.8, i / 6.0)
-					k.limb(hd, skull(a * 0.6, 0.55, thick * 0.5, R), skull(a, 1.25, 0.006, R), 0.022, 0.012, c2 if i % 2 == 0 else c, 5)
-			"dai", "duoi", "bui":      # rẽ ngôi giữa vén hai bên
-				for s: float in [-1.0, 1.0]:
-					for i in 3:
-						k.limb(hd, skull(0.08 * s, 0.45 + 0.12 * i, thick * 0.6, R), skull((0.62 + 0.2 * i) * s, 1.05 + 0.16 * i, 0.006, R), 0.022, 0.012, c2 if i == 1 else c, 5)
+	var near := q >= 8
+	k.cap(hd * Transform3D(Basis(), Vector3(0, 0.002, -0.006)), RR, func(a: float, side: float) -> float:
+		var f := 0.86
+		if not hat:
+			var u := clampf(a * side / 0.95, -1.0, 1.0)      # -1..1 từ thái dương này sang thái dương kia
+			var lock := absf(sin(u * 6.2)) * 0.055
+			match cut:
+				"ngan": f = lerpf(1.0, 1.24, 0.5 + 0.5 * u) - lock
+				"remuc": f = 0.80 + 0.10 * absf(u) - lock * 0.5
+				"bob": f = 1.27 - lock * 0.35
+				"dai", "duoi", "bui": f = 0.60 + 0.52 * sqrt(absf(u - 0.12))
+		f = lerpf(f, 1.5, smoothstep(0.78, 1.2, a))
+		return lerpf(f, back, smoothstep(1.45, 2.3, a)), c, q + (26 if near else 10), 10 if near else 8)
+	if not hat and cut == "remuc":      # mái chải phồng
+		k.sq(hd * Transform3D(Basis(Vector3.RIGHT, 0.55) * Basis(Vector3.BACK, 0.12), Vector3(0.012, 0.112, 0.058)), Vector3(0.082, 0.036, 0.062), 0.95, c2, q + 6, 7)
 	match cut:
 		"dai", "bob":
 			var lo := -0.31 if cut == "dai" else -0.135

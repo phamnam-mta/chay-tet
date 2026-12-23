@@ -720,7 +720,9 @@ func submit_chat(text: String) -> void:
 			Game.add_rep(-12)
 			ride.stats.talk -= 60
 			ride.kicked_out = true
-			get_tree().create_timer(2.5, true).timeout.connect(_finish.bind(true))
+			var cur := ride      # hết 2,5 giây mà đã sang cuốc khác thì thôi
+			get_tree().create_timer(2.5, true).timeout.connect(func():
+				if is_same(cur, ride): _finish(true))
 			return
 		"insult":
 			_say(ride.get("line_insult", "Ăn nói thế à? Tôi không muốn nghe nữa."), [], true)
