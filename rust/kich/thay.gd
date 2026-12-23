@@ -31,13 +31,21 @@ var reversing := false
 var rider_shirt := Color("#e8711a")
 var pass_color := Color("#c0392b")
 var pass_female := false
-var pass_look := {}
+var parts := []
 var _was := 0.0
 var _hard := 0.0
 func set_passenger(on: bool, shirt: Color = Color("#c0392b"), female: bool = false) -> void:
 	has_passenger = on
 	pass_color = shirt
 	pass_female = female
+	parts = []
+	if not on: return
+	var o: Dictionary = Waypoint.last if Waypoint.last.get("shirt") == shirt else Figure.dress(shirt, female)
+	o = o.duplicate()
+	o.merge({"pose": "back", "helmet": Color("#f0f0f0"), "non": false, "q": 10}, true)
+	var k := MeshKit.new()
+	Figure.add(k, Transform3D(), o)
+	parts = [[k.to_mesh(), Transform3D()]]
 func set_night(_f) -> void: pass
 func forward() -> Vector3: return Vector3(sin(yaw), 0, cos(yaw))
 func kmh() -> float: return absf(speed) * 3.6
@@ -226,17 +234,21 @@ func shader(p: String):
 extends Node
 #== Waypoint
 extends Node3D
+static var last := {}
 var title := ""
 var bike = null
 var kind := ""
 var col := Color("#ffae00")
-var who := {}
+var parts := []
+var look := {}
 var person := false
 var at := Vector3.ZERO
 var props = null
-var props_at := Vector3.ZERO
+var props_at := Transform3D()
 var _walking := false
 var _t := 0.0
+var _frames := {}
+var _arm = null
 func _ready() -> void: visible = false
 func _put(k: String, p: Vector3, c: Color, text: String) -> void:
 	kind = k
@@ -246,14 +258,35 @@ func _put(k: String, p: Vector3, c: Color, text: String) -> void:
 	visible = true
 func show_pickup(road: Vector3, stand: Vector3, name_: String, shirt: Color, hat: String, older: bool, female: bool = false) -> void:
 	_put("pickup", road, Color("#ffae00"), name_)
-	who = {"shirt": shirt, "hat": hat, "older": older, "female": female}
+	look = Figure.dress(shirt, hat == "non" or female, older)
+	look.merge({"non": hat == "non", "q": 10}, true)
+	Waypoint.last = look
+	_frames = {}
+	_arm = _armof(shirt)
 	person = true
-	at = stand
+	at = Vector3(stand.x, 0.13, stand.z)
 	_walking = false
+func _armof(shirt: Color):
+	var ak := MeshKit.new()
+	var th := 0.82 if look.female else 1.0
+	var t := Transform3D()
+	ak.limb(t, Vector3.ZERO, Vector3(0.03, -0.24, 0), 0.062 * th, 0.05 * th, shirt, 10)
+	ak.limb(t, Vector3(0.03, -0.24, 0), Vector3(0.0, -0.46, 0.03), 0.047 * th, 0.036 * th, shirt, 10)
+	ak.sq(Transform3D(Basis(), Vector3(0, -0.51, 0.03)), Vector3(0.042, 0.055, 0.03), 1.0, look.skin, 10, 5)
+	return ak.to_mesh()
+func _frame(i: int):
+	if not _frames.has(i):
+		var kit := MeshKit.new()
+		var o: Dictionary = look.duplicate()
+		o.merge({"pose": "stand", "wave": true} if i < 0 else {"pose": "walk", "step": i / 8.0}, true)
+		Figure.add(kit, Transform3D(), o)
+		_frames[i] = kit.to_mesh()
+	return _frames[i]
 func show_props(mesh, stand: Vector3) -> void:
 	props = mesh
 	var o := (stand - position) * Vector3(1, 0, 1)
-	props_at = stand + o.normalized() * 0.5
+	var p := stand + o.normalized() * 0.5
+	props_at = Transform3D(Basis(Vector3.UP, atan2(o.x, o.z)), Vector3(p.x, 0.16, p.z))
 func tint(c: Color) -> void: col = c
 func show_drop(road: Vector3, text: String) -> void:
 	_put("drop", road, UIKit.TEAL, text)
@@ -268,11 +301,20 @@ func clear() -> void:
 func walk_to_bike() -> void: _walking = true
 func set_night(_f) -> void: pass
 func _process(d: float) -> void:
-	if not visible or not person or not _walking or bike == null: return
+	parts = []
+	if not visible: return
 	_t += d
+	if props != null: parts.append([props, props_at])
+	if not person or bike == null: return
 	var to: Vector3 = bike.position - at
 	to.y = 0
-	if to.length() > 0.7: at += to.normalized() * minf(3.2 * d, to.length())
+	var t := Transform3D(Basis(Vector3.UP, atan2(to.x, to.z)), at)
+	if _walking:
+		if to.length() > 0.7: at += to.normalized() * minf(3.2 * d, to.length())
+		parts.append([_frame(int(_t * 10.0) % 8), t])
+	else:
+		parts.append([_frame(-1), t])
+		parts.append([_arm, t * Transform3D(Basis.from_euler(Vector3(-0.1, 0, PI - 0.55 + 0.35 * sin(_t * 7.0))), Vector3(0.18, 1.27, 0))])
 #== MeshKit
 var _k = Sys.m_kit()
 var tag := 0.0

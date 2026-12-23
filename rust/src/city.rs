@@ -807,6 +807,8 @@ fn stall(cx: &mut Ctx, r: &mut Rng, p: Vec3) {
     let q = p + vec3(0.0, 0.0, -0.55);
     cx.both(|k| { k.mat(0, 0, 1.0); k.rod(q, q + Vec3::Y * 2.35, 0.022, 0.022, 5, hex(0xc9ccce)); k.mat(kind::CLOTH, lay::CLOTH, 0.7);
         for i in 0..8 { let f = |i: i32| { let (s, cs) = (i as f32 * 0.7854).sin_cos(); q + vec3(cs * 1.35, 2.0, s * 1.35) }; let t = q + Vec3::Y * 2.45; let (a, b) = (f(i), f(i + 1)); let cc = if i % 2 == 0 { c } else { hex(0xf0ebdf) }; let n = (b - t).cross(a - t).normalize(); let s = k.vert(t, n, vec2(0.5, 0.0), cc); k.vert(b, n, vec2(1., 1.), cc); k.vert(a, n, vec2(0., 1.), cc); k.m.i.extend([s, s + 1, s + 2]); let s = k.vert(t, -n, vec2(0.5, 0.0), cc * 0.75); k.vert(a, -n, vec2(0., 1.), cc * 0.75); k.vert(b, -n, vec2(1., 1.), cc * 0.75); k.m.i.extend([s, s + 1, s + 2]); } });
+    // biển nhỏ treo mép ô cho người đi xe thấy từ xa
+    cx.both(|k| { for f in [1.0f32, -1.0] { k.mat(kind::SIGN, 0, 1.0).glow(0.55); let (x, z) = (vec3(0.52 * f, 0.0, 0.0), vec3(0.0, 0.0, 0.012 * f)); let o = q + vec3(0.0, 2.72, 0.0) + z; k.quad_uv(o - x - Vec3::Y * 0.19, o + x - Vec3::Y * 0.19, o + x + Vec3::Y * 0.19, o - x + Vec3::Y * 0.19, vec3(0.0, 0.0, f), sign_uv(40), Vec3::ONE); let (x, z) = (vec3(0.0, 0.0, -0.52 * f), vec3(0.012 * f, 0.0, 0.0)); let o = q + vec3(0.0, 2.72, 0.0) + z; k.quad_uv(o - x - Vec3::Y * 0.19, o + x - Vec3::Y * 0.19, o + x + Vec3::Y * 0.19, o - x + Vec3::Y * 0.19, vec3(f, 0.0, 0.0), sign_uv(40), Vec3::ONE); } });
     cx.block(q + vec3(-1.1, 2.0, -1.1), q + vec3(1.1, 2.3, 1.1));
     cx.light(q + Vec3::Y * 1.9, Vec3::ZERO, vec3(1.0, 0.82, 0.55) * 1.2);
 }

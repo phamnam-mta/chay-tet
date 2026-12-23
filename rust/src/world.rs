@@ -11,7 +11,7 @@ use std::sync::Arc;
 pub enum Job { Edge(usize), Node(usize), Fill(i32, i32) }
 pub struct GCell { pub c: Vec3, pub r: f32, near: GMesh, det: GMesh, far: GMesh, tiny: GMesh, leaf: GMesh, props: Vec<(u32, Inst, Vec3, f32, f32)> }
 #[derive(Default)]
-pub struct Area { cells: Vec<GCell>, pub lights: Vec<Light>, pub lanterns: Vec<Vec3>, pub solids: Vec<(Vec3, f32)>, wait: Vec<Cell> }
+pub struct Area { cells: Vec<GCell>, pub lights: Vec<Light>, pub lanterns: Vec<Vec3>, pub stalls: Vec<Vec3>, pub solids: Vec<(Vec3, f32)>, wait: Vec<Cell> }
 pub struct World {
     pub map: Arc<Map>, pub areas: HashMap<Job, Area>, asked: HashSet<Job>, pub todo: usize,
     tx: std::sync::mpsc::Sender<(Job, Built)>, rx: std::sync::mpsc::Receiver<(Job, Built)>,
@@ -76,7 +76,7 @@ impl World {
         }
         while let Ok((j, b)) = self.rx.try_recv() {
             self.asked.remove(&j);
-            self.areas.insert(j, Area { cells: vec![], lights: b.lights, lanterns: b.lanterns, solids: b.solids, wait: b.cells });
+            self.areas.insert(j, Area { cells: vec![], lights: b.lights, lanterns: b.lanterns, stalls: b.stalls, solids: b.solids, wait: b.cells });
             self.nl_at = Vec3::splat(1e9);
         }
         let mut left = budget;

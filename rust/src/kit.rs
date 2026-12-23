@@ -189,6 +189,18 @@ impl Kit {
 pub fn at(p: Vec3, yaw: f32, s: f32) -> Affine3A { Affine3A::from_scale_rotation_translation(Vec3::splat(s), Quat::from_rotation_y(yaw), p) }
 
 /// Các mẫu xuất từ bản Godot (tools/rust/xuat.gd)
+/// đỉnh của bản cũ (loại bề mặt ghi trong uv) sang đỉnh của bản này
+pub fn conv(p: Vec3, n: [i8; 4], c: [u8; 4], u: Vec2, leaf: bool, sign: bool) -> V {
+    let (mut ux, uy) = (u.x, u.y); let mut uv = [ux, uy]; let mut glow = 0.0; let (mut kd, mut ly) = (kind::PLAIN, lay::NONE);
+    if leaf { kd = kind::LEAF; ly = lay::LEAVES; } else if sign { kd = kind::SIGN; } else {
+        if ux > 1.99 { ux -= 2.0; glow = uy; }
+        uv = if n[1] as f32 / 127.0 > 0.7 { [p.x, p.z] } else if n[0].unsigned_abs() > 80 { [p.z, -p.y] } else { [p.x, -p.y] };
+        match (ux * 10.0).round() as i32 { 2 => { ly = lay::PLASTER; uv = [uv[0] * 0.3, uv[1] * 0.3]; } 4 => kd = kind::GLASS, 6 => { ly = lay::SHUTTER; }
+            10 => kd = kind::SKIN, 11 => { kd = kind::CLOTH; ly = lay::CLOTH; uv = [uv[0] * 1.6, uv[1] * 1.6]; } 12 => kd = kind::HAIR, 13 => kd = kind::GLASS, 14 => kd = kind::PAINT, _ => {} }
+        if glow > 0.0 { kd = kind::LAMP; }
+    }
+    V { pos: p.into(), nrm: n, uv, col: [c[0], c[1], c[2], if kd == kind::CLOTH || kd == kind::HAIR || kd == kind::SKIN { c[3] } else { 255 }], lit: [0, 0, 0, b8(glow)], mat: [kd, ly, 0, if leaf { 90 } else { 0 }] }
+}
 pub fn load_models(b: &[u8]) -> std::collections::HashMap<String, Mesh> {
     let mut o = 0usize;
     let u = |o: &mut usize| { let v = u32::from_le_bytes(b[*o..*o + 4].try_into().unwrap()); *o += 4; v };
@@ -205,22 +217,7 @@ pub fn load_models(b: &[u8]) -> std::collections::HashMap<String, Mesh> {
         for k in 0..nv {
             let q = &b[o + k * 28..o + k * 28 + 28];
             let f = |i: usize| f32::from_le_bytes(q[i..i + 4].try_into().unwrap());
-            let (mut ux, uy) = (f(20), f(24));
-            let mut uv = [ux, uy];
-            let mut glow = 0.0;
-            let (mut kd, mut ly) = (kind::PLAIN, lay::NONE);
-            if leaf { kd = kind::LEAF; ly = lay::LEAVES; }
-            else if sign { kd = kind::SIGN; }
-            else {
-                if ux > 1.99 { ux -= 2.0; glow = uy; }
-                let t = (ux * 10.0).round() as i32;
-                let p = vec3(f(0), f(4), f(8));
-                uv = if q[13] as i8 as f32 / 127.0 > 0.7 { [p.x, p.z] } else if (q[12] as i8).abs() > 80 { [p.z, -p.y] } else { [p.x, -p.y] };
-                match t { 2 => { ly = lay::PLASTER; uv = [uv[0] * 0.3, uv[1] * 0.3]; } 4 => kd = kind::GLASS, 6 => { ly = lay::SHUTTER; }
-                    10 => kd = kind::SKIN, 11 => { kd = kind::CLOTH; ly = lay::CLOTH; uv = [uv[0] * 1.6, uv[1] * 1.6]; } 12 => kd = kind::HAIR, 13 => kd = kind::GLASS, 14 => kd = kind::PAINT, _ => {} }
-                if glow > 0.0 { kd = kind::LAMP; }
-            }
-            m.v.push(V { pos: [f(0), f(4), f(8)], nrm: [q[12] as i8, q[13] as i8, q[14] as i8, 0], uv, col: [q[16], q[17], q[18], if kd == kind::CLOTH || kd == kind::HAIR || kd == kind::SKIN { q[19] } else { 255 }], lit: [0, 0, 0, b8(glow)], mat: [kd, ly, 0, if leaf { 90 } else { 0 }] });
+            m.v.push(conv(vec3(f(0), f(4), f(8)), [q[12] as i8, q[13] as i8, q[14] as i8, 0], [q[16], q[17], q[18], q[19]], vec2(f(20), f(24)), leaf, sign));
         }
         o += nv * 28;
         for t in 0..ni / 3 { let g = |k: usize| u32::from_le_bytes(b[o + (t * 3 + k) * 4..o + (t * 3 + k) * 4 + 4].try_into().unwrap()); m.i.extend([g(0), g(2), g(1)]); }

@@ -74,8 +74,10 @@ func _ready() -> void:
 	hud.minimap.bike = bike
 	hud.minimap.gps = gps
 	hud.minimap.traffic = traffic
+	hud.minimap.pumps = Sys.pumps()
 	hud.mirror.visible = false
-	hud.speed_label.modulate.a = 0.0
+	hud.speed_label.visible = false
+	hud.unit_.visible = false
 	director = RideDirector.new()
 	director.map = map
 	director.bike = bike

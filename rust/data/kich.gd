@@ -7608,6 +7608,7 @@ var turn_panel: PanelContainer
 var turn_arrow: Label
 var turn_text: Label
 var speed_label: Label
+var unit_: Label
 var sub_panel: PanelContainer
 var sub_name: Label
 var sub_text: RichTextLabel
@@ -7757,6 +7758,7 @@ func _build_speed() -> void:
 	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(speed_label)
 	var unit := UIKit.label("km/h", 16, UIKit.MUTED)
+	unit_ = unit
 	unit.anchor_left = 1.0
 	unit.anchor_right = 1.0
 	unit.anchor_top = 1.0
@@ -8198,6 +8200,7 @@ var gps: GPS
 var traffic: Traffic
 var big := false
 var radius_m := 230.0
+var pumps: Array = []        # cây xăng (bản Rust)
 var markers: Array = []      # [{pos, color, label}]
 var _t := 0.0
 func _ready() -> void:
@@ -8278,6 +8281,11 @@ func _draw() -> void:
 			p = c + (p - c).normalized() * (r - 10)
 		draw_circle(p, 9.0 if not big else 7.0, Color.BLACK)
 		draw_circle(p, 7.0 if not big else 5.0, m.color)
+	for q in pumps:
+		var p := _to_screen(q)
+		if big or p.distance_to(c) < r - 8:
+			draw_circle(p, 6.0, Color.BLACK)
+			draw_circle(p, 4.5, Color("#ff4030"))
 	if big:
 		var f := UIKit.font_bold
 		for id in CityMap.LANDMARKS:
@@ -8393,8 +8401,15 @@ func _draw() -> void:
 		draw_rect(Rect2(c + Vector2(-r * 1.12, -r * 0.3), Vector2(r * 2.24, minf(r * 1.7, floor_y - c.y + r * 0.3))), hair)
 	draw_circle(c, r, skin)
 	if hat == "helmet":
-		draw_circle(c + Vector2(0, -r * 0.35), r * 1.05, Color("#efefef"))
-		draw_rect(Rect2(c + Vector2(-r * 1.05, -r * 0.35), Vector2(r * 2.1, r * 0.35)), Color("#efefef"))
+		var dome := PackedVector2Array()
+		for i in 17:
+			var a := PI + PI * i / 16.0
+			dome.append(c + Vector2(cos(a) * r * 1.16, -r * 0.30 + sin(a) * r * 1.02))
+		draw_colored_polygon(dome, Color("#efefef"))
+		draw_line(c + Vector2(-r * 0.6, -r * 0.95), c + Vector2(r * 0.6, -r * 0.95), Color("#c8322b"), r * 0.14)
+		draw_line(c + Vector2(-r * 1.16, -r * 0.34), c + Vector2(r * 1.16, -r * 0.34), Color("#c9ccd0"), r * 0.13)
+		for s in [-1.0, 1.0]:
+			draw_line(c + Vector2(s * r * 0.95, -r * 0.3), c + Vector2(s * r * 0.45, r * 0.92), Color("#2a2a2e"), 2.5)
 	elif hat == "non":
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 1.9, -r * 0.5), c + Vector2(r * 1.9, -r * 0.5), c + Vector2(0, -r * 1.8)]), Color("#e7d9a8"))
 	else:

@@ -46,6 +46,11 @@ impl Host for Bridge {
             "edge_load" => V::I(s.load.get(&(a[0].int() as usize)).copied().unwrap_or(0) as i64), "jam" => { s.cmds.push(Cmd::Jam(a[0].int() as usize, a[1].int() as usize)); V::Nil } "jam_end" => { s.cmds.push(Cmd::JamEnd); V::Nil }
             "node_r" => V::F(s.map.node_r(a[0].int() as usize) as f64 * 1.25), "night" => V::F(crate::gfx::env(f(0)).night as f64), "city_ready" => V::F(s.ready as f64), "ribbon" => { s.cmds.push(Cmd::Ribbon(a[0].list().iter().map(|v| v.v3()).collect())); V::Nil }
             "curb" => match s.map.marks.iter().find(|m| m.id == st(0)) { Some(m) => V::dict(vec![("pos", m.curb.into()), ("road", m.road.into()), ("edge", V::I(m.edge as i64)), ("side", V::F(1.0))]), None => V::Nil },
+            "clip_poly" => { // giao của hai hình lồi
+                let g = |i: usize| a[i].list().iter().map(|v| v.v2()).collect::<Vec<Vec2>>(); let (mut p, q) = (g(0), g(1)); let area: f32 = (0..q.len()).map(|i| q[i].perp_dot(q[(i + 1) % q.len()])).sum();
+                for i in 0..q.len() { let (u, w) = (q[i], q[(i + 1) % q.len()]); let e = |x: Vec2| (w - u).perp_dot(x - u) * area.signum(); let mut o = vec![]; for k in 0..p.len() { let (x, y) = (p[k], p[(k + 1) % p.len()]); let (s, t) = (e(x), e(y)); if s >= 0.0 { o.push(x); } if (s >= 0.0) != (t >= 0.0) { o.push(x + (y - x) * (s / (s - t))); } } p = o; }
+                V::arr(p.into_iter().map(V::V2).collect()) }
+            "pumps" => V::arr(s.map.pumps.iter().map(|p| (p.pos + p.out * 5.5).into()).collect()),
             "full" => V::B(s.full), "set_full" => { s.full = a[0].truth(); s.cmds.push(Cmd::Full(s.full)); V::Nil } "gfx" => { s.cmds.push(Cmd::Gfx(a[0].int())); V::Nil } "gfx_pin" => { s.cmds.push(Cmd::GfxPin); V::Nil } "gfx_scale" => V::I(s.scale),
             _ => return Err(format!("chưa có Sys.{n}")),
         })

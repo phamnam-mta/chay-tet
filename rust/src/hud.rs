@@ -12,6 +12,8 @@ fn c(h: u32, a: f32) -> Vec4 { vec4((h >> 16 & 255) as f32, (h >> 8 & 255) as f3
 pub fn draw(u: &mut Ui, g: &Game, on: bool) {
     let z = g.k.view.at("size").v2(); let (w, h) = (z.x, z.y); let b = &g.b;
     if on {
+        // mưa phùn: vệt mảnh xiên theo gió xe
+        if g.rain > 0.02 { let v = (b.v / 20.0).min(1.0); for i in 0..150 { let f = |k: f32| { let x = (i as f32 * 12.9898 + k * 78.233).sin() * 43758.547; x - x.floor() }; let t = (g.clock as f32 * (1.1 + f(1.0) * 0.9 + v * 0.8) + f(2.0)).fract(); let x0 = f(3.0 + (g.clock as f32 * 0.7 + f(2.0)).floor()) * w; let dx = (x0 - w * 0.5) / w * (0.25 + v * 1.4); let l = 14.0 + f(4.0) * 26.0 + v * 26.0; let p = vec2(x0 + dx * t * h * 0.6, t * (h + 80.0) - 40.0); u.seg(p, p + vec2(dx * l, l), 1.4, c(0xdfe8f2, (0.10 + f(5.0) * 0.16) * g.rain)); } }
         let r = 104.0; let ce = vec2(w - 30.0 - r, h - 30.0 - r); let kmh = b.v.abs() * 3.6;
         u.glow(ce - r - 10.0, Vec2::splat(r * 2.0 + 20.0), r + 10.0, c(0, 0.45), 26.0); u.fill(ce - r, Vec2::splat(r * 2.0), r, c(INK, 0.80)); u.ring(ce - r, Vec2::splat(r * 2.0), r, 2.0, c(0xffffff, 0.16));
         let p = |v: f32, q: f32| { let a = (135.0 + 270.0 * (v / 120.0).clamp(0.0, 1.0)).to_radians(); ce + vec2(a.cos(), a.sin()) * q };

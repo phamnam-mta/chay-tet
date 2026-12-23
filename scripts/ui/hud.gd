@@ -22,6 +22,7 @@ var turn_panel: PanelContainer
 var turn_arrow: Label
 var turn_text: Label
 var speed_label: Label
+var unit_: Label
 var sub_panel: PanelContainer
 var sub_name: Label
 var sub_text: RichTextLabel
@@ -178,6 +179,7 @@ func _build_speed() -> void:
 	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(speed_label)
 	var unit := UIKit.label("km/h", 16, UIKit.MUTED)
+	unit_ = unit
 	unit.anchor_left = 1.0
 	unit.anchor_right = 1.0
 	unit.anchor_top = 1.0

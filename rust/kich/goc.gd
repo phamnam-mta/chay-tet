@@ -683,6 +683,10 @@ func get_cmdline_user_args() -> Array: return Sys.args()
 func has_feature(f: String) -> bool: return Sys.feature(f)
 func get_name() -> String: return "Linux"
 func shell_open(u) -> void: Sys.open_url(u)
+#== Geometry2D
+static func intersect_polygons(a, b) -> Array:
+	var r = Sys.clip_poly(a, b)
+	return [r] if r.size() > 2 else []
 #== Time_
 func get_ticks_msec() -> int: return Sys.msec()
 func get_ticks_usec() -> int: return Sys.msec() * 1000

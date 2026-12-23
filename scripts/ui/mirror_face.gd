@@ -67,8 +67,16 @@ func _draw() -> void:
 		draw_rect(Rect2(c + Vector2(-r * 1.12, -r * 0.3), Vector2(r * 2.24, minf(r * 1.7, floor_y - c.y + r * 0.3))), hair)
 	draw_circle(c, r, skin)
 	if hat == "helmet":
-		draw_circle(c + Vector2(0, -r * 0.35), r * 1.05, Color("#efefef"))
-		draw_rect(Rect2(c + Vector2(-r * 1.05, -r * 0.35), Vector2(r * 2.1, r * 0.35)), Color("#efefef"))
+		# mũ bảo hiểm: vòm trên trán, vành mũ, hai quai
+		var dome := PackedVector2Array()
+		for i in 17:
+			var a := PI + PI * i / 16.0
+			dome.append(c + Vector2(cos(a) * r * 1.16, -r * 0.30 + sin(a) * r * 1.02))
+		draw_colored_polygon(dome, Color("#efefef"))
+		draw_line(c + Vector2(-r * 0.6, -r * 0.95), c + Vector2(r * 0.6, -r * 0.95), Color("#c8322b"), r * 0.14)
+		draw_line(c + Vector2(-r * 1.16, -r * 0.34), c + Vector2(r * 1.16, -r * 0.34), Color("#c9ccd0"), r * 0.13)
+		for s in [-1.0, 1.0]:
+			draw_line(c + Vector2(s * r * 0.95, -r * 0.3), c + Vector2(s * r * 0.45, r * 0.92), Color("#2a2a2e"), 2.5)
 	elif hat == "non":
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 1.9, -r * 0.5), c + Vector2(r * 1.9, -r * 0.5), c + Vector2(0, -r * 1.8)]), Color("#e7d9a8"))
 	else:

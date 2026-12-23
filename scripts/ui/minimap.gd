@@ -9,6 +9,7 @@ var gps: GPS
 var traffic: Traffic
 var big := false
 var radius_m := 230.0
+var pumps: Array = []        # cây xăng (bản Rust)
 var markers: Array = []      # [{pos, color, label}]
 var _t := 0.0
 
@@ -98,6 +99,11 @@ func _draw() -> void:
 			p = c + (p - c).normalized() * (r - 10)
 		draw_circle(p, 9.0 if not big else 7.0, Color.BLACK)
 		draw_circle(p, 7.0 if not big else 5.0, m.color)
+	for q in pumps:
+		var p := _to_screen(q)
+		if big or p.distance_to(c) < r - 8:
+			draw_circle(p, 6.0, Color.BLACK)
+			draw_circle(p, 4.5, Color("#ff4030"))
 	# tên mốc trên bản đồ lớn
 	if big:
 		var f := UIKit.font_bold

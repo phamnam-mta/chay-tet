@@ -129,9 +129,7 @@ impl Canh {
         if self.hq != g.q.hq { self.hq = g.q.hq; for p in self.prog.drain(..).flatten() { unsafe { glDeleteProgram(p.id) } } }
         let cam = vm.g("Viewport").at("cam"); let (Some(cam), Some(root)) = (cam.obj().cloned(), st.at("_set").obj().cloned()) else { return g.clear(w, h, Vec3::ZERO) };
         let env = st.at("env"); let ex = env.at("tonemap_exposure").f32();
-        let cx = global(&cam); let eye = Vec3::from(cx.translation) + Vec3::from(cx.matrix3 * vec3a(cam.n(s!(h_offset)), cam.n(s!(v_offset)), 0.0));
-        let view = Affine3A::from_mat3_translation(cx.matrix3.into(), eye).inverse();
-        let vp = Mat4::perspective_rh_gl(cam.n(s!(fov)).to_radians(), w as f32 / h.max(1) as f32, 0.05, 120.0) * Mat4::from(view);
+        let (vp, eye, cx) = look(&cam, w as f32 / h.max(1) as f32);
         let (rt, up) = (Vec3::from(cx.matrix3.x_axis), Vec3::from(cx.matrix3.y_axis));
         // ---- đi khắp cây
         let (mut op, mut al, mut lp, mut soft, mut rows): (Vec<It>, Vec<It>, Vec<Lp>, Vec<(bool, P)>, Vec<GMesh>) = Default::default();
@@ -254,6 +252,12 @@ impl Canh {
                 if glow && j == 0 { let y = -500.25; let m = vec3(q.x + (now as f32 * 3.0 + q.y * 5.0).sin() * 0.12, y + 0.05, (q.z + 0.0).max(-24.0) + (q.y - y) * 0.9); quad(out, true, m, rt * s * 1.6, Vec3::Z * s * 3.0, c8(c.truncate().extend(c.w * al * 0.45)), w); } }
         }
     }
+}
+/// máy quay của cảnh: ma trận chiếu, chỗ đứng, hướng
+pub fn look(cam: &Rc<Obj>, asp: f32) -> (Mat4, Vec3, Affine3A) {
+    let cx = global(cam); let eye = Vec3::from(cx.translation) + Vec3::from(cx.matrix3 * vec3a(cam.n(s!(h_offset)), cam.n(s!(v_offset)), 0.0));
+    let view = Affine3A::from_mat3_translation(cx.matrix3.into(), eye).inverse();
+    (Mat4::perspective_rh_gl(cam.n(s!(fov)).to_radians(), asp, 0.05, 120.0) * Mat4::from(view), eye, cx)
 }
 const TEX3: u32 = 0x806F;
 fn go(m: &M) { unsafe { glBindVertexArray(m.vao); if m.ibo != 0 { glDrawElements(GL_TRIANGLES, m.n, GL_UNSIGNED_INT, std::ptr::null()); } else { glDrawArrays(GL_TRIANGLES, 0, m.n); } } }

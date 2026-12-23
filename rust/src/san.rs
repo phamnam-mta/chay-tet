@@ -22,6 +22,12 @@ pub fn with<R>(t: &V, f: impl FnOnce(&mut Tri) -> R) -> Option<R> { let i = id(t
 pub fn sweep() -> Vec<u32> { KHO.with(|k| { let k = &mut *k.borrow_mut(); for i in 0..k.t.len() { if k.t[i].as_ref().is_some_and(|m| Rc::strong_count(&m.0) == 1) { let m = k.t[i].take().unwrap(); if m.1.up > 0 { k.dead.push(m.1.up); } k.free.push(i); } } std::mem::take(&mut k.dead) }) }
 pub fn alive() -> (usize, usize) { KHO.with(|k| { let k = k.borrow(); (k.t.iter().flatten().count(), k.t.iter().flatten().map(|m| m.1.v.len()).sum()) }) }
 
+/// đổi sang lưới của phố xá, gộp đỉnh trùng
+pub fn city(t: &V) -> crate::kit::Mesh {
+    use crate::kit::*; let mut o = Mesh::default(); let mut h: std::collections::HashMap<([i32; 3], [i8; 4], [u8; 4], [i32; 2]), u32> = Default::default();
+    with(t, |m| { for q in m.v.chunks_exact(3) { for k in [0, 2, 1] { let v = &q[k]; let n = n8(v.n); let c = [b8(v.c.x), b8(v.c.y), b8(v.c.z), b8(v.c.w)];
+        let i = *h.entry(((v.p * 5000.0).round().as_ivec3().into(), n, c, (v.u * 100.0).as_ivec2().into())).or_insert_with(|| { o.v.push(conv(v.p, n, c, v.u, false, false)); o.v.len() as u32 - 1 }); o.i.push(i); } } }); o
+}
 fn pw(x: f32, e: f32) -> f32 { if x.abs() > 1e-6 { x.signum() * x.abs().powf(e) } else { 0.0 } }
 fn dark(c: Vec4, k: f32) -> Vec4 { (c.truncate() * (1.0 - k)).extend(c.w) }
 fn light(c: Vec4, k: f32) -> Vec4 { c.truncate().lerp(Vec3::ONE, k).extend(c.w) }

@@ -73,6 +73,12 @@ impl Models {
         let l = [g.mesh(m), if n > 900 && !leaf { g.mesh(&crate::kit::thin(m, 0.030)) } else { GMesh::default() }, if n > 300 && !leaf { g.mesh(&crate::kit::thin(m, 0.075)) } else { GMesh::default() }];
         self.ids.insert(name.into(), self.m.len() as u32); self.m.push(l);
     }
+    /// thay mẫu ở một chỗ có sẵn, không có thì thêm
+    pub fn set(&mut self, g: &Gfx, name: &str, m: &Mesh, thin: bool) {
+        let Some(i) = self.ids.get(name).copied() else { self.m.push(Default::default()); self.ids.insert(name.into(), self.m.len() as u32 - 1); return self.set(g, name, m, thin); };
+        for q in &self.m[i as usize] { g.free(q); }
+        let n = m.i.len() / 3; let t = |c: f32, k: usize| if thin && n > k { g.mesh(&crate::kit::thin(m, c)) } else { GMesh::default() }; self.m[i as usize] = [g.mesh(m), t(0.030, 900), t(0.075, 300)];
+    }
     pub fn id(&self, n: &str) -> u32 { *self.ids.get(n).unwrap_or_else(|| panic!("thiếu mẫu {n}")) }
     fn get(&self, id: u32, lod: usize) -> &GMesh { let l = &self.m[id as usize]; (0..=lod).rev().map(|k| &l[k]).find(|m| m.n > 0).unwrap_or(&l[0]) }
 }

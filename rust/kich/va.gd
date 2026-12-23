@@ -30,7 +30,30 @@ func _rebuild_ribbon() -> void:
 	Sys.ribbon(_to_right_lane(pts))
 #== Police
 func _build(pos: Vector3, dir: Vector3):
-	return null
+	var kit := MeshKit.new()
+	var at := Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.z)), pos + Vector3.UP * 0.13)
+	var b := Basis()
+	pos = Vector3.ZERO
+	var khaki := Color("#c9b45a")
+	# bàn, ô che, hai người, cọc tiêu
+	kit.box(Transform3D(b, pos + Vector3.UP * 0.4), Vector3(1.2, 0.8, 0.6), Color("#e8e2cf"))
+	kit.cylinder(pos + b * Vector3(0.5, 0, 0), 0.04, 2.2, Color("#444444"))
+	kit.cone(pos + b * Vector3(0.5, 2.1, 0), 1.3, 0.5, Color("#d8c86a"), 8)
+	for k in 2:
+		var pp: Vector3 = pos + b * Vector3(-0.9 - k * 0.8, 0, 0.6)
+		Figure.add(kit, Transform3D(b, pp), {"shirt": khaki, "pants": Color("#8f7f3f"), "shoes": Color("#181818"), "wear": "somi", "cut": "dinh", "q": 9})
+		kit.sq(Transform3D(b, pp + Vector3.UP * 1.66), Vector3(0.165, 0.045, 0.175), 0.9, Color("#e9e3c8"), 12, 5)
+		kit.sq(Transform3D(b, pp + b * Vector3(0, 1.625, 0.145)), Vector3(0.11, 0.012, 0.07), 0.8, Color("#1c1c1c"), 9, 4)
+		# gậy chỉ huy phát sáng
+		kit.box(Transform3D(b, pp + b * Vector3(0.28, 0.78, 0.16)), Vector3(0.04, 0.45, 0.04), Color("#ff5a2a"), 1.0)
+	for k in 4:
+		var cp: Vector3 = pos + b * Vector3(-1.5, 0, -2.0 - k * 1.6)
+		kit.cone(cp, 0.22, 0.6, Color("#ff6a1a"), 6)
+	var n = Waypoint.new()
+	n.parts = [[kit.to_mesh(), at]]
+	add_child(n)
+	n.set_process(false)
+	return n
 #== Minimap
 func _process(_d: float) -> void: pass
 #== Face
