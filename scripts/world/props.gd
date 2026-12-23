@@ -105,9 +105,12 @@ static func tea_stall(kit: MeshKit, p: Vector3, rng: RandomNumberGenerator) -> v
 
 static func vendor(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator, step: float = -1.0) -> void:
 	person(kit, p, yaw, rng, false, "non", step)
+	vendor_goods(kit, p, yaw, rng.randi() % 4)
+
+static func vendor_goods(kit: MeshKit, p: Vector3 = Vector3.ZERO, yaw: float = 0.0, v: int = 0) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	kit.box(Transform3D(b, p + Vector3.UP * 1.35), Vector3(0.05, 0.05, 1.9), Color("#8a6a3a"))
-	var goods: Color = [Color("#e9c46a"), Color("#f4a261"), Color("#9bc53d"), Color("#e76f51")][rng.randi() % 4]
+	var goods: Color = [Color("#e9c46a"), Color("#f4a261"), Color("#9bc53d"), Color("#e76f51")][v]
 	for s in [-1.0, 1.0]:
 		var q := p + b * Vector3(0, 0, 0.9 * s)
 		kit.cylinder(q + Vector3.UP * 0.35, 0.3, 0.32, Color("#b08a4a"), 6)

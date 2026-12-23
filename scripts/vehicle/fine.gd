@@ -121,6 +121,7 @@ static func plate(k: MeshKit, xf: Transform3D, w: float, h: float, seed_: int, t
 				k.box(c * Transform3D(Basis(), Vector3(b[1] * cw * 0.8, b[2] * ch * 0.85, 0)), Vector3(cw * 1.9 if b[3] else cw * 0.42, ch * 0.24 if b[3] else ch * 1.0, 0.0012), Color("#1c1c20"))
 
 static var _xe := {}
+static var bo_banh := false      # tools/rust/xuat.gd: thân xe không bánh, để bản Rust tự quay bánh
 
 static func scooter(k: MeshKit, body: Color) -> void:
 	## Thân xe dựng một lần rồi giữ lại: khách lên xuống chỉ phải dựng lại người.
@@ -139,8 +140,9 @@ static func _scooter(k: MeshKit, body: Color) -> void:
 	var F := Vector3(0, 0.29, 0.68)
 	var R := Vector3(0, 0.29, -0.62)
 	var alloy := Color("#8f959b") if body.v > 0.3 else Color("#b9a26a")
-	wheel(k, F, 0.29, 0.095, 5, alloy, 1.0)
-	wheel(k, R, 0.29, 0.115, 5, alloy, 0.0)
+	if not bo_banh:
+		wheel(k, F, 0.29, 0.095, 5, alloy, 1.0)
+		wheel(k, R, 0.29, 0.115, 5, alloy, 0.0)
 	fender(k, F, 0.305, 0.072, -0.95, 0.95, body, PAINT)
 	fender(k, R, 0.315, 0.070, -1.35, 0.35, PLASTIC, 0.0)
 	# phuộc trước, giảm xóc sau có lò xo
