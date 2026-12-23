@@ -53,8 +53,6 @@ func _build(pos: Vector3, dir: Vector3):
 	n.parts = [[kit.to_mesh(), at]]
 	add_child(n)
 	return n
-#== Minimap
-func _process(_d: float) -> void: pass
 #== Face
 static func skin(k, hd: Transform3D, o: Dictionary) -> void:
 	var fe: bool = o.get("female", false)

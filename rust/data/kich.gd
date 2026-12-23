@@ -8200,6 +8200,7 @@ var gps: GPS
 var traffic: Traffic
 var big := false
 var radius_m := 230.0
+var native := false          # bản Rust tự vẽ bản đồ nhỏ, kịch bản chỉ vẽ bản đồ lớn
 var pumps: Array = []        # cây xăng (bản Rust)
 var markers: Array = []      # [{pos, color, label}]
 var _t := 0.0
@@ -8223,7 +8224,7 @@ func _to_screen(p: Vector3) -> Vector2:
 	var scale_px := (size.x * 0.5) / radius_m
 	return c + Vector2(d.dot(rt), -d.dot(f)) * scale_px
 func _draw() -> void:
-	if map == null or bike == null:
+	if map == null or bike == null or (native and not big):
 		return
 	var c := size * 0.5
 	var r := size.x * 0.5
@@ -12923,7 +12924,7 @@ static func head(k: MeshKit, hd: Transform3D, o: Dictionary, eyes: bool = true) 
 	k.tag = 0.0
 	if o.has("helmet"):
 		var hc: Color = o.helmet
-		k.sq(hd * Transform3D(Basis(), Vector3(0, 0.065, -0.012)), Vector3(0.152, 0.13, 0.17), 0.92, hc, q + 3, 6)
+		k.cap(hd * Transform3D(Basis(), Vector3(0, 0.034, -0.012)), Vector3(0.153, 0.148, 0.171), func(_a: float, _side: float) -> float: return 1.56, hc, q + 6, 6)
 		k.sq(hd * Transform3D(Basis(Vector3.RIGHT, 0.15), Vector3(0, 0.045, 0.16)), Vector3(0.112, 0.014, 0.07), 0.7, hc.darkened(0.35), q + 1, 4)
 		k.loft(hd, [[0.028, 0.1535, 0.171, -0.012], [0.05, 0.1545, 0.172, -0.012]], hc.lightened(0.35) if hc.v < 0.7 else hc.darkened(0.45), q + 3)
 		for s: float in [-1.0, 1.0]:

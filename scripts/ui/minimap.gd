@@ -9,6 +9,7 @@ var gps: GPS
 var traffic: Traffic
 var big := false
 var radius_m := 230.0
+var native := false          # bản Rust tự vẽ bản đồ nhỏ, kịch bản chỉ vẽ bản đồ lớn
 var pumps: Array = []        # cây xăng (bản Rust)
 var markers: Array = []      # [{pos, color, label}]
 var _t := 0.0
@@ -37,7 +38,7 @@ func _to_screen(p: Vector3) -> Vector2:
 	return c + Vector2(d.dot(rt), -d.dot(f)) * scale_px
 
 func _draw() -> void:
-	if map == null or bike == null:
+	if map == null or bike == null or (native and not big):
 		return
 	var c := size * 0.5
 	var r := size.x * 0.5

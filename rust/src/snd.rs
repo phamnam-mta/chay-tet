@@ -32,7 +32,7 @@ impl Mix {
             let e = (-t * (55.0 + self.t * 40.0)).exp();
             let boom = (tau * (82.0 + self.r * 0.006) * t).sin() + 0.45 * (tau * (190.0 + self.r * 0.012) * t).sin();
             let whine = ((self.ph * tau * 4.0).sin() * 0.10 + (self.ph * tau * 7.0).sin() * 0.05) * (self.r / 7000.0);
-            let x = (e * (boom * 0.55 + nz * (0.35 + self.t * 0.8)) + whine) * (0.20 + self.t * 0.26) * self.ev;
+            let x = (e * (boom * 0.55 + nz * (0.35 + self.t * 0.5)) + whine) * (0.13 + self.t * 0.10) * self.ev;
             o += self.low(1, x, 0.34);
             // gió và lốp
             let g = (self.sp / 32.0).clamp(0.0, 1.0);

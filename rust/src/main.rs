@@ -27,9 +27,10 @@ impl EventHandler for Stage {
 #[test]
 fn pack_same() { let m = map::Map::load(include_str!("../data/city.json")); let a = pack::write(&city::build(&m, 81)); let b = pack::write(&pack::read(&a)); assert!(a == b && a.len() > 1000); }
 fn main() {
-    let shot = std::env::var("CT_SHOT").is_ok() || std::env::var("CT_PIC").is_ok();
+    let film = std::env::var("CT_VID").is_ok();
+    let shot = film || std::env::var("CT_SHOT").is_ok() || std::env::var("CT_PIC").is_ok();
     let conf = conf::Conf {
-        window_title: "Chạy Tết".into(), window_width: if shot { 1600 } else { 1280 }, window_height: if shot { 900 } else { 720 }, high_dpi: true, fullscreen: !shot && std::env::args().any(|a| a == "--toan-man-hinh"),
+        window_title: "Chạy Tết".into(), window_width: if film { 1920 } else if shot { 1600 } else { 1280 }, window_height: if film { 1080 } else if shot { 900 } else { 720 }, high_dpi: true, fullscreen: !shot && std::env::args().any(|a| a == "--toan-man-hinh"),
         platform: conf::Platform { webgl_version: conf::WebGLVersion::WebGL2, ..Default::default() }, ..Default::default()
     };
     start(conf, || Box::new(Stage { g: None, load: game::Loader::new() }));

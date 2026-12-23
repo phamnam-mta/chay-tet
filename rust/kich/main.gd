@@ -77,6 +77,7 @@ func _ready() -> void:
 	hud.minimap.gps = gps
 	hud.minimap.traffic = traffic
 	hud.minimap.pumps = Sys.pumps()
+	hud.minimap.native = true
 	hud.mirror.visible = false
 	hud.speed_label.visible = false
 	hud.unit_.visible = false
