@@ -3,6 +3,7 @@ use crate::gfx::*;
 use crate::kit::*;
 use crate::map::*;
 use crate::sim::*;
+use crate::snd::{self, play, S as Fx};
 use crate::ui::Ui;
 use crate::world::*;
 use glam::*;
@@ -33,7 +34,7 @@ pub struct Game {
     pub b: Bike, pub life: Life, pub keys: HashSet<KeyCode>, pub hour: f32, pub t: f32, last: f64,
     cam: Vec3, cam_yaw: f32, fov: f32, shake: f32, look: f32, pub view: usize, orbit: Vec2, drag: Option<Vec2>, idle: f32,
     pub money: i32, pub ride: Ride, pub wait: Vec<Fare>, pub route: Vec<Vec3>, route_t: f32, rng: Rng, pub toasts: Vec<Toast>, hold: f32,
-    pub filling: f32, pub at_pump: Option<usize>, pub best: f32, pub debug: bool, pub ms: f32, pub fps: f32, frames: Vec<f32>, pub level: usize, auto: bool, slow: f32, pub paused: bool, pub help: f32,
+    pub filling: f32, pub at_pump: Option<usize>, pub best: f32, pub debug: bool, pub ms: f32, pub fps: f32, frames: Vec<f32>, saved: f32, full: bool, keys_env: String, pub done: u32, pub level: usize, auto: bool, slow: f32, pub paused: bool, pub help: f32,
     wheel: f32, shots: Vec<(Vec3, f32, f32, String)>, shot_n: usize, first: bool, parts: Vec<(Vec3, Vec3, f32, f32)>,
 }
 const START: Vec3 = vec3(0.0, 0.0, 0.0);
@@ -60,8 +61,15 @@ impl Game {
         let yaw = ed.dir.x.atan2(ed.dir.z);
         let shots: Vec<_> = std::env::var("CT_SHOT").map(|s| s.split(';').filter_map(|q| { let v: Vec<&str> = q.split(',').collect(); Some((vec3(v.first()?.parse().ok()?, 0.0, v.get(1)?.parse().ok()?), v.get(2)?.parse().ok()?, v.get(3)?.parse().ok()?, v.get(4)?.to_string())) }).collect()).unwrap_or_default();
         let mut s = Game { g, ui: Ui::new(), map, w, models, b: Bike::new(p, yaw), life: Life::new(), keys: HashSet::new(), hour: 16.4, t: 0.0, last: miniquad::date::now(), cam: p + Vec3::Y * 3.0, cam_yaw: yaw, fov: 62.0, shake: 0.0, look: 0.0, view: 0, orbit: Vec2::ZERO, drag: None, idle: 0.0,
-            money: 150_000, ride: Ride::Free, wait: vec![], route: vec![], route_t: 0.0, rng: Rng::new((miniquad::date::now() * 1000.0) as u64), toasts: vec![], hold: 0.0, filling: 0.0, at_pump: None, best: 0.0, debug: false, ms: 16.0, fps: 60.0, frames: vec![], level, auto: true, slow: 0.0, paused: false, help: 14.0, wheel: 0.0, shots, shot_n: 0, first: true, parts: vec![] };
+            money: 150_000, ride: Ride::Free, wait: vec![], route: vec![], route_t: 0.0, rng: Rng::new((miniquad::date::now() * 1000.0) as u64), toasts: vec![], hold: 0.0, filling: 0.0, at_pump: None, best: 0.0, debug: false, ms: 16.0, fps: 60.0, frames: vec![], saved: 0.0, full: false, done: 0, keys_env: std::env::var("CT_KEYS").unwrap_or_default(), level, auto: true, slow: 0.0, paused: false, help: 14.0, wheel: 0.0, shots, shot_n: 0, first: true, parts: vec![] };
+        if s.shots.is_empty() { snd::start(); }
         if !s.shots.is_empty() { s.auto = false; s.help = 0.0; s.place_shot(); }
+        if s.shots.is_empty() { if let Ok(j) = serde_json::from_str::<serde_json::Value>(&crate::store::load()) {
+            let f = |k: &str| j[k].as_f64().map(|v| v as f32);
+            if let (Some(x), Some(z), Some(y)) = (f("x"), f("z"), f("yaw")) { let p = vec3(x, 0.0, z); if s.map.drivable(p, 0.3) { s.b = Bike::new(p, y); s.cam_yaw = y; s.cam = p + Vec3::Y * 3.0; } }
+            if let Some(v) = f("xang") { s.b.fuel = v.clamp(0.0, TANK); } if let Some(v) = f("tien") { s.money = v as i32; } if let Some(v) = f("gio") { s.hour = v.rem_euclid(24.0); } if let Some(v) = f("bocdau") { s.best = v; }
+            if let Some(v) = f("muc") { s.level = (v as usize).min(3); s.g.q = LEVELS[s.level]; }
+        } }
         if let Ok(v) = std::env::var("CT_FUEL") { s.b.fuel = v.parse().unwrap_or(1.0); }
         s
     }
@@ -72,6 +80,7 @@ impl Game {
         match k {
             KeyCode::F3 => self.debug = !self.debug,
             KeyCode::F2 => { self.level = (self.level + 1) % 4; self.auto = false; self.g.q = LEVELS[self.level]; self.toast(&format!("Đồ họa: {}", ["Nhẹ", "Vừa", "Đẹp", "Rất đẹp"][self.level]), 0xffffff); }
+            KeyCode::F11 => { self.full = !self.full; miniquad::window::set_fullscreen(self.full); }
             KeyCode::C => self.view = (self.view + 1) % 4,
             KeyCode::T => self.hour = (self.hour + 1.0) % 24.0,
             KeyCode::Escape => self.paused = !self.paused,
@@ -106,7 +115,10 @@ impl Game {
     fn rules(&mut self, dt: f32) {
         use KeyCode::*;
         let mut i = Input { gas: self.dn(&[W, Up]) as i32 as f32, brake: self.dn(&[S, Down]) as i32 as f32, steer: self.dn(&[D, Right]) as i32 as f32 - self.dn(&[A, Left]) as i32 as f32, boost: self.dn(&[LeftShift, RightShift]), wheelie: self.dn(&[Space, J]), hand: self.dn(&[X, LeftControl]) };
-        if let Ok(s) = std::env::var("CT_KEYS") { i.gas = s.contains('w') as i32 as f32; i.boost = s.contains('b'); i.wheelie = s.contains('l') && self.b.pitch < 0.8; }
+        if !self.keys_env.is_empty() { let s = self.keys_env.clone();
+            // thử một cuốc: khách hiện cạnh xe, rồi nhảy tới nơi trả
+            if s.contains('k') { if let Ride::On { f, t, .. } = &self.ride { if *t > 0.6 { println!("tới {} trả {}", f.place, f.pay); self.b.pos = f.to_road; } } else if self.done == 0 { if let Some(f) = self.wait.first_mut() { f.at = self.b.pos + self.b.fwd().cross(Vec3::Y) * 3.0; } } }
+            i.gas = s.contains('w') as i32 as f32; i.boost = s.contains('b'); i.wheelie = s.contains('l') && self.b.pitch < 0.8; }
         if self.filling > 0.0 { i = Input::default(); }
         let horn = self.dn(&[H]);
         let steps = (dt / 0.0084).ceil().max(1.0) as i32;
@@ -117,12 +129,12 @@ impl Game {
         self.b.load = if matches!(self.ride, Ride::On { .. }) { 1.0 } else { 0.0 };
         for e in std::mem::take(&mut self.b.ev) {
             match e {
-                Ev::Bump(s) => { self.shake = self.shake.max(0.25 * s); if let Ride::On { joy, .. } = &mut self.ride { *joy -= 3.0 * s; } if s > 0.9 { self.toast("Sập ổ gà!", 0xffd9a0); } }
-                Ev::Scrape(s) => { self.shake = self.shake.max((s * 0.04).min(0.5)); for _ in 0..5 { let v = vec3(self.rng.r(-1.0, 1.0), self.rng.r(0.5, 2.0), self.rng.r(-1.0, 1.0)); self.parts.push((self.b.pos + Vec3::Y * 0.5, v, 0.5, 0.10)); } if let Ride::On { joy, .. } = &mut self.ride { *joy -= 4.0; } }
-                Ev::Crash(s) => { self.shake = 1.0; for _ in 0..16 { let v = vec3(self.rng.r(-2.5, 2.5), self.rng.r(0.5, 3.0), self.rng.r(-2.5, 2.5)); self.parts.push((self.b.pos + Vec3::Y * 0.3, v, 1.0, 0.35)); } let cost = ((s * 900.0) as i32 / 1000 * 1000).min(30_000); self.money = (self.money - cost).max(0); self.toast(&format!("Ngã xe! Sửa tạm mất {}", hud_money(cost)), 0xff9a80); if let Ride::On { joy, .. } = &mut self.ride { *joy -= 35.0; } }
-                Ev::Hit(_, r) => { self.shake = self.shake.max((r * 0.05).min(0.6)); if r < 9.0 { let m = self.rng.pick(&["Ơ kìa, đi đứng thế à!", "Từ từ thôi chú ơi!", "Xước hết xe tôi rồi!", "Tết nhất vội gì hả em!"]); self.toast(m, 0xffe0b0); } }
+                Ev::Bump(s) => { play(Fx::Bump, 0.5 + s * 0.6); self.shake = self.shake.max(0.25 * s); if let Ride::On { joy, .. } = &mut self.ride { *joy -= 3.0 * s; } if s > 0.9 { self.toast("Sập ổ gà!", 0xffd9a0); } }
+                Ev::Scrape(s) => { play(Fx::Scrape, 0.8); self.shake = self.shake.max((s * 0.04).min(0.5)); for _ in 0..5 { let v = vec3(self.rng.r(-1.0, 1.0), self.rng.r(0.5, 2.0), self.rng.r(-1.0, 1.0)); self.parts.push((self.b.pos + Vec3::Y * 0.5, v, 0.5, 0.10)); } if let Ride::On { joy, .. } = &mut self.ride { *joy -= 4.0; } }
+                Ev::Crash(s) => { play(Fx::Crash, 1.0); self.shake = 1.0; for _ in 0..16 { let v = vec3(self.rng.r(-2.5, 2.5), self.rng.r(0.5, 3.0), self.rng.r(-2.5, 2.5)); self.parts.push((self.b.pos + Vec3::Y * 0.3, v, 1.0, 0.35)); } let cost = ((s * 900.0) as i32 / 1000 * 1000).min(30_000); self.money = (self.money - cost).max(0); self.toast(&format!("Ngã xe! Sửa tạm mất {}", hud_money(cost)), 0xff9a80); if let Ride::On { joy, .. } = &mut self.ride { *joy -= 35.0; } }
+                Ev::Hit(_, r) => { play(Fx::Scrape, (r * 0.12).min(1.0)); play(Fx::Horn, 0.6); self.shake = self.shake.max((r * 0.05).min(0.6)); if r < 9.0 { let m = self.rng.pick(&["Ơ kìa, đi đứng thế à!", "Từ từ thôi chú ơi!", "Xước hết xe tôi rồi!", "Tết nhất vội gì hả em!"]); self.toast(m, 0xffe0b0); } }
                 Ev::Dodge(_) => { let m = self.rng.pick(&["Ối giời ơi!", "Đi kiểu gì đấy!", "Hết hồn!", "Vỉa hè mà cũng phóng à!"]); self.toast(m, 0xffe0b0); }
-                Ev::Wheelie(t, d) => { let b = d > self.best; if b { self.best = d; } self.toast(&format!("Bốc đầu {d:.0} m, {t:.1} giây{}", if b { " · kỷ lục mới!" } else { "" }), 0xffd24a); if let Ride::On { joy, .. } = &mut self.ride { *joy -= 6.0; self.toast("Khách: Thôi thôi, tôi sợ!", 0xffe0b0); } }
+                Ev::Wheelie(t, d) => { play(Fx::Bump, 0.5); if d > 25.0 { play(Fx::Good, 0.7); } let b = d > self.best; if b { self.best = d; } self.toast(&format!("Bốc đầu {d:.0} m, {t:.1} giây{}", if b { " · kỷ lục mới!" } else { "" }), 0xffd24a); if let Ride::On { joy, .. } = &mut self.ride { *joy -= 6.0; self.toast("Khách: Thôi thôi, tôi sợ!", 0xffe0b0); } }
                 Ev::Flip => self.toast("Bốc quá tay, ngửa xe!", 0xff9a80),
                 Ev::LowFuel => self.toast("Sắp hết xăng, tìm cây xăng trên bản đồ", 0xffc070),
                 Ev::Dry => self.toast("Hết xăng rồi! Dắt bộ tới cây xăng thôi", 0xff9a80),
@@ -136,14 +148,14 @@ impl Game {
         let slow = self.b.v.abs() < 1.0 && self.b.down <= 0.0;
         if matches!(self.ride, Ride::Free) {
             let k = self.wait.iter().position(|f| f.at.distance(p) < 5.5);
-            if slow && k.is_some() && self.b.rider { self.hold += dt; if self.hold > 0.7 { let f = self.wait.remove(k.unwrap()); self.toast(&format!("Khách: Cho về {} nhé", f.place), 0xffffff); self.ride = Ride::On { f, t: 0.0, joy: 100.0 }; self.hold = 0.0; self.route_t = 0.0; } } else { self.hold = 0.0; }
+            if slow && k.is_some() && self.b.rider { self.hold += dt; if self.hold > 0.7 { play(Fx::Good, 0.6); let f = self.wait.remove(k.unwrap()); self.toast(&format!("Khách: Cho về {} nhé", f.place), 0xffffff); self.ride = Ride::On { f, t: 0.0, joy: 100.0 }; self.hold = 0.0; self.route_t = 0.0; } } else { self.hold = 0.0; }
         } else if let Ride::On { f, t, joy } = &mut self.ride {
             *t += dt; if self.b.pitch > 0.3 { *joy -= dt * 4.0; }
-            if slow && f.to_road.distance(p).min(f.to.distance(p)) < 9.0 { let tip = if *joy > 85.0 { f.pay / 5000 * 1000 } else { 0 }; let pay = (f.pay as f32 * if *joy < 40.0 { 0.7 } else { 1.0 }) as i32 / 1000 * 1000 + tip; let s = format!("+{}{}", hud_money(pay), if tip > 0 { " · khách bo thêm" } else if *joy < 40.0 { " · khách dỗi, trả bớt" } else { "" }); self.money += pay; self.ride = Ride::Free; self.route_t = 0.0; self.toast(&s, 0x9df0a8); }
+            if slow && f.to_road.distance(p).min(f.to.distance(p)) < 9.0 { let tip = if *joy > 85.0 { f.pay / 5000 * 1000 } else { 0 }; let pay = (f.pay as f32 * if *joy < 40.0 { 0.7 } else { 1.0 }) as i32 / 1000 * 1000 + tip; let s = format!("+{}{}", hud_money(pay), if tip > 0 { " · khách bo thêm" } else if *joy < 40.0 { " · khách dỗi, trả bớt" } else { "" }); play(Fx::Coin, 1.0); self.money += pay; self.done += 1; self.ride = Ride::Free; self.route_t = 0.0; self.toast(&s, 0x9df0a8); }
         }
         // cây xăng
         self.at_pump = self.map.pumps.iter().position(|q| { let c = q.pos + q.out * 5.5; (p - c).dot(q.out).abs() < 9.0 && (p - c).dot(q.out.cross(Vec3::Y)).abs() < 9.0 });
-        if self.at_pump.is_some() && slow && self.b.fuel < TANK - 0.02 && self.dn(&[E, Enter]) && self.money > 100 { let l = (0.42 * dt).min(TANK - self.b.fuel).min(self.money as f32 / PRICE); self.b.fuel += l; self.filling += l; self.money -= (l * PRICE).round() as i32; }
+        if self.at_pump.is_some() && slow && self.b.fuel < TANK - 0.02 && (self.dn(&[E, Enter]) || self.keys_env.contains('e')) && self.money > 100 { let l = (0.42 * dt).min(TANK - self.b.fuel).min(self.money as f32 / PRICE); self.b.fuel += l; self.filling += l; self.money -= (l * PRICE).round() as i32; }
         else if self.filling > 0.0 { let m = (self.filling * PRICE / 1000.0).round() as i32 * 1000; self.toast(&format!("Đổ {:.2} lít, hết {}", self.filling, hud_money(m)), 0x9df0a8); self.filling = 0.0; }
         // tuyến đường
         self.route_t -= dt;
@@ -159,6 +171,7 @@ impl Game {
                             let l = d.length() + back + self.map.len_of(&ns) + self.map.nodes[en].distance(q); if l < best.0 { best = (l, ns); } } }
                     let ns = best.1; self.route.push(p); self.route.extend(ns.iter().map(|n| self.map.nodes[*n])); self.route.push(q); } } } }
         self.wheel += self.b.v * dt / 0.29;
+        self.quiet(false, horn);
     }
 
     pub fn frame(&mut self) {
@@ -172,13 +185,14 @@ impl Game {
         if !shot { self.hour = (self.hour + dt / 45.0) % 24.0; }
         // máy yếu thì tự hạ một bậc, không hạ độ nét trước
         if self.auto && !self.paused && self.t > 6.0 && self.w.todo == 0 { if self.ms > 23.0 { self.slow += real; } else { self.slow = (self.slow - real).max(0.0); } if self.slow > 3.0 { self.slow = -4.0; if self.level > 0 { self.level -= 1; self.g.q = LEVELS[self.level]; } else if self.g.q.scale > 0.76 { self.g.q.scale -= 0.08; } } }
+        self.saved += dt; if self.saved > 5.0 && !shot { self.saved = 0.0; self.save(); }
         let q = self.g.q;
         let load = self.first;
         let look = self.b.fwd();
         self.w.stream(&mut self.g, self.b.pos, look, if load && !shot { 130.0 } else if shot { 230.0 } else { (q.far * 0.8).min(360.0) }, if load || shot { 400 } else { 2 }, &self.models);
         let (sw, sh) = miniquad::window::screen_size();
         if load && self.w.todo > 0 { if self.areas_ready() < 0.999 { self.ui.begin(sw, sh); let k = self.areas_ready(); crate::hud::loading(&mut self.ui, k); unsafe { miniquad::gl::glClearColor(0.05, 0.04, 0.05, 1.0); miniquad::gl::glClear(miniquad::gl::GL_COLOR_BUFFER_BIT); } self.ui.end(&mut self.g, sw as i32, sh as i32); return; } }
-        if dt > 0.0 { self.rules(dt); }
+        if dt > 0.0 { self.rules(dt); } else { self.quiet(true, false); }
         self.first = false;
         for t in &mut self.toasts { t.t -= dt; } self.toasts.retain(|t| t.t > 0.0);
         self.help = (self.help - dt).max(0.0);
@@ -187,6 +201,14 @@ impl Game {
         if !shot || self.shot_n + 3 >= want { self.draw(sw as i32, sh as i32); }
         if shot { self.shot_n += 1; if self.shot_n >= want { let d = self.g.shot(sw as i32, sh as i32); let (.., out) = self.shots.remove(0); save_png(&out, sw as u32, sh as u32, &d); println!("{out} tam giác {} lượt {} ms {:.0}", self.g.tris, self.g.calls, self.ms); if self.shots.is_empty() { std::process::exit(0); } self.place_shot(); } }
     }
+    fn quiet(&mut self, off: bool, horn: bool) {
+        if let Ok(mut m) = snd::MIX.lock() {
+            let b = &self.b; let q = !off && !b.dry && b.down <= 0.0;
+            m.on = q; m.thr = b.thr; m.speed = if off { 0.0 } else { b.v.abs() }; m.rpm = 1650.0 + b.thr * 2300.0 + b.v.abs() * 150.0 + if b.pitch > 0.1 { 900.0 } else { 0.0 };
+            m.horn = horn && !off; m.skid = b.skid; m.pump = self.filling > 0.0 && !off;
+        }
+    }
+    pub fn save(&self) { let b = &self.b; crate::store::save(&serde_json::json!({ "x": b.pos.x, "z": b.pos.z, "yaw": b.yaw, "xang": b.fuel, "tien": self.money, "gio": self.hour, "bocdau": self.best, "muc": self.level }).to_string()); }
     fn areas_ready(&self) -> f32 { let n = self.w.areas.len(); n as f32 / (n + self.w.todo).max(1) as f32 }
 
     fn camera(&mut self, dt: f32) {

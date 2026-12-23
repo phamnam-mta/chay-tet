@@ -15,10 +15,19 @@
     e.glUniform1i = (l, a) => { if (l >= 0) gl.uniform1i(GL.uniforms[l], a); };
     e.glTexImage3D = (t, l, i, w, h, d, b, f, y, p) => gl.texImage3D(t, l, i, w, h, d, b, f, y, p ? u8().subarray(p) : null);
     e.glTexSubImage3D = (t, l, x, y, z, w, h, d, f, ty, p) => gl.texSubImage3D(t, l, x, y, z, w, h, d, f, ty, u8().subarray(p, p + w * h * d * 4));
+    e.ct_save = (p, n) => { try { localStorage.setItem('chaytet-rust', new TextDecoder().decode(u8().slice(p, p + n))); } catch {} };
+    e.ct_load = (p, m) => { try { const b = new TextEncoder().encode(localStorage.getItem('chaytet-rust') || ''); if (b.length > m) return 0; u8().set(b, p); return b.length; } catch { return 0; } };
     e.ct_post = (k, a, b) => workers[turn++ % workers.length].postMessage([k, a, b]);
     e.ct_poll = () => done.length ? done[0].length : 0;
     e.ct_take = (p) => u8().set(done.shift(), p);
   } });
+  // trình duyệt chỉ cho phát tiếng sau lần bấm đầu tiên
+  let ac = null;
+  const wake = () => { if (typeof wasm_exports === 'undefined' || !wasm_exports?.snd_fill) return; if (ac) { ac.resume(); return; }
+    ac = new AudioContext(); const n = ac.createScriptProcessor(1024, 0, 1);
+    n.onaudioprocess = (e) => { const o = e.outputBuffer.getChannelData(0); if (document.hidden) { o.fill(0); return; } o.set(new Float32Array(wasm_memory.buffer, wasm_exports.snd_fill(o.length, ac.sampleRate), o.length)); };
+    n.connect(ac.destination); };
+  for (const k of ['keydown', 'pointerdown']) addEventListener(k, wake, true);
   const say = document.getElementById('p');
   (async () => {
     const r = await fetch('chay-tet.wasm'), all = +r.headers.get('content-length') || 0, parts = []; let n = 0;

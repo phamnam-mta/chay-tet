@@ -35,10 +35,10 @@ pub fn env(h: f32) -> Env {
         (0.0, [0.10, 0.13, 0.22], [0.008, 0.013, 0.034], [0.040, 0.040, 0.060], [0.055, 0.070, 0.125], [0.028, 0.026, 0.036], 1.0),
         (5.0, [0.10, 0.13, 0.22], [0.012, 0.020, 0.050], [0.060, 0.055, 0.075], [0.060, 0.075, 0.130], [0.030, 0.028, 0.040], 1.0),
         (6.2, [1.9, 0.95, 0.42], [0.14, 0.22, 0.42], [0.78, 0.50, 0.36], [0.34, 0.38, 0.52], [0.17, 0.14, 0.13], 0.35),
-        (7.6, [2.7, 1.95, 1.22], [0.16, 0.32, 0.64], [0.72, 0.68, 0.62], [0.50, 0.59, 0.76], [0.25, 0.22, 0.19], 0.0),
-        (11.5, [2.75, 2.40, 1.90], [0.14, 0.33, 0.70], [0.62, 0.70, 0.76], [0.50, 0.60, 0.76], [0.26, 0.235, 0.21], 0.0),
-        (15.5, [2.85, 2.20, 1.46], [0.15, 0.31, 0.64], [0.74, 0.70, 0.62], [0.53, 0.60, 0.74], [0.28, 0.24, 0.20], 0.0),
-        (17.3, [2.9, 1.40, 0.56], [0.14, 0.20, 0.42], [0.95, 0.56, 0.32], [0.38, 0.38, 0.50], [0.21, 0.16, 0.13], 0.18),
+        (7.6, [2.7, 1.95, 1.22], [0.16, 0.32, 0.64], [0.72, 0.68, 0.62], [0.66, 0.76, 0.95], [0.34, 0.30, 0.26], 0.0),
+        (11.5, [2.75, 2.40, 1.90], [0.14, 0.33, 0.70], [0.62, 0.70, 0.76], [0.66, 0.77, 0.95], [0.35, 0.32, 0.28], 0.0),
+        (15.5, [2.85, 2.20, 1.46], [0.15, 0.31, 0.64], [0.74, 0.70, 0.62], [0.72, 0.80, 0.96], [0.38, 0.33, 0.28], 0.0),
+        (17.3, [2.9, 1.40, 0.56], [0.14, 0.20, 0.42], [0.95, 0.56, 0.32], [0.54, 0.53, 0.68], [0.30, 0.23, 0.19], 0.18),
         (18.4, [0.25, 0.16, 0.18], [0.035, 0.050, 0.13], [0.30, 0.17, 0.17], [0.12, 0.14, 0.23], [0.06, 0.05, 0.06], 0.88),
         (19.5, [0.10, 0.13, 0.22], [0.010, 0.016, 0.042], [0.055, 0.046, 0.062], [0.058, 0.072, 0.125], [0.030, 0.027, 0.036], 1.0),
     ];
@@ -78,7 +78,7 @@ impl Models {
 }
 #[derive(Default)]
 pub struct Batch { pub list: HashMap<(u32, u8), Vec<Inst>> }
-impl Batch { pub fn add(&mut self, m: u32, d: f32, i: Inst) { self.list.entry((m, if d < 9.0 { 0 } else if d < 30.0 { 1 } else { 2 })).or_default().push(i); } }
+impl Batch { pub fn add(&mut self, m: u32, d: f32, i: Inst) { self.list.entry((m, if d < 6.0 { 0 } else if d < 24.0 { 1 } else { 2 })).or_default().push(i); } }
 
 pub struct Gfx {
     scene: Prog, depth: Prog, sky: Prog, glow: Prog, ui: Prog, copy: Prog,
@@ -255,7 +255,6 @@ impl Gfx {
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, self.stream);
         glBufferData(GL_ARRAY_BUFFER, (data.len() * 80) as _, data.as_ptr() as *const _, GL_STREAM_DRAW);
-        if std::env::var("CT_STAT").is_ok() { let mut l: Vec<_> = b.list.iter().map(|(k, v)| (models.get(k.0, k.1 as usize).n as usize / 3 * v.len(), v.len(), models.ids.iter().find(|q| *q.1 == k.0).unwrap().0.clone(), k.1)).collect(); l.sort(); l.reverse(); println!("tĩnh trước {} mẫu {} {:?}", self.tris, l.iter().map(|x| x.0).sum::<usize>(), &l[..l.len().min(24)]); }
         for (m, o, n) in runs { if m.n == 0 { continue; } glBindVertexArray(m.vao); inst_attr(o * 80); glDrawElementsInstanced(GL_TRIANGLES, m.n, GL_UNSIGNED_INT, std::ptr::null(), n as i32); self.tris += m.n as usize / 3 * n; self.calls += 1; }
     }
     fn light_vp(sun: Vec3, c: Vec3, half: f32, depth: f32, px: i32) -> Mat4 {

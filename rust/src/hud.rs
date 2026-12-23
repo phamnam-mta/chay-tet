@@ -70,7 +70,7 @@ pub fn draw(u: &mut Ui, g: &Game) {
     // ---- cách chơi
     if g.help > 0.0 {
         let a = g.help.min(1.0);
-        let rows: [(&str, &str); 9] = [("W A S D", "ga, lái, phanh / lùi"), ("Shift", "vọt ga hết cỡ"), ("Space", "giữ kèm ga để bốc đầu, nhả để hạ"), ("X", "phanh gấp"), ("H", "bóp còi"), ("C", "đổi góc nhìn, kéo chuột để ngó quanh"), ("T", "tua thêm một giờ"), ("F2", "đổi mức đồ họa"), ("F1", "ẩn / hiện bảng này")];
+        let rows: [(&str, &str); 10] = [("W A S D", "ga, lái, phanh / lùi"), ("Shift", "vọt ga hết cỡ"), ("Space", "giữ kèm ga để bốc đầu, nhả để hạ"), ("X", "phanh gấp"), ("H", "bóp còi"), ("C", "đổi góc nhìn, kéo chuột để ngó quanh"), ("T", "tua thêm một giờ"), ("F2", "đổi mức đồ họa"), ("F11", "toàn màn hình"), ("F1", "ẩn / hiện bảng này")];
         let (x, y) = (28.0, 30.0); let hh = rows.len() as f32 * 26.0 + 20.0;
         u.rect(x, y, 392.0, hh, 14.0, c(INK, 0.72 * a));
         for (i, (k, t)) in rows.iter().enumerate() { let yy = y + 31.0 + i as f32 * 26.0; if a > 0.9 { key(u, x + 14.0, yy - 2.0, k); } u.text(t, x + 100.0, yy, REG, 15.0, c(0xffffff, a), 0.0); }

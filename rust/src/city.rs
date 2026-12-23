@@ -12,7 +12,7 @@ pub struct Bx { pub a: Vec3, pub b: Vec3 }
 #[derive(Clone)]
 pub struct Prop { pub model: String, pub xf: Affine3A, pub tint: Vec3, pub r: f32, pub far: f32 }
 #[derive(Default)]
-pub struct Cell { pub c: Vec3, pub r: f32, pub near: Mesh, pub det: Mesh, pub far: Mesh, pub leaf: Mesh, pub props: Vec<Prop> }
+pub struct Cell { pub c: Vec3, pub r: f32, pub near: Mesh, pub det: Mesh, pub far: Mesh, pub tiny: Mesh, pub leaf: Mesh, pub props: Vec<Prop> }
 #[derive(Default)]
 pub struct Built { pub cells: Vec<Cell>, pub lights: Vec<Light>, pub lanterns: Vec<Vec3>, pub stalls: Vec<Vec3>, pub solids: Vec<(Vec3, f32)> }
 
@@ -20,9 +20,9 @@ pub const CELL_LEN: f32 = 34.0;
 pub const KERB: f32 = 0.15;
 const FL: f32 = 3.3;
 
-struct Ctx { near: Kit, det: Kit, far: Kit, leaf: Kit, props: Vec<Prop>, occ: Vec<Bx>, lights: Vec<Light>, base: Affine3A, flip: bool }
+struct Ctx { near: Kit, det: Kit, far: Kit, tiny: Kit, leaf: Kit, props: Vec<Prop>, occ: Vec<Bx>, lights: Vec<Light>, base: Affine3A, flip: bool }
 impl Ctx {
-    fn at(&mut self, x: Affine3A) { self.near.xf = x; self.det.xf = x; self.far.xf = x; self.leaf.xf = x; self.base = x; }
+    fn at(&mut self, x: Affine3A) { self.near.xf = x; self.det.xf = x; self.far.xf = x; self.tiny.xf = x; self.leaf.xf = x; self.base = x; }
     /// cùng một khối cho cả bản gần và bản xa
     fn both(&mut self, f: impl Fn(&mut Kit)) { f(&mut self.near); f(&mut self.far); }
     fn block(&mut self, a: Vec3, b: Vec3) {
@@ -188,6 +188,17 @@ fn house(cx: &mut Ctx, h: &House, alley: bool) {
         k.grid(vec3(hw, yb, 0.0), vec3(hw, yb, -h.d), vec3(hw, yt, -h.d), vec3(hw, yt, 0.0), 3.2, col * 0.93);
         k.grid(vec3(-hw, yb, -h.d), vec3(-hw, yb, 0.0), vec3(-hw, yt, 0.0), vec3(-hw, yt, -h.d), 3.2, col * 0.93);
         k.grid(vec3(hw, yb, -h.d), vec3(-hw, yb, -h.d), vec3(-hw, yt, -h.d), vec3(hw, yt, -h.d), 5.0, col * 0.88); });
+    { let k = &mut cx.tiny; let t = |k: &mut Kit, a: Vec3, b: Vec3, c: Vec3, d: Vec3, q: Vec3| k.quad(a, b, c, d, q);
+        k.mat(0, lay::PLASTER, 0.2);
+        t(k, vec3(-hw, shop_h, 0.0), vec3(hw, shop_h, 0.0), vec3(hw, yt, 0.0), vec3(-hw, yt, 0.0), col);
+        t(k, vec3(hw, yb, 0.0), vec3(hw, yb, -h.d), vec3(hw, yt, -h.d), vec3(hw, yt, 0.0), col * 0.93);
+        t(k, vec3(-hw, yb, -h.d), vec3(-hw, yb, 0.0), vec3(-hw, yt, 0.0), vec3(-hw, yt, -h.d), col * 0.93);
+        let top = match h.roof { 1 => hex(0xa8604a), 2 => hex(0x6f8a94), _ => hex(0x9a958c) }; let rs = if h.roof == 1 { h.d * 0.22 } else { 0.0 };
+        t(k, vec3(-hw, yt, 0.3), vec3(hw, yt, 0.3), vec3(hw, yt + rs, -h.d * 0.5), vec3(-hw, yt + rs, -h.d * 0.5), top); t(k, vec3(-hw, yt + rs, -h.d * 0.5), vec3(hw, yt + rs, -h.d * 0.5), vec3(hw, yt, -h.d), vec3(-hw, yt, -h.d), top);
+        k.mat(0, 0, 1.0); t(k, vec3(-hw, yb, -0.1), vec3(hw, yb, -0.1), vec3(hw, shop_h, -0.1), vec3(-hw, shop_h, -0.1), if h.shop == 9 { hex(0x7f8a8c) } else { h.light * vec3(0.55, 0.46, 0.38) });
+        if h.awn > 0 && !alley { let c = hex([0x2f7a5c, 0x35639b, 0xb5402f, 0xc7892f, 0x7f8a86][h.awn - 1]); t(k, vec3(-hw, 2.6, 1.4), vec3(hw, 2.6, 1.4), vec3(hw, 3.05, 0.0), vec3(-hw, 3.05, 0.0), c); }
+        for f in 1..h.fl { for i in 0..h.nwin { let x = -hw + w * (i as f32 + 0.5) / h.nwin as f32; let (y, q) = (f as f32 * FL, 0.6); let g = if (h.seed >> (f * 3 + i)) & 3 == 0 { 0.5 } else { 0.0 }; k.mat(kind::WINDOW, 0, 1.0).glow(g).shine(0.4); k.quad_uv(vec3(x - q, y + 0.7, 0.03), vec3(x + q, y + 0.7, 0.03), vec3(x + q, y + 2.5, 0.03), vec3(x - q, y + 2.5, 0.03), Vec3::Z, [vec2(0., 1.), vec2(1., 1.), vec2(1., 0.), vec2(0., 0.)], vec3(1.0, 0.84, 0.6)); } }
+        k.mat(kind::SIGN, 0, 1.0).glow(0.9); k.quad_uv(vec3(-hw * 0.93, 3.2, 0.18), vec3(hw * 0.93, 3.2, 0.18), vec3(hw * 0.93, 3.95, 0.18), vec3(-hw * 0.93, 3.95, 0.18), Vec3::Z, sign_uv(h.sign), Vec3::ONE); }
     // ---- tầng trệt
     let jamb = if h.old { h.wood } else { h.trim };
     let kn = &mut cx.near;
@@ -548,6 +559,7 @@ fn tree(cx: &mut Ctx, r: &mut Rng, p: Vec3, big: f32) {
         k.rod(p, p + vec3(0.0, 0.35, 0.0), 0.30 * big, 0.20 * big, 8, bark); k.rod(p + Vec3::Y * 0.35, top, 0.20 * big, 0.13 * big, 8, bark);
         for (b, _) in &br { k.rod(top - Vec3::Y * 0.3, *b, 0.085 * big, 0.03 * big, 5, bark); } });
     let col = hex(r.pick(&[0x6f8f42, 0x5f8540, 0x7f9a48]));
+    { let k = &mut cx.tiny; k.mat(0, lay::BARK, 0.5); k.rod(p, top, 0.2 * big, 0.13 * big, 4, bark); k.mat(0, lay::GRASS, 0.8); for (b, s) in br.iter().take(3) { k.ball(*b, vec3(*s, s * 0.8, *s) * 1.25, 6, col * 0.8); } }
     cx.leaf.mat(kind::LEAF, lay::LEAVES, 1.0); cx.leaf.wind = 0.35;
     for (b, s) in &br { cards(&mut cx.leaf, r, *b, vec3(*s, s * 0.72, *s), 16, 1.35 * big, col); }
     cards(&mut cx.leaf, r, top + Vec3::Y * 1.7 * big, vec3(1.5, 0.9, 1.5) * big, 16, 1.4 * big, col);
@@ -628,7 +640,7 @@ pub fn build(map: &Map, e: usize) -> Built {
     let dist = map.district(map.nodes[ed.a].lerp(map.nodes[ed.b], 0.5)).id.clone();
     let world = Affine3A::from_mat3_translation(Mat3::from_cols(ed.dir, Vec3::Y, ed.right), map.nodes[ed.a]);
     let inv = world.inverse();
-    let mk = || Ctx { near: Kit::new(), det: Kit::new(), far: Kit::new(), leaf: Kit::new(), props: vec![], occ: vec![], lights: vec![], base: Affine3A::IDENTITY, flip: false };
+    let mk = || Ctx { near: Kit::new(), det: Kit::new(), far: Kit::new(), tiny: Kit::new(), leaf: Kit::new(), props: vec![], occ: vec![], lights: vec![], base: Affine3A::IDENTITY, flip: false };
     let mut cs: Vec<Ctx> = (0..n).map(|_| mk()).collect();
     let cell = |s: f32| ((s / len * n as f32) as usize).min(n - 1);
     let bridge = ed.kind == BRIDGE;
@@ -639,6 +651,7 @@ pub fn build(map: &Map, e: usize) -> Built {
     for i in 0..n {
         let (s0, s1) = (len * i as f32 / n as f32, len * (i + 1) as f32 / n as f32);
         cs[i].both(|k| { let f = k.m.v.len(); k.mat(kind::ROAD, lay::ASPHALT, 0.22); k.grid(vec3(s0, 0.0, hw), vec3(s1, 0.0, hw), vec3(s1, 0.0, -hw), vec3(s0, 0.0, -hw), 1.9, base); wuv(k, f, 0.22); });
+        { let k = &mut cs[i].tiny; let f = k.m.v.len(); k.mat(kind::ROAD, lay::ASPHALT, 0.22); k.grid(vec3(s0, 0.0, hw), vec3(s1, 0.0, hw), vec3(s1, 0.0, -hw), vec3(s0, 0.0, -hw), 5.0, base); wuv(k, f, 0.22); }
     }
     let (na, nb) = (map.node_r(ed.a) * 1.25 + 1.0, map.node_r(ed.b) * 1.25 + 1.0);
     // ---- vạch kẻ
@@ -679,6 +692,7 @@ pub fn build(map: &Map, e: usize) -> Built {
             cs[i].at(Affine3A::IDENTITY);
             let tile = hex(if ed.kind == MAIN { 0xb3a79a } else { 0xb39a8a });
             let (z0, z1) = (side * hw, side * front);
+            { let k = &mut cs[i].tiny; k.mat(0, lay::TILE, 0.5); let (a, b) = if side > 0.0 { (z1, z0) } else { (z0, z1) }; k.quad(vec3(s0, KERB, a), vec3(s1, KERB, a), vec3(s1, KERB, b), vec3(s0, KERB, b), tile); }
             cs[i].both(|k| {
                 let f = k.m.v.len();
                 k.mat(0, lay::TILE, 0.5);
@@ -864,9 +878,9 @@ fn finish(cs: Vec<Ctx>, map: &Map, e: usize, world: &Affine3A, lights: &mut Vec<
         let span = len / n as f32 * 0.5 + 24.0;
         let oc: Vec<Bx> = occ.iter().filter(|b| b.b.x > mid - span && b.a.x < mid + span).copied().collect();
         let lc: Vec<Light> = ls.iter().filter(|b| (b.p.x - mid).abs() < span).copied().collect();
-        let mut o = Cell { near: c.near.m, det: c.det.m, far: c.far.m, leaf: c.leaf.m, props: c.props, ..Default::default() };
+        let mut o = Cell { near: c.near.m, det: c.det.m, far: c.far.m, tiny: c.tiny.m, leaf: c.leaf.m, props: c.props, ..Default::default() };
         let mut memo = Default::default();
-        for m in [&mut o.near, &mut o.far, &mut o.det, &mut o.leaf] {
+        for m in [&mut o.near, &mut o.far, &mut o.det, &mut o.leaf, &mut o.tiny] {
             shade(m, &oc, &lc, &mut memo);
             for v in &mut m.v { v.pos = world.transform_point3(Vec3::from(v.pos)).into(); v.nrm = n8(world.transform_vector3(vec3(v.nrm[0] as f32, v.nrm[1] as f32, v.nrm[2] as f32)).normalize_or_zero()); }
         }
@@ -906,7 +920,7 @@ pub fn fill(map: &Map, i: i32, j: i32) -> Mesh {
         let d = (map.river_dist(q) - map.river_w * 0.5).min(map.lakes.iter().map(|(c, r)| (((q - *c) / *r).length() - 1.0) * r.min_element()).fold(1e9, f32::min));
         let y = -0.06 - 3.0 * (1.0 - ((d + 6.0) / 10.0).clamp(0.0, 1.0));
         let near = 1.0 - (d / 60.0).clamp(0.0, 1.0);
-        let col = hex(0x8f897c).lerp(hex(0x9aa06a), near);
+        let col = hex(0x8f897c).lerp(hex(0x8d9080), near);
         let col = if near > 0.0 { col } else { hex(0x9b958a) };
         let (l, r) = if near > 0.0 { (lay::GRASS, 0.25) } else { (lay::CONCRETE, 0.2) }; k.layer = l;
         k.vert(vec3(p.x, y, p.z), Vec3::Y, vec2(p.x, p.z) * r, col);

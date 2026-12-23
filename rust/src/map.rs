@@ -114,6 +114,8 @@ impl Map {
     }
     pub fn half(&self, e: usize) -> f32 { let k = self.edges[e].kind; WIDTH[k] * 0.5 + WALK[k] }
     pub fn drivable(&self, p: Vec3, r: f32) -> bool { if self.pumps.iter().any(|q| { let d = p - q.pos; let o = d.dot(q.out); o > -1.0 && o < 12.4 - r && d.dot(q.out.cross(Vec3::Y)).abs() < 10.4 - r }) { return true; } self.near_edges(p).iter().any(|e| self.project(p, *e).dist < self.half(*e) - r) }
+    /// còn cách mép nhà bao xa (âm: đã lấn vào nhà)
+    pub fn room(&self, p: Vec3) -> f32 { if self.drivable(p, 0.42) && !self.near_edges(p).iter().any(|e| self.project(p, *e).dist < self.half(*e) - 0.42) { return 0.42; } self.near_edges(p).iter().map(|e| self.half(*e) - self.project(p, *e).dist).fold(-9.0, f32::max) }
     pub fn on_walk(&self, p: Vec3) -> bool {
         let mut up = false;
         for e in self.near_edges(p) {

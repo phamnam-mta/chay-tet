@@ -64,7 +64,7 @@ impl Bike {
             } else if self.v < 0.0 { self.v = (self.v + 4.0 * dt).min(0.0); }
         }
         // xăng: ga càng sâu càng hao
-        if !self.dry { let use_ = (0.00016 + self.thr * self.v.abs() * 0.000040 * if i.boost { 2.3 } else { 1.0 } + self.v.abs() * 0.000018) * dt * 6.0; self.fuel = (self.fuel - use_).max(0.0);
+        if !self.dry { let use_ = (0.00016 + self.thr * self.v.abs() * 0.000040 * if i.boost { 2.3 } else { 1.0 } + self.v.abs() * 0.000018) * dt * 9.0; self.fuel = (self.fuel - use_).max(0.0);
             if self.fuel == 0.0 { self.ev.push(Ev::Dry); } else if self.fuel < 0.6 && !self.warned { self.warned = true; self.ev.push(Ev::LowFuel); } if self.fuel > 1.0 { self.warned = false; } }
         // lái: xe càng nhanh càng đằm
         let t = i.steer * if wheel_up { 0.45 } else { 1.0 };
@@ -91,7 +91,7 @@ impl Bike {
         self.odo += sp * dt;
         let r = 0.42;
         let mut n = self.pos + mv;
-        if !m.drivable(n, r) {
+        if !m.drivable(n, r) && m.room(n) <= m.room(self.pos) + 1e-5 {
             let (x, z) = (self.pos + vec3(mv.x, 0.0, 0.0), self.pos + vec3(0.0, 0.0, mv.z));
             let e = m.nearest(self.pos, true);
             // trượt dọc theo tường
@@ -99,7 +99,7 @@ impl Bike {
             let s = self.pos + al * mv.dot(al);
             let head = 1.0 - f.dot(al).abs();
             n = if m.drivable(s, r) { s } else if m.drivable(x, r) { x } else if m.drivable(z, r) { z } else { self.pos };
-            if sp > 9.0 && head > 0.35 { self.fall(sp); return; }
+            if sp > 11.0 && head > 0.42 { self.fall(sp); return; }
             if sp > 2.0 { if self.cd <= 0.0 { self.cd = 0.4; self.ev.push(Ev::Scrape(sp)); } self.v *= (-(1.2 + head * 9.0) * dt).exp(); }
         }
         for (p, q) in solids { let d = vec3(n.x - p.x, 0.0, n.z - p.z); let l = d.length(); let k = q + 0.30; if l < k && l > 1e-4 {

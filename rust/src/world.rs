@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Job { Edge(usize), Node(usize), Fill(i32, i32) }
-pub struct GCell { pub c: Vec3, pub r: f32, near: GMesh, det: GMesh, far: GMesh, leaf: GMesh, props: Vec<(u32, Inst, Vec3, f32, f32)> }
+pub struct GCell { pub c: Vec3, pub r: f32, near: GMesh, det: GMesh, far: GMesh, tiny: GMesh, leaf: GMesh, props: Vec<(u32, Inst, Vec3, f32, f32)> }
 #[derive(Default)]
 pub struct Area { cells: Vec<GCell>, pub lights: Vec<Light>, pub lanterns: Vec<Vec3>, pub solids: Vec<(Vec3, f32)>, wait: Vec<Cell> }
 pub struct World {
@@ -86,11 +86,11 @@ impl World {
                 let ls = &a.lights;
                 let props = c.props.iter().filter(|q| md.ids.contains_key(&q.model)).map(|q| { let o = Vec3::from(q.xf.translation); (md.id(&q.model), Inst::new(&q.xf, q.tint, 0.0, light_at(ls, o + Vec3::Y * 0.5)), o, q.r, q.far) }).collect();
                 if c.c.distance(p) < 140.0 { fresh = true; }
-                a.cells.push(GCell { c: c.c, r: c.r, near: g.mesh(&c.near), det: g.mesh(&c.det), far: g.mesh(&c.far), leaf: g.mesh(&c.leaf), props }); }
+                a.cells.push(GCell { c: c.c, r: c.r, near: g.mesh(&c.near), det: g.mesh(&c.det), far: g.mesh(&c.far), tiny: g.mesh(&c.tiny), leaf: g.mesh(&c.leaf), props }); }
         }
         if fresh { g.sun_dirty = true; }
         let drop: Vec<Job> = self.areas.keys().filter(|j| self.dist(j, p) > reach + 90.0).copied().collect();
-        for j in drop { if let Some(a) = self.areas.remove(&j) { for c in a.cells { g.free(&c.near); g.free(&c.det); g.free(&c.far); g.free(&c.leaf); } } }
+        for j in drop { if let Some(a) = self.areas.remove(&j) { for c in a.cells { g.free(&c.near); g.free(&c.det); g.free(&c.far); g.free(&c.tiny); g.free(&c.leaf); } } }
         if self.nl_at.distance(p) > 12.0 { self.nl_at = p; self.near_lights = self.areas.values().flat_map(|a| a.lights.iter()).filter(|l| l.p.distance_squared(p) < 130.0 * 130.0).copied().collect(); self.solids = self.areas.values().flat_map(|a| a.solids.iter()).filter(|s| s.0.distance_squared(p) < 1600.0).copied().collect(); }
     }
     pub fn light(&self, p: Vec3) -> Vec3 { light_at(&self.near_lights, p) }
@@ -102,8 +102,8 @@ impl World {
         order.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (d, c, edge) in order {
             if !edge { if d - c.r < q.far { st.push(&c.near); } continue; }
-            if d - 20.0 < q.near { st.push(&c.near); if d - 20.0 < q.near * 0.42 { st.push(&c.det); } } else { st.push(&c.far); }
-            if d < q.near * 2.6 { leaves.push(&c.leaf); }
+            if d - 20.0 < q.near { st.push(&c.near); if d - 20.0 < q.near * 0.42 { st.push(&c.det); } } else if d < q.near * 1.9 { st.push(&c.far); } else { st.push(&c.tiny); }
+            if d < q.near * 1.9 { leaves.push(&c.leaf); }
             if d < 110.0 { for (m, i, p, r, far) in &c.props { let l = p.distance(cam); if l < far * (q.near / 75.0).max(0.6) && seen(*p, *r + 1.0) { b.add(*m, l, *i); } } }
         }
         for (p, a, s, _) in &self.marks { if p.x > 1e8 || p.distance(cam) < q.far + 60.0 && seen(*p + Vec3::Y * 15.0, 90.0) { st.push(a); st.push(s); } }
@@ -111,7 +111,7 @@ impl World {
     }
     /// vật đổ bóng nắng
     pub fn casters(&self, c: Vec3, f: &mut dyn FnMut(&GMesh)) {
-        for a in self.areas.values() { for q in &a.cells { if q.c.distance(c) < 150.0 { f(if q.far.n > 0 { &q.far } else { &q.near }); f(&q.leaf); } } }
+        for a in self.areas.values() { for q in &a.cells { if q.c.distance(c) < 150.0 { let d = q.c.distance(c); if q.tiny.n > 0 && d > 60.0 { f(&q.tiny); } else { f(if q.far.n > 0 { &q.far } else { &q.near }); f(&q.leaf); } } } }
         for (p, a, ..) in &self.marks { if p.x > 1e8 || p.distance(c) < 170.0 { f(a); } }
     }
     pub fn glows(&self, cam: Vec3, night: f32, out: &mut Vec<Glow>) {

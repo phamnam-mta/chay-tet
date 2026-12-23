@@ -12,7 +12,7 @@ pub fn write(b: &Built) -> Vec<u8> {
     u(&mut o, b.cells.len());
     for c in &b.cells {
         f(&mut o, &[c.c.x, c.c.y, c.c.z, c.r]);
-        for m in [&c.near, &c.det, &c.far, &c.leaf] { mesh(&mut o, m); }
+        for m in [&c.near, &c.det, &c.far, &c.tiny, &c.leaf] { mesh(&mut o, m); }
         u(&mut o, c.props.len());
         for p in &c.props { u(&mut o, p.model.len()); o.extend(p.model.as_bytes()); f(&mut o, &p.xf.to_cols_array()); f(&mut o, &[p.tint.x, p.tint.y, p.tint.z, p.r, p.far]); }
     }
@@ -35,10 +35,10 @@ pub fn read(b: &[u8]) -> Built {
     let mut o = Built::default();
     for _ in 0..r.u() {
         let c = r.v(); let rad = r.f::<1>()[0];
-        let (near, det, far, leaf) = (r.mesh(), r.mesh(), r.mesh(), r.mesh());
+        let (near, det, far, tiny, leaf) = (r.mesh(), r.mesh(), r.mesh(), r.mesh(), r.mesh());
         let n = r.u();
         let props = (0..n).map(|_| { let l = r.u(); let model = String::from_utf8_lossy(r.b(l)).into_owned(); let xf = Affine3A::from_cols_array(&r.f::<12>()); let tint = r.v(); let [a, b] = r.f::<2>(); Prop { model, xf, tint, r: a, far: b } }).collect();
-        o.cells.push(Cell { c, r: rad, near, det, far, leaf, props });
+        o.cells.push(Cell { c, r: rad, near, det, far, tiny, leaf, props });
     }
     for _ in 0..r.u() { o.lights.push(Light { p: r.v(), n: r.v(), c: r.v() }); }
     for _ in 0..r.u() { let v = r.v(); o.lanterns.push(v); }
