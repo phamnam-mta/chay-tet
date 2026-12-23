@@ -113,12 +113,10 @@ impl Bike {
 }
 
 // ------------------------------------------------------------------ đèn giao thông
-/// 0 đỏ, 1 vàng, 2 xanh cho hướng đi `d`
-pub fn signal(n: usize, d: Vec3, t: f32) -> u8 {
-    let g = if d.x.abs() > d.z.abs() { 0.0 } else { 14.0 };
-    let q = (t + n as f32 * 5.3 + g).rem_euclid(28.0);
-    if q < 11.0 { 2 } else if q < 13.0 { 1 } else { 0 }
-}
+/// 0 đỏ, 1 vàng, 2 xanh cho hướng đi `d`. Chu kỳ 34 giây: xanh 14, vàng 3, đỏ 17.
+fn phase(n: usize, d: Vec3, t: f32) -> f32 { (t + n as f32 * 5.3 + if d.x.abs() > d.z.abs() { 0.0 } else { 17.0 }).rem_euclid(34.0) }
+pub fn signal(n: usize, d: Vec3, t: f32) -> u8 { let q = phase(n, d, t); if q < 14.0 { 2 } else if q < 17.0 { 1 } else { 0 } }
+pub fn signal_left(n: usize, d: Vec3, t: f32) -> i32 { let q = phase(n, d, t); (if q < 14.0 { 14.0 - q } else if q < 17.0 { 17.0 - q } else { 34.0 - q }).ceil() as i32 }
 
 pub struct Car { pub kind: usize, pub car: bool, pub e: usize, pub from: usize, pub s: f32, pub lat: f32, pub v: f32, pub vmax: f32, pub pos: Vec3, pub yaw: f32, pub lean: f32, pub tint: Vec3, turn: Option<([Vec3; 3], f32, f32, usize, usize, f32)>, pub stun: f32, pub roll: f32, seed: f32, pub brake: bool }
 pub struct Ped { pub kind: usize, pub e: usize, pub side: f32, pub lat: f32, pub s: f32, pub dir: f32, pub v: f32, pub step: f32, pub pos: Vec3, pub yaw: f32, pub jump: f32, pub off: f32 }

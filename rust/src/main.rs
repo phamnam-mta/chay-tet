@@ -1,5 +1,9 @@
 //! Chạy Tết — bản Rust.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod gd;
+mod md5;
+mod node;
+mod gui; mod kich; mod san; mod am;
 mod city; mod game; mod gfx; mod hud; mod kit; mod map; mod pack; mod sim; mod snd; mod store; mod tex; mod ui; mod world;
 use miniquad::*;
 
