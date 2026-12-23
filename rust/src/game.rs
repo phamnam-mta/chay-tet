@@ -194,7 +194,7 @@ impl Game {
         self.ms = self.frames.iter().sum::<f32>() / self.frames.len() as f32 * 1000.0; self.fps = 1000.0 / self.ms;
         let shot = !self.shots.is_empty(); let test = !self.keys_env.is_empty() || !self.pic.is_empty();
         if shot || test { real = 1.0 / 30.0; }
-        self.tick += 1;
+        self.tick += 1; if self.tick % 60 == 0 { self.canh.sweep(); }
         if test { self.auto_keys(); }
         // kịch bản
         self.sync_in(); if !shot { let r = real.min(0.05); self.k.frame(r); } self.cmds(); crate::am::tick(); self.sync_out();

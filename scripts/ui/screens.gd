@@ -414,7 +414,7 @@ func show_title(has_save: bool) -> void:
 			close()
 			continue_requested.emit()))
 	v.add_child(UIKit.menu("Vào game mới", "Thay lượt đang chơi" if has_save else "Bảy ngày, tám người khách, nhiều cái kết", func(): show_intro()))
-	v.add_child(UIKit.menu("Chạy tự do", "Không cốt truyện, không tính ngày, chỉ có xe và phố", func():
+	v.add_child(UIKit.menu("Chạy tự do", "Không cốt truyện, ngày đêm tự trôi, chỉ có xe và phố", func():
 		close()
 		free_requested.emit()))
 	if ContentLink.runs() > 0:

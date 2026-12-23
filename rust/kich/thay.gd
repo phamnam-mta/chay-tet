@@ -203,7 +203,7 @@ var drizzle_today := false
 const DRIZZLE := [[1, "chieu"], [4, "toi"], [5, "sang"]]
 func weather(day: int, phase: String) -> void: drizzle_today = [day, phase] in DRIZZLE
 func update_time(minutes: float, _day: int) -> void:
-	night = Sys.night(minutes / 60.0)
+	night = Sys.night(fmod(minutes / 60.0, 24.0))
 	rain_amount = move_toward(rain_amount, 1.0 if drizzle_today else 0.0, SceneTree.dt * 0.2)
 	wet = maxf(night * 0.5, rain_amount)
 #== gfx

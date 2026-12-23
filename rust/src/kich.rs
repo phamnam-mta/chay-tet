@@ -144,6 +144,8 @@ mod tests {
         for i in 0..n {
             k.frame(0.033);
             for c in std::mem::take(&mut k.sh.borrow_mut().cmds) { match c { Cmd::Quit => end = true, Cmd::Place(p, y) => { let _ = (p, y); } _ => {} } }
+            if i % 60 == 0 { crate::san::sweep(); }
+            if i % 1000 == 0 { let m = std::fs::read_to_string("/proc/self/statm").ok().and_then(|t| t.split(' ').nth(1).and_then(|x| x.parse::<usize>().ok())).unwrap_or(0) / 256; println!("khung {i}: {m} MB, lưới {:?}", crate::san::alive()); assert!(m < 1500, "rò bộ nhớ"); }
             if end { println!("hết sau {i} khung {:?}", t.elapsed()); break; }
             if k.vm.errs.len() > 25 { break; }
         }

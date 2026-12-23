@@ -184,7 +184,12 @@ func _connect() -> void:
 	screens.continue_requested.connect(_on_continue)
 	screens.free_requested.connect(_on_free)
 	screens.hour_requested.connect(func(h):
-		Game.s.clock = h * 60.0
+		# tua tới lần gần nhất đồng hồ chỉ giờ ấy; khách đang chở thì giờ hẹn dời theo
+		var jump := fposmod(h * 60.0 - Game.s.clock, 1440.0)
+		Game.s.clock += jump
+		for k in ["deadline", "board_clock", "arrive_clock"]:
+			if director.ride.has(k):
+				director.ride[k] += jump
 		_free_phase())
 	screens.quit_requested.connect(func(): get_tree().reload_current_scene())
 	screens.offer_chosen.connect(func(o):
@@ -295,10 +300,20 @@ func _on_free() -> void:
 	hud.toast("Chạy tự do: đi đâu cũng được. P nhận khách, Esc đổi giờ hoặc thoát")
 
 func _free_phase() -> void:
-	if Game.s.clock >= 1440.0:
-		Game.s.clock -= 1440.0
-	var h: float = Game.s.clock / 60.0
-	var ph := "sang" if h >= 6.0 and h < 12.0 else ("chieu" if h >= 12.0 and h < 18.0 else "toi")
+	## Đồng hồ cứ chạy tiếp qua nửa đêm. Qua buổi thì báo, đổi chốt công an, đổi chuyện ngoài phố.
+	var h: float = fmod(Game.s.clock / 60.0, 24.0)
+	var part := "Sáng" if h >= 6.0 and h < 12.0 else ("Chiều" if h >= 12.0 and h < 18.0 else ("Tối" if h >= 18.0 and h < 23.0 else "Khuya"))
+	Game.s.free_day = int(Game.s.clock / 1440.0) + 1
+	if part == Game.s.get("free_part", ""):
+		return
+	var first: bool = not Game.s.has("free_part")
+	Game.s.free_part = part
+	if not first:
+		hud.toast({"Sáng": "Trời sáng. Ngày thứ %d trên phố" % Game.s.free_day, "Chiều": "Trưa rồi, sang buổi chiều",
+			"Tối": "Phố lên đèn, sang buổi tối", "Khuya": "Khuya rồi, đường vắng dần"}[part])
+	if part == "Sáng":
+		Game.s.drank_tonight = false
+	var ph: String = {"Sáng": "sang", "Chiều": "chieu"}.get(part, "toi")
 	if ph != Game.s.phase:
 		Game.s.phase = ph
 		police.place_for_phase(Game.s.day, ph)

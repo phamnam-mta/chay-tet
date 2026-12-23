@@ -122,9 +122,10 @@ impl Canh {
         self.prog[p as usize].get_or_insert_with(|| Prog::new(include_str!("glsl/canh.vert"), if p == Pr::Depth { "void main() {}" } else { include_str!("glsl/canh.frag") }, &format!("{}{hq}", DEFS[p as usize]), &NAMES))
     }
 
-    #[allow(clippy::too_many_lines)]
+    /// bỏ các lưới không còn ai dùng, cả trong bộ nhớ lẫn trên card hình
+    pub fn sweep(&mut self) { for i in san::sweep() { let m = self.mesh[i as usize - 1]; unsafe { glDeleteVertexArrays(1, &m.vao); glDeleteBuffers(1, &m.vbo); } self.mesh[i as usize - 1] = M::default(); self.free.push(i); } }
     pub fn draw(&mut self, g: &mut Gfx, vm: &mut Vm, st: &V, w: i32, h: i32, time: f32, now: f64) {
-        for i in san::sweep() { let m = self.mesh[i as usize - 1]; unsafe { glDeleteVertexArrays(1, &m.vao); glDeleteBuffers(1, &m.vbo); } self.mesh[i as usize - 1] = M::default(); self.free.push(i); }
+        self.sweep();
         let key = st.at("current").str(); if *key != *self.key { self.key = key.to_string(); self.mat.clear(); }
         if self.hq != g.q.hq { self.hq = g.q.hq; for p in self.prog.drain(..).flatten() { unsafe { glDeleteProgram(p.id) } } }
         let cam = vm.g("Viewport").at("cam"); let (Some(cam), Some(root)) = (cam.obj().cloned(), st.at("_set").obj().cloned()) else { return g.clear(w, h, Vec3::ZERO) };

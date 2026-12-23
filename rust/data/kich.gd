@@ -7884,7 +7884,7 @@ func _process(delta: float) -> void:
 	if bike == null:
 		return
 	var s := Game.s
-	info_day.text = "Chạy tự do · %s" % Game.phase_name() if Game.s.get("free", false) else "%s · %s · %s" % [Game.weekday(), Game.day_label(), Game.phase_name()]
+	info_day.text = "Tự do · Ngày %d · %s" % [s.get("free_day", 1), s.get("free_part", Game.phase_name())] if Game.s.get("free", false) else "%s · %s · %s" % [Game.weekday(), Game.day_label(), Game.phase_name()]
 	info_clock.text = Game.clock_text()
 	info_stars.text = "★ %.2f · %d cuốc" % [Game.stars(), s.rides]
 	energy_bar.value = s.energy
@@ -9279,7 +9279,7 @@ func show_title(has_save: bool) -> void:
 			close()
 			continue_requested.emit()))
 	v.add_child(UIKit.menu("Vào game mới", "Thay lượt đang chơi" if has_save else "Bảy ngày, tám người khách, nhiều cái kết", func(): show_intro()))
-	v.add_child(UIKit.menu("Chạy tự do", "Không cốt truyện, không tính ngày, chỉ có xe và phố", func():
+	v.add_child(UIKit.menu("Chạy tự do", "Không cốt truyện, ngày đêm tự trôi, chỉ có xe và phố", func():
 		close()
 		free_requested.emit()))
 	if ContentLink.runs() > 0:
