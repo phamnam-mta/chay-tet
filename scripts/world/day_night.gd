@@ -4,7 +4,7 @@ extends Node3D
 
 var sun: DirectionalLight3D
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
 var night := 0.0
 var wet := 0.0
 var rain_amount := 0.0
@@ -19,8 +19,8 @@ func _ready() -> void:
 	sun.directional_shadow_max_distance = 120.0
 	sun.shadow_blur = 1.2
 	add_child(sun)
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_cover = load("res://assets/textures/may.png")
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env = Environment.new()
@@ -30,7 +30,7 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_sky_affect = 0.12
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 0.92
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -76,7 +76,7 @@ func apply_gfx() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if Gfx.level >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	env.glow_enabled = Gfx.q("glow")
 	rain.amount = 350 if Gfx.level == 0 else (900 if Gfx.level == 1 else 1600)
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	if not Gfx.plus:
 		return
 	# Forward+: bóng tiếp xúc, đường ướt phản chiếu, sương bắt ánh đèn
@@ -121,43 +121,50 @@ func update_time(minutes: float, day: int) -> void:
 	var az := lerp(-1.2, 1.2, clamp(t, 0.0, 1.0))
 	sun.rotation = Vector3(-max(0.12, elev) * 1.25, az + PI * 0.25, 0)
 	var warm = 1.0 - clamp(elev * 2.0, 0.0, 1.0)
-	sun.light_color = Color(1.0, 0.95, 0.88).lerp(Color(1.0, 0.68, 0.42), warm)
-	sun.light_energy = lerp(1.25, 0.0, night) * (0.55 if drizzle_today else 1.0)
+	sun.light_color = Color(1.0, 0.93, 0.82).lerp(Color(1.0, 0.62, 0.34), warm)
+	sun.light_energy = lerp(1.75, 0.0, night) * (0.35 if drizzle_today else 1.0) * (0.5 if Gfx.q("shadow") == 0 else 1.0)      # không có bóng đổ thì nắng dịu lại, khỏi cháy
 	sun.shadow_enabled = night < 0.8 and Gfx.q("shadow") > 0
-	# bầu trời: ngày xám nhạt kiểu Hà Nội tháng Chạp, hoàng hôn cam, đêm xanh thẫm
-	var day_top := Color("#6f9cc9") if not drizzle_today else Color("#9aa3ab")
-	var day_hor := Color("#c3d3dc") if not drizzle_today else Color("#c4c7c4")
-	var dusk_top := Color("#4b5d86")
-	var dusk_hor := Color("#f0a46a")
-	var night_top := Color("#1b2440")
-	var night_hor := Color("#4a3f55")
-	var top := day_top.lerp(dusk_top, warm * 0.8)
-	var hor := day_hor.lerp(dusk_hor, warm * 0.85 * (1.0 - night))
-	top = top.lerp(night_top, night)
-	hor = hor.lerp(night_hor, night)
-	var cl := Color(1, 1, 1).lerp(Color("#ffb98a"), warm).lerp(Color("#39405c"), night) * (0.75 if drizzle_today else 0.5)
-	# Forward+ dựng lại ảnh phản chiếu mỗi khi màu trời đổi, nên chỉ đổi thưa
+	# bầu trời: ngày xanh dịu kiểu Hà Nội tháng Chạp, hoàng hôn hồng cam, đêm xanh thẫm
+	var dz := drizzle_today
+	var zen := _mix3(Color("#8fa3b0") if dz else Color("#74a9da"), Color("#6a78a8"), Color("#233056"), warm * 0.85)
+	var hor := _mix3(Color("#c2c9c8") if dz else Color("#d3dfe2"), Color("#f3b98a"), Color("#5a4f68"), warm * 0.9)
+	var haze := _mix3(Color("#b9c2c3") if dz else Color("#c3d3da"), Color("#e8b48e"), Color("#4a4258"), warm * 0.9)
+	var glow := _mix3(Color("#40403c") if dz else Color("#c9a878"), Color("#ff9a55"), Color("#000000"), warm)
+	var sd := sun.basis.z
 	if not Gfx.plus or Time.get_ticks_msec() - _sky_ms > 700:
 		_sky_ms = Time.get_ticks_msec()
-		sky_mat.sky_top_color = top
-		sky_mat.sky_horizon_color = hor
-		sky_mat.ground_horizon_color = hor.darkened(0.1)
-		sky_mat.ground_bottom_color = hor.darkened(0.4)
-		sky_mat.sun_angle_max = 20.0
-		sky_mat.sky_cover_modulate = Color(cl, 1.0)
-	env.fog_light_color = hor.lerp(Color("#1a1a24"), night * 0.6)
+		sky_mat.set_shader_parameter("zen", _v(zen, 1.0))
+		sky_mat.set_shader_parameter("hor", _v(hor, 1.0))
+		sky_mat.set_shader_parameter("glow", _v(glow, 0.9))
+		sky_mat.set_shader_parameter("cloud_lit", _v(_mix3(Color("#d9dcdb") if dz else Color("#fbf8f2"), Color("#ffd0a4"), Color("#3a3d58"), warm), 1.05))
+		sky_mat.set_shader_parameter("cloud_dark", _v(_mix3(Color("#a3acb0") if dz else Color("#cdd6de"), Color("#a88aa0"), Color("#1c2138"), warm), 1.0))
+		sky_mat.set_shader_parameter("sun_dir", sd)
+		sky_mat.set_shader_parameter("cover", 0.95 if dz else 0.42)
+		sky_mat.set_shader_parameter("stars", night * (0.0 if dz else 1.0))
+		sky_mat.set_shader_parameter("drift", minutes * 0.004)
+	env.fog_light_color = haze
 	env.fog_density = 0.6
 	# sương sớm: dày nhất lúc 6 giờ, tan dần tới 9 giờ
 	var mist := clampf(1.0 - absf(h - 6.0) / 3.0, 0.0, 1.0)
 	var fk: float = Gfx.q("fog")
-	env.fog_depth_begin = lerpf(90.0 if drizzle_today else 140.0, 35.0, mist) * fk
-	env.fog_depth_end = lerpf(360.0 if drizzle_today else 440.0, 300.0, mist) * fk
+	env.fog_depth_begin = lerpf(90.0 if dz else 140.0, 35.0, mist) * fk
+	env.fog_depth_end = lerpf(360.0 if dz else 440.0, 300.0, mist) * fk
 	if Gfx.plus:
-		env.volumetric_fog_density = 0.004 + 0.012 * mist + (0.012 if drizzle_today else 0.004) * night
+		env.volumetric_fog_density = 0.004 + 0.012 * mist + (0.012 if dz else 0.004) * night
 		env.volumetric_fog_albedo = Color(0.9, 0.9, 0.92)
-	env.ambient_light_color = hor.lerp(top, 0.3).lerp(Color(0.9, 0.86, 0.8), 0.35).lerp(Color(0.62, 0.6, 0.78), night)
-	env.ambient_light_energy = lerp(0.95, 0.34, night)
-	env.tonemap_exposure = lerp(1.0, 1.2, night) if not Gfx.plus else lerp(0.8, 0.7, night)
+	# ánh nền theo hướng: trời mát ở trên, đất và tường nhà hắt ấm từ dưới lên
+	var lit := 1.0 - night
+	var rs := RenderingServer
+	rs.global_shader_parameter_set("g_zen", _v(_mix3(Color("#c9d3d8") if dz else Color("#c3d2e2"), Color("#b9b2cc"), Color("#5a6496"), warm), lerpf(0.75, 1.45, lit)))
+	rs.global_shader_parameter_set("g_hor", _v(_mix3(Color("#c9cfd0") if dz else Color("#dbe0e2"), Color("#e6c3b4"), Color("#7a6c90"), warm), lerpf(0.75, 1.15, lit)))
+	rs.global_shader_parameter_set("g_bounce", _v(_mix3(Color("#a9a49b") if dz else Color("#dcc4a4"), Color("#d99f7c"), Color("#96705a"), warm), lerpf(0.6, 1.0, lit)))
+	rs.global_shader_parameter_set("g_haze", _v(haze, 1.0))
+	rs.global_shader_parameter_set("g_glow", _v(glow, 0.8))
+	rs.global_shader_parameter_set("g_sun", sd)
+	rs.global_shader_parameter_set("g_air", Vector4((0.0026 if dz else 0.0016) * (1.0 + 1.8 * mist) / fk, lerpf(45.0, 14.0, mist), 0.85, 1.0))
+	env.ambient_light_color = hor.lerp(zen, 0.4)
+	env.ambient_light_energy = lerpf(0.9, 0.4, night)
+	env.tonemap_exposure = lerpf(1.75, 2.3, night) if not Gfx.plus else lerpf(1.5, 1.9, night)
 	wet = move_toward(wet, 1.0 if rain_amount > 0.1 else (0.35 if night > 0.5 and Gfx.level >= 2 else 0.0), 0.004)
 
 func set_rain(on: bool) -> void:
@@ -167,3 +174,10 @@ func set_rain(on: bool) -> void:
 func _process(_d: float) -> void:
 	if follow:
 		rain.global_position = follow.global_position + Vector3.UP * 12.0
+
+func _mix3(day: Color, dusk: Color, dark: Color, warm: float) -> Color:
+	return day.lerp(dusk, warm).lerp(dark, night)
+
+static func _v(c: Color, e: float) -> Vector3:
+	var l := c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b) * e

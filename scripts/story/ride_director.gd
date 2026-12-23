@@ -60,7 +60,7 @@ func accept(offer: Dictionary) -> void:
 	_board_t = -1.0
 	_arrived = false
 	if waypoint:
-		waypoint.show_pickup(ride.pickup_pos, _stand_pos(ride.pickup_pos), "%s đang vẫy" % ride.name, ride.shirt, ride.get("hat", ""), ride.get("older", false))
+		waypoint.show_pickup(ride.pickup_pos, _stand_pos(ride.pickup_pos), "%s đang vẫy" % ride.name, ride.shirt, ride.get("hat", ""), ride.get("older", false), is_woman(ride))
 	hud.toast("Đã nhận cuốc: đón %s ở %s" % [ride.name, ride.pickup_label])
 	hud.toast("Đi theo vạch xanh tới cột sáng vàng, rồi dừng cạnh khách")
 	state_changed.emit(state)
@@ -105,7 +105,7 @@ func _board() -> void:
 	ride.deadline = Game.s.clock + est_min * ride.get("slack", 1.45) + 2.0
 	var cargo: bool = ride.get("cargo", false)      # chở hàng: không ai ngồi sau
 	var who: String = str(ride.get("name", ""))
-	var woman: bool = ride.get("female", ["Bà", "Cô", "Chị", "Mẹ", "Linh"].any(func(w): return who.begins_with(w)))
+	var woman := is_woman(ride)
 	bike.set_passenger(not cargo, ride.shirt, woman)
 	hud.mirror.female = woman
 	hud.mirror.visible = not cargo
@@ -967,3 +967,6 @@ func _finish(kicked: bool = false) -> void:
 	Game.s.erase("resume")
 	Game.s.at = [bike.position.x, bike.position.z, bike.yaw]
 	Game.save()
+
+static func is_woman(r: Dictionary) -> bool:
+	return r.get("female", ["Bà", "Cô", "Chị", "Mẹ", "Linh"].any(func(w): return String(r.get("name", "")).begins_with(w)))

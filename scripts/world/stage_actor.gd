@@ -111,66 +111,44 @@ func build(o: Dictionary) -> StageActor:
 	torso = Node3D.new()
 	torso.position.y = hip
 	body.add_child(torso)
-	limb(torso, Vector3(0, 0.05, 0), Vector3(0, 0.33, 0), 0.155, shirt).scale = Vector3(1.08, 1.0, 0.8)
-	limb(torso, Vector3(-0.125, 0.385, -0.005), Vector3(0.125, 0.385, -0.005), 0.085, shirt)
-	limb(torso, Vector3(-0.03, 0.465, 0.03), Vector3(0.03, 0.465, 0.03), 0.042, shirt.lightened(0.12))
-	ball(torso, 0.17, pants, Vector3(0, 0.0, 0), Vector3(1.08, 0.7, 0.9))
+	var fo := _figure(o, shirt, pants, skin, hair)
+	var tk := MeshKit.new()
+	Figure.body(tk, Transform3D(), fo, pose == "stand" and not anim in ["run", "kick", "dive", "walk"])
+	_vmesh(torso, tk, "vai")
 	tex = ""
-	limb(torso, Vector3(0, 0.46, 0), Vector3(0, 0.58, 0.01), 0.052, skin)
 	# đầu
 	head = Node3D.new()
 	head.position = Vector3(0, 0.555, 0.01)
 	head.scale = Vector3.ONE * (0.86 if o.get("size", 1.0) > 0.9 else 1.0)
 	torso.add_child(head)
-	ball(head, 0.155, skin, Vector3(0, 0.14, 0), Vector3(0.94, 1.08, 0.96))
-	if not o.get("bald", false):
-		ball(head, 0.163, hair, Vector3(0, 0.185, -0.028), Vector3(0.98, 0.98, 0.95))
-		if o.get("female", false):
-			ball(head, 0.10, hair, Vector3(0, 0.12, -0.15), Vector3(1.0, 1.2, 0.8))
-			if o.get("long_hair", false):
-				limb(head, Vector3(0, 0.12, -0.12), Vector3(0, -0.14, -0.15), 0.085, hair)
-				for sx in [-1.0, 1.0]:
-					limb(head, Vector3(0.135 * sx, 0.16, 0.02), Vector3(0.14 * sx, -0.04, 0.03), 0.032, hair)
-		# tóc mái
-		if not o.get("scarf", false): ball(head, 0.09, hair, Vector3(0.03, 0.262, 0.085), Vector3(1.3, 0.45, 0.7))
+	var hk := MeshKit.new()
+	Figure.head(hk, Transform3D(Basis().scaled(Vector3.ONE * 1.16), Vector3(0, 0.14, 0)), fo, false)
+	_vmesh(head, hk, "")
 	for sx in [-1.0, 1.0]:
-		ball(head, 0.035, skin, Vector3(0.147 * sx, 0.13, 0.0), Vector3(0.6, 1.1, 0.9))
 		if anim == "sleep":
-			limb(head, Vector3(0.04 * sx, 0.135, 0.145), Vector3(0.075 * sx, 0.135, 0.135), 0.006, Color("#2a1c17"))
+			limb(head, Vector3(0.032 * sx, 0.146, 0.144), Vector3(0.068 * sx, 0.146, 0.132), 0.006, Color("#2a1c17"))
 		else:
 			var ey := Node3D.new()
-			ey.position = Vector3(0.056 * sx, 0.145, 0.134)
+			ey.position = Vector3(0.05 * sx, 0.147, 0.132)
 			head.add_child(ey)
 			_eyes.append(ey)
-			ball(ey, 0.026, Color("#f7f3ec"), Vector3.ZERO, Vector3(1.0, 0.72, 0.45))
-			ball(ey, 0.0165, Color("#2a1a12"), Vector3(-0.002 * sx, 0, 0.0075), Vector3(1.0, 1.0, 0.45))
+			ball(ey, 0.023, Color("#f7f3ec"), Vector3.ZERO, Vector3(1.0, 0.72, 0.45))
+			ball(ey, 0.0145, Color("#2a1a12"), Vector3(-0.002 * sx, 0, 0.0075), Vector3(1.0, 1.0, 0.45))
 			ball(ey, 0.005, Color.WHITE, Vector3(0.005, 0.006, 0.0145))
-		limb(head, Vector3(0.036 * sx, 0.195, 0.142), Vector3(0.082 * sx, 0.192, 0.128), 0.007, hair if not o.get("bald", false) else Color("#8d8a84"))
-	ball(head, 0.02, skin.darkened(0.06), Vector3(0, 0.108, 0.152))
-	var sm: float = 0.013 if o.get("smile", false) else 0.003
-	limb(head, Vector3(-0.016, 0.06, 0.143), Vector3(0.016, 0.06, 0.143), 0.006, Color("#a3493f"))
-	for sx in [-1.0, 1.0]:
-		limb(head, Vector3(0.016 * sx, 0.06, 0.143), Vector3(0.036 * sx, 0.06 + sm, 0.137), 0.006, Color("#a3493f"))
-	if o.get("non", false):
-		var cn := CylinderMesh.new()
-		cn.top_radius = 0.0
-		cn.bottom_radius = 0.36
-		cn.height = 0.24
-		mesh(head, cn, Color("#e7d9a8"), Vector3(0, 0.33, 0))
-	if o.get("scarf", false):
-		ball(head, 0.17, Color("#7b2f3d"), Vector3(0, 0.19, -0.03), Vector3(1.0, 0.95, 1.0))
+	if o.get("scarf", false) is bool and o.get("scarf", false):      # khăn vấn đầu
+		ball(head, 0.158, Color("#7b2f3d"), Vector3(0, 0.178, -0.022), Vector3(1.0, 0.98, 1.02))
 	# tay: vai -> khuỷu -> bàn tay
 	for sx in [-1.0, 1.0]:
 		var a := Node3D.new()
-		a.position = Vector3(0.215 * sx, 0.38, 0)
+		a.position = Vector3((0.158 if fo.female else 0.19) * sx, 0.385, 0)
 		torso.add_child(a)
 		tex = "vai"
-		limb(a, Vector3.ZERO, Vector3(0, -0.24, 0), 0.058, shirt)
+		limb(a, Vector3.ZERO, Vector3(0, -0.24, 0), 0.048 if fo.female else 0.06, shirt)
 		var fr := Node3D.new()
 		fr.position = Vector3(0, -0.24, 0)
 		a.add_child(fr)
 		if not o.get("long_sleeve", true): tex = ""
-		limb(fr, Vector3.ZERO, Vector3(0, -0.2, 0), 0.047, shirt if o.get("long_sleeve", true) else skin)
+		limb(fr, Vector3.ZERO, Vector3(0, -0.2, 0), 0.039 if fo.female else 0.048, shirt if o.get("long_sleeve", true) else skin)
 		tex = ""
 		ball(fr, 0.045, skin, Vector3(0, -0.245, 0), Vector3(0.75, 1.0, 1.0))
 		limb(fr, Vector3(0, -0.27, 0.005), Vector3(-0.008 * sx, -0.31, 0.02), 0.026, skin)
@@ -187,6 +165,41 @@ func build(o: Dictionary) -> StageActor:
 	scale = Vector3.ONE * float(o.get("size", 1.0))
 	_rest()
 	return self
+
+func _figure(o: Dictionary, shirt: Color, pants: Color, skin: Color, hair: Color) -> Dictionary:
+	## Đổi cách tả nhân vật của các cảnh sang bộ dạng chung với người ngoài phố.
+	var fe: bool = o.get("female", false)
+	var old: bool = o.get("older", hair.v > 0.55)
+	var f := {"q": 14, "shirt": shirt, "pants": pants, "skin": skin, "hair": hair, "female": fe, "older": old,
+		"non": o.get("non", false), "glasses": o.get("glasses", false), "beard": o.get("beard", false), "mask": o.get("mask", false)}
+	var pick := absi(hash(shirt.to_html(false)))
+	f.wear = o.get("wear", "aodai" if o.get("ao_dai", false) else ("somi" if fe else ["khoac", "somi", "len", "thun"][pick % 4]) if o.get("long_sleeve", true) else "thun")
+	f.cut = o.get("cut", "hoi" if o.get("bald", false) else (("dai" if o.get("long_hair", false) else ("bui" if old or o.get("scarf", false) or pick % 3 == 0 else ["bob", "duoi"][pick % 2])) if fe else ["ngan", "remuc"][pick % 2]))
+	if o.get("bald", false): f.hair = Color("#8d8a84")
+	return f
+
+static var _vm := {}
+
+func _vmesh(parent: Node3D, k: MeshKit, cloth: String) -> void:
+	## Lưới mang màu ở đỉnh. Màu khai kiểu web nên vật liệu tự đổi sang tuyến tính.
+	if not _vm.has(cloth):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.85
+		if cloth != "":
+			m.albedo_texture = load("res://assets/textures/nha_vai.jpg")
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3.ONE * TEX_SCALE.vai
+			m.normal_enabled = true
+			m.normal_texture = load("res://assets/textures/nha_vai_n.jpg")
+			m.normal_scale = 0.3
+		_vm[cloth] = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = k.to_mesh()
+	mi.material_override = _vm[cloth]
+	mi.layers = LAYER
+	parent.add_child(mi)
 
 func play(a: String) -> void:
 	## Đổi cử động, trả thân và chân về tư thế gốc trước.

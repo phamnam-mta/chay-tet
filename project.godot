@@ -55,3 +55,34 @@ gdscript/warnings/unused_parameter=0
 gdscript/warnings/shadowed_variable=0
 gdscript/warnings/integer_division=0
 gdscript/warnings/narrowing_conversion=0
+
+[shader_globals]
+
+g_zen={
+"type": "vec3",
+"value": Vector3(0.5, 0.62, 0.82)
+}
+g_hor={
+"type": "vec3",
+"value": Vector3(0.62, 0.64, 0.66)
+}
+g_bounce={
+"type": "vec3",
+"value": Vector3(0.4, 0.34, 0.28)
+}
+g_haze={
+"type": "vec3",
+"value": Vector3(0.7, 0.76, 0.82)
+}
+g_glow={
+"type": "vec3",
+"value": Vector3(0.4, 0.3, 0.2)
+}
+g_sun={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+g_air={
+"type": "vec4",
+"value": Vector4(0, 20, 0.6, 0)
+}

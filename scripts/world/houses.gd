@@ -37,6 +37,16 @@ static func build(kit: MeshKit, signs: MeshKit, xf: Transform3D, w: float, depth
 	kit.tag = 0.2
 	kit.box(xf * Transform3D(Basis(), Vector3(0, H * 0.5, depth * 0.5)), Vector3(ww, H, depth), col, 0.0, true, false, col.darkened(0.25))
 	var front := -0.03
+	var trim := col.lerp(Color("#f4efe2"), 0.55)
+	# hai mép nhà nổi gờ, gờ ngang phân tầng
+	for sx in [-1.0, 1.0]:
+		fine.box(xf * Transform3D(Basis(), Vector3(sx * (ww * 0.5 - 0.09), H * 0.5, -0.05)), Vector3(0.18, H, 0.1), col.darkened(0.06), 0.0, false)
+		_fade(kit, xf, Vector3(sx * (ww * 0.5 - 0.18), 0.2, -0.014), Vector3(sx * (ww * 0.5 - 0.18), H, -0.014), Vector3(-sx * 0.55, 0, 0), 0.5)
+	# bóng: chân tường, vỉa hè sát nhà, dưới biển hiệu và cửa cuốn
+	_fade(kit, xf, Vector3(-ww * 0.5, 0.17, -0.04), Vector3(ww * 0.5, 0.17, -0.04), Vector3(0, 0.75, 0), 0.6)
+	_fade(kit, xf, Vector3(-ww * 0.5, 0.178, -0.02), Vector3(ww * 0.5, 0.178, -0.02), Vector3(0, 0, -1.6), 0.72)
+	_fade(kit, xf, Vector3(-ww * 0.5, 3.2, -0.06), Vector3(ww * 0.5, 3.2, -0.06), Vector3(0, -1.0, 0), 0.7)
+	_fade(kit, xf, Vector3(-ww * 0.5, 4.12, -0.02), Vector3(ww * 0.5, 4.12, -0.02), Vector3(0, 0.4, 0), 0.35)
 	# tầng trệt: cửa hàng mở, cửa cuốn kéo lên một nửa
 	var shop_w := ww * 0.86
 	var lit_shop := rng.randf() < 0.75
@@ -46,7 +56,7 @@ static func build(kit: MeshKit, signs: MeshKit, xf: Transform3D, w: float, depth
 		_face(kit, xf, Vector2(0, 1.55), Vector2(shop_w, 3.0), front, [SHUTTER, Color("#5f7f8c"), Color("#7d8f6a")][rng.randi() % 3])
 	else:
 		kit.tag = 0.5
-		_face(kit, xf, Vector2(0, 1.45), Vector2(shop_w, 2.7), front, Color((rng.randi() % 4) * 0.25 + 0.12, 0.5, 0.5), 0.7 if lit_shop else 0.0001)
+		_shop(kit, xf, shop_w, front, (rng.randi() % 4) * 0.25 + 0.12, 0.7 if lit_shop else 0.12)
 		kit.tag = 0.6
 		_face(kit, xf, Vector2(0, 2.95), Vector2(shop_w, 0.35), front - 0.01, SHUTTER)
 	kit.tag = 0.0
@@ -83,6 +93,8 @@ static func build(kit: MeshKit, signs: MeshKit, xf: Transform3D, w: float, depth
 			signs.quad_uv(b, a, d, c, SignAtlas.uv_for(idx2), Color(1, 1, 1, 1))
 	# các tầng trên
 	var nwin := 1 if ww < 4.6 else 2
+	var shut := rng.randf() < (0.7 if dist == "phoco" else 0.22) and ww * (0.55 if nwin == 1 else 0.32) < ww * 0.5 - 0.7
+	var shut_col: Color = [Color("#4f7a66"), Color("#6b8a7a"), Color("#8a5a3c"), Color("#587a92")][rng.randi() % 4]
 	for f in range(1, floors):
 		var y0 := f * FLOOR_H + 0.4
 		var balcony := rng.randf() < (0.55 if dist != "phoco" else 0.35)
@@ -104,9 +116,20 @@ static func build(kit: MeshKit, signs: MeshKit, xf: Transform3D, w: float, depth
 					for yy in [0.55, 1.5, 2.45]:
 						fine.box(xf * Transform3D(Basis(), Vector3(cx, y0 + yy, -0.34)), Vector3(wwid, 0.03, 0.03), Color("#8b8f92"))
 			# khung cửa
-			_face(kit, xf, Vector2(cx, y0 + 1.5), Vector2(wwid + 0.24, 2.14), front + 0.01, col.darkened(0.3))
+			_face(kit, xf, Vector2(cx, y0 + 1.5), Vector2(wwid + 0.3, 2.2), front + 0.01, trim)
+			_fade(kit, xf, Vector3(cx - wwid * 0.5 - 0.2, y0 + 2.62, -0.036), Vector3(cx + wwid * 0.5 + 0.2, y0 + 2.62, -0.036), Vector3(0, -0.85, 0), 0.75)
+			for sx in [-1.0, 1.0]:        # má cửa dày, cánh cửa chớp mở
+				fine.box(xf * Transform3D(Basis(), Vector3(cx + sx * (wwid * 0.5 + 0.06), y0 + 1.5, -0.08)), Vector3(0.1, 2.1, 0.12), trim)
+				if shut:
+					fine.tag = 0.6
+					fine.box(xf * Transform3D(Basis(), Vector3(cx + sx * (wwid * 0.5 + 0.38), y0 + 1.5, -0.06)), Vector3(0.52, 1.9, 0.05), shut_col)
+					fine.tag = 0.0
+		if f > 1:
+			fine.box(xf * Transform3D(Basis(), Vector3(0, y0 - 0.1, -0.07)), Vector3(ww, 0.14, 0.16), trim, 0.0, true, true)
 		if balcony:
-			kit.box(xf * Transform3D(Basis(), Vector3(0, y0 + 0.05, -0.55)), Vector3(ww * 0.92, 0.16, 1.1), col.darkened(0.12))
+			_fade(kit, xf, Vector3(-ww * 0.46, y0 - 0.04, -0.045), Vector3(ww * 0.46, y0 - 0.04, -0.045), Vector3(0, -1.3, 0), 0.8)
+			_fade(kit, xf, Vector3(-ww * 0.46, y0 + 0.14, -0.045), Vector3(ww * 0.46, y0 + 0.14, -0.045), Vector3(0, 0.9, 0), 0.6)
+			kit.box(xf * Transform3D(Basis(), Vector3(0, y0 + 0.05, -0.55)), Vector3(ww * 0.92, 0.16, 1.1), trim, 0.0, true, true)
 			if rng.randf() < 0.55:         # lan can song sắt
 				var nb := int(ww / 0.3)
 				for b in nb:
@@ -130,17 +153,36 @@ static func build(kit: MeshKit, signs: MeshKit, xf: Transform3D, w: float, depth
 	# mái
 	if dist == "phoco" and rng.randf() < 0.7:
 		kit.tag = 0.8
+		_fade(kit, xf, Vector3(-ww * 0.5, H, -0.03), Vector3(ww * 0.5, H, -0.03), Vector3(0, -1.0, 0), 0.7)
 		kit.prism_roof(xf * Transform3D(Basis(), Vector3(0, H, depth * 0.5)), Vector3(ww + 0.3, 2.2, depth + 0.4), Color("#a8553a"))
 		kit.tag = 0.0
 	else:
 		# tường mái thấp
 		kit.box(xf * Transform3D(Basis(), Vector3(0, H + 0.45, 0.1)), Vector3(ww, 0.9, 0.2), col.darkened(0.05))
+		kit.box(xf * Transform3D(Basis(), Vector3(0, H + 0.02, -0.12)), Vector3(ww + 0.04, 0.16, 0.34), trim, 0.0, true, true)
+		kit.box(xf * Transform3D(Basis(), Vector3(0, H + 0.94, 0.08)), Vector3(ww + 0.04, 0.08, 0.32), trim, 0.0, true, true)
+		_fade(kit, xf, Vector3(-ww * 0.5, H - 0.06, -0.03), Vector3(ww * 0.5, H - 0.06, -0.03), Vector3(0, -0.7, 0), 0.6)
 		if rng.randf() < 0.65:
 			kit.cylinder(xf * Vector3(rng.randf_range(-ww * 0.25, ww * 0.25), H, depth * 0.6), 0.6, 1.3, Color("#d0d3d6"), 7)
 		if rng.randf() < 0.3:
 			kit.box(xf * Transform3D(Basis(), Vector3(-ww * 0.2, H + 1.4, depth * 0.3)), Vector3(ww * 0.5, 2.8, depth * 0.3), col.darkened(0.08))
 		if rng.randf() < 0.25:
 			kit.boxp(xf * Vector3(ww * 0.3, H + 1.5, depth * 0.4), Vector3(0.05, 3.0, 0.05), Color("#777777"))
+
+static func _fade(kit: MeshKit, xf: Transform3D, a: Vector3, b: Vector3, off: Vector3, k: float) -> void:
+	## Dải bóng mềm: đậm ở cạnh a-b, tan dần theo hướng off.
+	kit.fade(xf * a, xf * b, xf * (b + off), xf * (a + off), k * 0.8)
+
+static func _shop(kit: MeshKit, xf: Transform3D, w: float, z: float, kind: float, glow: float) -> void:
+	## Cửa hàng có chiều sâu: G là vị trí ngang (0..1), B là bề rộng (chục mét), A là độ cao.
+	var u := Vector2(2.5, glow)
+	var nn := -xf.basis.z.normalized()
+	var p := [Vector3(w * 0.5, 0.1, z), Vector3(-w * 0.5, 0.1, z), Vector3(-w * 0.5, 2.8, z), Vector3(w * 0.5, 2.8, z)]
+	for i in [0, 2, 1, 0, 3, 2]:
+		kit.v.append(xf * (p[i] as Vector3))
+		kit.n.append(nn)
+		kit.c.append(Color(kind, 0.0 if i in [0, 3] else 1.0, w * 0.1, 0.0 if i < 2 else 1.0))
+		kit.uv.append(u)
 
 static func _face(kit: MeshKit, xf: Transform3D, c: Vector2, s: Vector2, z: float, col: Color, glow: float = 0.0) -> void:
 	## Mặt phẳng trên mặt tiền, nhìn ra phía đường (-z cục bộ).

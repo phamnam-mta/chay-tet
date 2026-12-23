@@ -73,7 +73,8 @@ func _glow(alpha: float, through: bool) -> StandardMaterial3D:
 	m.disable_fog = true
 	return m
 
-func show_pickup(road: Vector3, stand: Vector3, who: String, shirt: Color, hat: String, older: bool) -> void:
+func show_pickup(road: Vector3, stand: Vector3, who: String, shirt: Color, hat: String, older: bool, female: bool = false) -> void:
+	_female = female
 	_place("pickup", road, Color("#ffae00"), who)
 	_build_person(shirt, hat, older)
 	_person.visible = true
@@ -121,7 +122,8 @@ func set_night(f: float) -> void:
 	_mat.set_shader_parameter("night", f)
 
 func _build_person(shirt: Color, hat: String, older: bool) -> void:
-	_look = {"shirt": shirt, "non": hat == "non", "female": hat == "non" or _female, "hair": Color("#c9c5bd") if older else Color("#1c1917"), "wave": true, "q": 10}
+	_look = Figure.dress(shirt, hat == "non" or _female, older)
+	_look.merge({"non": hat == "non", "wave": true, "q": 10}, true)
 	_frames.clear()
 	for i in 9:       # khung 0 đứng, 1..8 bước đi
 		var kit := MeshKit.new()
@@ -130,9 +132,10 @@ func _build_person(shirt: Color, hat: String, older: bool) -> void:
 	_body.mesh = _frames[0]
 	var ak := MeshKit.new()
 	var t := Transform3D()
-	ak.limb(t, Vector3.ZERO, Vector3(0.03, -0.24, 0), 0.062, 0.05, shirt, 10)
-	ak.limb(t, Vector3(0.03, -0.24, 0), Vector3(0.0, -0.46, 0.03), 0.047, 0.036, shirt, 10)
-	ak.sq(Transform3D(Basis(), Vector3(0, -0.51, 0.03)), Vector3(0.042, 0.055, 0.03), 1.0, Color("#d9a27c"), 10, 5)
+	var th := 0.82 if _look.female else 1.0
+	ak.limb(t, Vector3.ZERO, Vector3(0.03, -0.24, 0), 0.062 * th, 0.05 * th, shirt, 10)
+	ak.limb(t, Vector3(0.03, -0.24, 0), Vector3(0.0, -0.46, 0.03), 0.047 * th, 0.036 * th, shirt, 10)
+	ak.sq(Transform3D(Basis(), Vector3(0, -0.51, 0.03)), Vector3(0.042, 0.055, 0.03), 1.0, _look.skin, 10, 5)
 	_arm.mesh = ak.to_mesh()
 
 func _process(delta: float) -> void:

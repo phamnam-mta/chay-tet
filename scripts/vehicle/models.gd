@@ -5,8 +5,8 @@ extends RefCounted
 static var _cache := {}
 static var detail := 1.0          # xe trong dòng xe dựng ít mặt hơn xe của mình
 
-static func scooter(body: Color, with_rider: bool = true, rider_shirt: Color = Color("#2c6fbb"), helmet: Color = Color("#d9d9d9"), passenger: bool = false, pass_shirt: Color = Color("#c0392b"), pass_female: bool = false) -> ArrayMesh:
-	var key := str(detail) + str(pass_female) + "%s|%s|%s|%s|%s|%s" % [body.to_html(), with_rider, rider_shirt.to_html(), helmet.to_html(), passenger, pass_shirt.to_html()]
+static func scooter(body: Color, with_rider: bool = true, rider_shirt: Color = Color("#2c6fbb"), helmet: Color = Color("#d9d9d9"), passenger: bool = false, pass_shirt: Color = Color("#c0392b"), pass_female: bool = false, rider_female: bool = false) -> ArrayMesh:
+	var key := str(detail) + str(pass_female) + str(rider_female) + "%s|%s|%s|%s|%s|%s" % [body.to_html(), with_rider, rider_shirt.to_html(), helmet.to_html(), passenger, pass_shirt.to_html()]
 	if _cache.has(key):
 		return _cache[key]
 	var k := MeshKit.new()
@@ -40,9 +40,14 @@ static func scooter(body: Color, with_rider: bool = true, rider_shirt: Color = C
 	k.sq(Transform3D(Basis(), Vector3(0, 0.71, -0.88)), Vector3(0.1, 0.045, 0.03), 0.7, Color("#ff3030"), 8, 4, 1.0)
 	k.sq(Transform3D(Basis(Vector3.RIGHT, 0.2), Vector3(0, 0.52, -0.92)), Vector3(0.09, 0.07, 0.01), 0.4, Color("#f4f4ee"), 6, 4)
 	if with_rider:
-		Figure.add(k, t, {"pose": "ride", "shirt": rider_shirt, "helmet": helmet, "pants": Color("#2d3440"), "mask": helmet.v < 0.5, "q": 8})
+		var rd := Figure.dress(rider_shirt, rider_female)
+		rd.merge({"pose": "ride", "helmet": helmet, "mask": helmet.v < 0.5 or rider_female, "q": 8, "low": "quan"}, true)
+		if not rider_female: rd.merge({"wear": "khoac" if rider_shirt.v > 0.75 else rd.wear, "under": Color("#2a2d33"), "pants": Color("#2d3440"), "cut": "ngan"}, true)
+		Figure.add(k, t, rd)
 	if passenger:
-		Figure.add(k, t, {"pose": "back", "shirt": pass_shirt, "helmet": Color("#f0f0f0"), "pants": Color("#46403f"), "female": pass_female, "q": 8})
+		var ps := Figure.dress(pass_shirt, pass_female)
+		ps.merge({"pose": "back", "helmet": Color("#f0f0f0"), "q": 8}, true)
+		Figure.add(k, t, ps)
 	var m := k.to_mesh()
 	_cache[key] = m
 	return m

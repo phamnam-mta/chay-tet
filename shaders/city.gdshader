@@ -2,8 +2,9 @@ shader_type spatial;
 // Vật liệu chung cho nhà, cột điện, đồ vật: màu đỉnh làm màu chính.
 // UV.x > 1.5: phần tự phát sáng khi trời tối, UV.y là độ sáng.
 // Phần còn lại của UV.x là loại bề mặt (MeshKit.tag): 0 trơn, 0.2 tường, 0.3 tường có cửa sổ, 0.4 kính,
-// 0.5 lòng cửa hàng, 0.6 cửa cuốn, 0.7 gạch vỉa hè, 0.8 mái ngói, 0.9 lá cây.
-render_mode diffuse_lambert, specular_schlick_ggx;
+// 0.5 lòng cửa hàng, 0.6 cửa cuốn, 0.7 gạch vỉa hè, 0.8 mái ngói, 0.9 lá cây, 1.0 da, 1.1 vải, 1.2 tóc.
+render_mode ambient_light_disabled;
+#include "res://shaders/air.gdshaderinc"
 
 uniform float night : hint_range(0.0, 1.0) = 0.0;
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
@@ -12,9 +13,22 @@ uniform float wall_tex_amount = 0.35;
 
 varying vec3 wpos;
 varying vec3 wnrm;
+varying vec3 lpos;
+varying vec3 v_thin;       // ánh xuyên qua lá, qua vành tai
+varying float v_wrap;     // da và vải: nắng ăn mềm qua mép tối
 
 void vertex() {
+	lpos = VERTEX;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (UV.x > 0.85 && UV.x < 0.95) {
+		// gió: cả tán đưa chậm, lá rung nhanh; càng cao càng đưa nhiều
+		float k = smoothstep(1.0, 7.0, wpos.y);
+		float ph = dot(wpos.xz, vec2(0.11, 0.07));
+		vec3 w = vec3(sin(TIME * 0.9 + ph) * 0.11 + sin(TIME * 2.3 + ph * 5.0) * 0.03, 0.0, cos(TIME * 0.7 + ph * 1.3) * 0.08) * k;
+		w += NORMAL * sin(TIME * 4.1 + dot(wpos, vec3(2.1, 1.7, 1.9))) * 0.02 * k;
+		VERTEX += w;
+		wpos += w;
+	}
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -38,7 +52,7 @@ float vnoise(vec2 p) {
 
 void fragment() {
 	// màu đỉnh khai báo bằng mã màu web (sRGB), phải đổi sang tuyến tính mới ra đúng màu
-	vec3 base = pow(COLOR.rgb, vec3(1.85));
+	vec3 base = pow(COLOR.rgb, vec3(2.0));
 	vec3 col = base;
 	float g = step(1.5, UV.x);
 	float glow = g * UV.y;
@@ -50,15 +64,20 @@ void fragment() {
 	float rough = 0.92;
 	float spec = 0.0;
 	vec3 emi = base;
+	vec3 thin = vec3(0.0);
+	float wrap = 0.0;
+	float occ = 1.0;
+	vec3 rim = vec3(0.0);
+	float shopfront = 0.0;
 	if (kind == 2 || kind == 3) {
 		float t = texture(wall_tex, q * 0.17).r;
 		float t2 = texture(wall_tex, q * 0.045 + 0.37).r;
-		col *= mix(1.0, 0.35 + t * 0.8, 0.8) * mix(1.0, 0.5 + t2 * 0.6, 0.8);
+		col *= mix(1.0, 0.45 + t * 0.95, 0.5) * mix(1.0, 0.5 + t2 * 0.9, 0.5);
 		if (!flat_up) {
 			// nước mưa chảy thành vệt, chân tường ố
 #ifndef LITE
 			float streak = vnoise(vec2(q.x * 3.1, q.y * 0.16)) * vnoise(vec2(q.x * 9.0, q.y * 0.35 + 7.0));
-			col *= 1.0 - 0.42 * smoothstep(0.32, 0.75, streak);
+			col *= 1.0 - 0.26 * smoothstep(0.32, 0.75, streak);
 #endif
 			col *= mix(0.68, 1.0, smoothstep(0.0, 1.5 + vnoise(vec2(q.x * 1.7, 3.0)), q.y));
 			if (kind == 3) {
@@ -87,43 +106,109 @@ void fragment() {
 		emi *= (0.7 + 0.3 * curtain) * (1.0 - frame * 0.85);
 		rough = 0.2;
 		spec = 0.5;
+		vec3 rf = reflect(normalize(wpos - CAMERA_POSITION_WORLD), wnrm);
+		float fr = 0.10 + 0.75 * pow(1.0 - clamp(dot(-normalize(wpos - CAMERA_POSITION_WORLD), wnrm), 0.0, 1.0), 4.0);
+		rim = mix(g_bounce * 0.6, mix(g_hor, g_zen, clamp(rf.y, 0.0, 1.0)), smoothstep(-0.12, 0.2, rf.y + vnoise(q * vec2(0.5, 0.35)) * 0.25 - 0.1)) * fr * (1.0 - frame);
 	} else if (kind == 5) {
-		// lòng cửa hàng. COLOR.r chọn kiểu: kệ hàng, sạp vải quần áo, quán ăn, kho thùng hộp
+		// lòng cửa hàng có chiều sâu thật: bắn tia nhìn vào căn phòng tưởng tượng.
+		// COLOR.r chọn kiểu: tạp hóa, quần áo, quán ăn, thùng hộp
 		int shop = int(COLOR.r * 4.0);
-		vec2 cell = shop == 3 ? vec2(0.55, 0.5) : vec2(0.24, 0.5);
-		vec2 c = q / cell;
-		vec2 f = fract(c);
-		float r = hash(floor(c));
-		float r2 = hash(floor(c) + 17.0);
-		vec3 item = 0.42 + 0.34 * cos(6.283 * (r + vec3(0.0, 0.3, 0.55)));
-		vec3 inner = vec3(0.13, 0.095, 0.07);
-		if (shop == 0 || shop == 3) {
-			item = mix(item, shop == 3 ? vec3(0.42, 0.29, 0.17) : vec3(0.62, 0.55, 0.44), shop == 3 ? 0.8 : 0.45);
-			float has = step(0.16, r2) * step(0.1, f.y) * step(f.y, 0.4 + 0.5 * r2) * step(0.07, f.x) * step(f.x, 0.92);
-			inner = mix(inner, item * 0.72, has);
-			inner = mix(inner, vec3(0.3, 0.22, 0.15), step(f.y, 0.07));
-		} else if (shop == 1) {
-			// quần áo treo hai tầng
-			float col_i = floor(q.x / 0.13);
-			float h2 = hash(vec2(col_i, floor(q.y / 1.25)));
-			vec3 cloth = mix(0.4 + 0.36 * cos(6.283 * (h2 + vec3(0.0, 0.3, 0.55))), vec3(0.42, 0.36, 0.32), 0.55);
-			float fy = fract(q.y / 1.25);
-			float on = step(0.12 + 0.25 * hash(vec2(col_i, 3.0)), fy) * step(fy, 0.86);
-			inner = mix(inner, cloth * (0.55 + 0.45 * sin(fract(q.x / 0.13) * 3.14)), on);
+		float W = COLOR.b * 10.0;
+		const float H = 2.7;
+		const float D = 3.4;
+		vec3 o = vec3(COLOR.g * W, COLOR.a * H, 0.0);
+		vec3 dw = normalize(wpos - CAMERA_POSITION_WORLD);
+		vec3 ux = vec3(wnrm.z, 0.0, -wnrm.x);
+		vec3 d = vec3(dot(dw, ux), dw.y, max(-dot(dw, wnrm), 0.02));
+		float sd = floor(dot(wpos.xz - ux.xz * o.x, vec2(1.3, 2.1)));     // mỗi tiệm một kiểu bày
+		float tz = D / d.z;
+		float tx = (d.x > 0.0 ? W - o.x : -o.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x);
+		float ty = (d.y > 0.0 ? H - o.y : -o.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y);
+		float th = min(tz, min(tx, ty));
+		vec3 h = o + d * th;
+		vec3 wl = shop == 2 ? vec3(0.66, 0.70, 0.62) : mix(vec3(0.72, 0.62, 0.48), vec3(0.60, 0.64, 0.66), hash(vec2(sd, 1.0)));
+		vec3 inner;
+		bool wall = false;
+		if (th == ty) {
+			if (d.y > 0.0) {
+				// trần trắng, đèn tuýp
+				vec2 l = abs(vec2(h.x - W * 0.5, h.z - 1.5));
+				inner = vec3(0.62, 0.6, 0.55) + vec3(3.0, 2.8, 2.3) * smoothstep(0.62, 0.55, l.x) * smoothstep(0.075, 0.05, l.y);
+			} else {
+				vec2 tl = abs(fract(h.xz / 0.4) - 0.5);
+				inner = mix(vec3(0.42, 0.34, 0.27), vec3(0.5, 0.48, 0.44), hash(vec2(sd, 2.0))) * (1.0 - 0.3 * smoothstep(0.46, 0.49, max(tl.x, tl.y)));
+				inner *= 0.55 + 0.45 * smoothstep(0.0, 0.6, min(min(h.x, W - h.x), D - h.z));
+			}
 		} else {
-			// quán: tường sáng, ốp gạch trắng, bàn ghế thấp
-			inner = mix(vec3(0.42, 0.45, 0.42), vec3(0.5, 0.38, 0.24), step(1.3, q.y));
-			vec2 tl = abs(fract(q / 0.22) - 0.5);
-			inner *= 1.0 - 0.18 * step(0.46, max(tl.x, tl.y)) * step(q.y, 1.3);
-			float tb = step(q.y, 0.62) * step(0.4, fract(q.x / 1.1));
-			inner = mix(inner, step(0.5, hash(vec2(floor(q.x / 1.1), 2.0))) > 0.5 ? vec3(0.5, 0.05, 0.04) : vec3(0.05, 0.2, 0.45), tb * 0.85);
+			vec2 s = th == tz ? vec2(h.x, h.y) : vec2(h.z + 20.0, h.y);
+			inner = wl;
+			wall = true;
+			if (shop == 0 || shop == 3 || (shop == 1 && th == tz)) {
+				// kệ gỗ ba bốn tầng, hàng xếp so le
+				float ch = shop == 3 ? 0.62 : 0.46;
+				vec2 c = vec2(s.x / (shop == 3 ? 0.46 : 0.17), (s.y - 0.12) / ch);
+				vec2 f = fract(c);
+				vec2 id = floor(c) + sd;
+				float r = hash(id);
+				vec3 item = shop == 3 ? mix(vec3(0.55, 0.38, 0.22), vec3(0.62, 0.5, 0.34), r)
+					: mix(vec3(0.62, 0.10, 0.07), mix(vec3(0.72, 0.52, 0.14), mix(vec3(0.16, 0.34, 0.22), vec3(0.66, 0.60, 0.50), step(0.55, fract(r * 7.0))), step(0.5, fract(r * 5.0))), step(0.38, r));
+				item *= 0.75 + 0.35 * smoothstep(0.0, 0.4, f.x) * smoothstep(1.0, 0.6, f.x);
+				float top = 0.45 + 0.42 * fract(r * 13.0);
+				float has = step(0.07, f.x) * step(f.x, 0.93) * step(0.07, f.y) * step(f.y, top) * step(0.1, fract(r * 23.0));
+				vec3 back = wl * mix(0.62, 0.3, smoothstep(0.55, 1.0, f.y));
+				inner = mix(mix(back, item * mix(0.6, 1.0, f.y / top), has), vec3(0.34, 0.22, 0.13), step(f.y, 0.07));
+				inner = mix(inner, wl, step(2.35, s.y));
+			} else if (shop == 1) {
+				// quần áo treo san sát trên giá hai bên
+				float row = fract((s.y - 0.2) / 1.15);
+				float ci = floor(s.x / 0.11);
+				float r = hash(vec2(ci, floor((s.y - 0.2) / 1.15) + sd));
+				vec3 cloth = mix(vec3(0.70, 0.16, 0.14), mix(vec3(0.80, 0.70, 0.55), vec3(0.24, 0.32, 0.46), step(0.45, fract(r * 7.0))), step(0.3, r));
+				float on = step(0.1 + 0.3 * fract(r * 11.0), row) * step(row, 0.88);
+				inner = mix(wl * 0.8, cloth * (0.5 + 0.5 * sin(fract(s.x / 0.11) * 3.14)), on);
+				inner = mix(inner, vec3(0.3), smoothstep(0.015, 0.005, abs(row - 0.91)));
+			} else {
+				// quán ăn: ốp gạch men, tranh và bảng giá treo tường
+				vec2 tl = abs(fract(s / 0.2) - 0.5);
+				vec3 tile = vec3(0.74, 0.80, 0.78) * (1.0 - 0.2 * step(0.455, max(tl.x, tl.y)));
+				inner = mix(wl, tile, step(s.y, 1.25));
+				vec2 pc = vec2(fract(s.x / 1.3) - 0.5, s.y - 1.85);
+				float pin = step(abs(pc.x), 0.32) * step(abs(pc.y), 0.24) * step(0.3, hash(vec2(floor(s.x / 1.3), sd)));
+				inner = mix(inner, mix(vec3(0.62, 0.09, 0.06), vec3(0.85, 0.72, 0.42), step(0.02, abs(fract(pc.y * 11.0) - 0.5) - 0.2)), pin);
+			}
+			inner *= 0.62 + 0.38 * smoothstep(0.0, 0.5, h.y);
+			inner *= 0.7 + 0.3 * smoothstep(0.0, 0.45, th == tz ? min(h.x, W - h.x) : D - h.z);
 		}
-		// một khoang là lối vào, tối
-		float door = step(0.7, hash(vec2(floor(q.x / 1.7), 5.0)));
-		inner = mix(inner, vec3(0.05, 0.04, 0.032) + vec3(0.08, 0.06, 0.035) * smoothstep(1.0, 2.6, q.y), door);
-		inner *= mix(0.5, 1.0, smoothstep(0.1, 1.5, q.y)) * mix(1.0, 0.55, smoothstep(2.1, 2.8, q.y));
-		col = mix(inner, vec3(0.17, 0.13, 0.1), far * 0.6);
-		emi = (inner * vec3(1.0, 0.86, 0.66) + vec3(0.05, 0.03, 0.01)) * 0.85;
+		// đồ bày giữa tiệm: hai lớp quầy, bàn, sạp ở độ sâu khác nhau
+		for (int i = 1; i >= 0; i--) {
+			float zz = i == 0 ? 0.75 : 2.0;
+			float t2 = zz / d.z;
+			if (t2 < th) {
+				vec3 m = o + d * t2;
+				float cw = shop == 2 ? 1.25 : 0.95;
+				float ci = floor(m.x / cw + float(i) * 0.4);
+				float fx = fract(m.x / cw + float(i) * 0.4);
+				float r = hash(vec2(ci + sd, float(i) + 4.0));
+				float ht = shop == 2 ? 0.62 : 0.55 + 0.5 * r;
+				float on = step(0.36, r) * step(0.1, fx) * step(fx, 0.9) * step(m.y, ht);
+				vec3 it = shop == 2 ? mix(vec3(0.60, 0.07, 0.05), vec3(0.08, 0.22, 0.48), step(0.65, r)) : mix(vec3(0.50, 0.34, 0.2), vec3(0.62, 0.55, 0.45), r);
+				if (shop == 2) { on *= max(step(0.5, m.y), step(abs(abs(fx - 0.5) - 0.28), 0.09) * step(m.y, 0.36)); it = m.y > 0.5 ? vec3(0.62, 0.64, 0.66) : it; }
+				else {
+					float g = hash(vec2(floor(m.x / 0.15), floor(m.y / 0.16)) + sd);
+					it = mix(it, mix(vec3(0.75, 0.2, 0.1), vec3(0.85, 0.62, 0.16), g), step(ht - 0.17, m.y) * 0.85);
+				}
+				inner = mix(inner, it * (0.45 + 0.55 * m.y / ht), on);
+				h = mix(h, m, on);
+			}
+		}
+		// đèn trong tiệm toả từ trần, gần cửa thì hứng sáng ngoài phố
+		float il = 0.55 + 0.75 / (1.0 + 0.8 * dot(h - vec3(W * 0.5, 2.5, 1.5), h - vec3(W * 0.5, 2.5, 1.5)));
+		vec3 dayl = (g_hor * 0.5 + g_bounce * 0.3) * exp(-h.z * 0.75);
+		vec3 lampc = vec3(1.0, 0.84, 0.62) * il * (UV.y > 0.3 ? 1.0 : 0.16);
+		emi = inner * (dayl + lampc * mix(0.42, 0.85, night));
+		col = vec3(0.0);
+		glow = 0.0;
+		shopfront = 1.0;
 	} else if (kind == 6) {
 		float s = fract(q.y / 0.11);
 		col *= mix(0.62 + 0.45 * smoothstep(0.0, 0.7, s), 0.88, far);
@@ -145,13 +230,48 @@ void fragment() {
 		float k = sin(q.x * 21.0);
 		col *= mix((0.6 + 0.5 * s) * (0.86 + 0.14 * k), 0.85, far) * (0.7 + 0.45 * vnoise(wpos.xz * 0.9));
 	} else if (kind == 9) {
-		float n = vnoise(q * 5.0 + wpos.yz * 1.7);
-		float n2 = vnoise(wpos.xz * 1.3 + wpos.y);
-		col *= (0.45 + 0.85 * n) * (0.75 + 0.45 * n2);
-		col += vec3(0.05, 0.07, 0.0) * smoothstep(0.7, 1.0, n);
-#ifndef LITE
-		NORMAL = normalize(NORMAL + (vec3(n, vnoise(q * 6.0 + 9.0), n2) - 0.5) * 1.1 * (1.0 - far * 0.6));
+		// lá: mảng sáng tối lẫn nhau, trong tán tối, mép ngoài nắng xuyên qua
+		float n = vnoise(q * 7.0 + lpos.yz * 2.7);
+		float n2 = vnoise(lpos.xz * 1.3 + lpos.y);
+		col *= (1.15 + 0.9 * n) * (0.85 + 0.4 * n2);
+		col = mix(col, col * vec3(1.25, 1.12, 0.55), smoothstep(0.55, 0.95, n) * 0.6);
+#ifdef LITE
+		col *= 0.6;
 #endif
+		occ = COLOR.a * (0.95 + 0.4 * n);
+		thin = col * vec3(1.15, 1.2, 0.5) * 0.7 * COLOR.a;
+		wrap = 0.35;
+#ifndef LITE
+		NORMAL = normalize(NORMAL + (vec3(n, vnoise(q * 8.0 + 9.0), n2) - 0.5) * 1.3 * (1.0 - far * 0.6));
+#endif
+	} else if (kind >= 10) {
+		// người: da mịn ửng ấm chỗ khuất, vải nhám có nếp, tóc óng theo sợi
+		float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		occ = COLOR.a;
+		if (kind == 10) {
+			wrap = 0.45;
+			thin = col * vec3(0.5, 0.12, 0.06) * 0.35;
+			rim = vec3(1.0, 0.62, 0.45) * pow(1.0 - nv, 3.0) * 0.10;
+			spec = 0.28; rough = 0.58;
+		} else if (kind == 11) {
+			wrap = 0.25;
+#ifndef LITE
+			float cl = clamp(1.0 - length(VERTEX) / 9.0, 0.0, 1.0);
+			vec2 wv = vec2(lpos.x + lpos.z, lpos.y) * 260.0;
+			col *= 1.0 - 0.10 * cl * (sin(wv.x) * sin(wv.y) * 0.5 + 0.5);
+			float f1 = vnoise(vec2(lpos.x * 9.0 + lpos.z * 7.0, lpos.y * 17.0));
+			float f2 = vnoise(vec2(lpos.z * 11.0 - lpos.x * 6.0 + 4.0, lpos.y * 13.0));
+			NORMAL = normalize(NORMAL + (vec3(f1, f2, f1 * f2) - 0.45) * 0.34 * (1.0 - far));
+			col *= 0.9 + 0.2 * f1;
+#endif
+			rim = col * pow(1.0 - nv, 2.5) * 0.55;       // lông vải bắt sáng ở mép
+		} else {
+			wrap = 0.2;
+			float st = 0.5 + 0.5 * sin((lpos.x * 1.7 + lpos.z) * 210.0 + sin(lpos.y * 40.0));
+			col *= 0.88 + 0.24 * st;
+			rim = (col + 0.02) * pow(1.0 - nv, 2.0) * 0.35;
+			spec = 0.05; rough = 0.55;
+		}
 	} else {
 		float t = texture(wall_tex, (flat_up ? wpos.xz : (abs(wnrm.x) > 0.5 ? wpos.zy : wpos.xy)) * 0.25).r;
 		col *= mix(1.0, 0.6 + t * 0.8, wall_tex_amount);
@@ -177,9 +297,11 @@ void fragment() {
 	ALBEDO = col * (1.0 - glow * night * 0.6);
 	ROUGHNESS = rough;
 	SPECULAR = spec;
-	// trời sáng hơn đất: mặt ngửa lên nhận nhiều ánh sáng nền hơn mặt úp xuống
-	AO = 0.78 + 0.22 * wnrm.y;
-	AO_LIGHT_AFFECT = 0.0;
+	v_wrap = wrap;
+	v_thin = thin;
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 amb = air_light(wn, wpos.y) * occ;
+	FOG = air_fog(wpos, CAMERA_POSITION_WORLD);
 	// đèn đường và đèn cửa hàng hắt lên phần thấp của phố
 	float lamp = night * exp(-max(wpos.y - 1.2, 0.0) / 3.2);
 #ifdef PLUS
@@ -187,5 +309,19 @@ void fragment() {
 #else
 	vec3 street = col * vec3(1.0, 0.76, 0.5) * 0.4 * lamp;
 #endif
-	EMISSION = street * (1.0 - g) + emi * glow * night * (kind == 4 ? 1.3 : 2.2);
+	EMISSION = (ALBEDO * amb + rim * (kind == 4 ? vec3(1.0) : amb) + thin * amb * 0.3) + street * (1.0 - g) + emi * shopfront + emi * glow * night * (kind == 4 ? 1.3 : 2.2);
+}
+
+void light() {
+	float nl = dot(NORMAL, LIGHT);
+	float d = max((nl + v_wrap) / (1.0 + v_wrap), 0.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * d / PI;
+	DIFFUSE_LIGHT += v_thin / max(ALBEDO, vec3(0.02)) * LIGHT_COLOR * ATTENUATION * max(-nl, 0.0) / PI;
+	if (SPECULAR_AMOUNT > 0.01 && nl > 0.0) {
+		vec3 h = normalize(VIEW + LIGHT);
+		float a = max(ROUGHNESS * ROUGHNESS, 0.02);
+		float nh = max(dot(NORMAL, h), 0.0);
+		float k = nh * nh * (a * a - 1.0) + 1.0;
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * nl * SPECULAR_AMOUNT * min(a * a / (PI * k * k), 12.0) * 0.08;
+	}
 }

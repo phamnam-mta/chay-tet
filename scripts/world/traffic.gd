@@ -48,16 +48,16 @@ func setup(m: CityMap, c: CityBuilder, p: Node3D) -> void:
 	_mat.shader = Gfx.shader("res://shaders/city.gdshader")
 	_mat.set_shader_parameter("wall_tex_amount", 0.0)
 	var bike_combos := [
-		[Color("#1d1d1f"), Color("#2c6fbb"), Color("#f2f2f2")],
-		[Color("#b3202a"), Color("#e67e22"), Color("#ffd24a")],
-		[Color("#e8e6e0"), Color("#7f8c8d"), Color("#1d1d1f")],
-		[Color("#2a4f9a"), Color("#c0392b"), Color("#e8e8e8")],
-		[Color("#6d6f73"), Color("#16a085"), Color("#c0392b")],
-		[Color("#8a1f3c"), Color("#f1c40f"), Color("#3b5998")],
+		[Color("#1d1d1f"), Color("#2c6fbb"), Color("#f2f2f2"), false],
+		[Color("#b3202a"), Color("#e67e22"), Color("#ffd24a"), true],
+		[Color("#e8e6e0"), Color("#7f8c8d"), Color("#1d1d1f"), false],
+		[Color("#2a4f9a"), Color("#c0392b"), Color("#e8a0b0"), true],
+		[Color("#6d6f73"), Color("#16a085"), Color("#c0392b"), false],
+		[Color("#8a1f3c"), Color("#f1c40f"), Color("#3b5998"), true],
 	]
 	Models.detail = 0.62 if Gfx.level > 0 else 0.42
 	for c2 in bike_combos:
-		_add_kind(Models.scooter(c2[0], true, c2[1], c2[2], rng.randf() < 0.35, Color("#8e44ad"), rng.randf() < 0.5), 24, 1.8, 0.55, 11.5, 6.0, true)
+		_add_kind(Models.scooter(c2[0], true, c2[1], c2[2], rng.randf() < 0.35, Color("#8e44ad"), rng.randf() < 0.5, c2[3]), 24, 1.8, 0.55, 11.5, 6.0, true)
 	for col in [Color("#f4f4f2"), Color("#1f1f22"), Color("#a7adb3"), Color("#8b1e24")]:
 		_add_kind(Models.car(col), 8, 4.4, 1.15, 12.5, 1.0, false)
 	_add_kind(Models.bus_mesh(), 3, 10.8, 1.5, 10.0, 0.35, false)

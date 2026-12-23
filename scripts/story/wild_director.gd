@@ -210,7 +210,7 @@ func _pick() -> Dictionary:
 func place_spot(r: Dictionary, road: Vector3) -> void:
 	clear_spot()
 	spot = {"r": r, "pos": road, "called": false}
-	_mark.show_pickup(road, m.director._stand_pos(road), r.label, Color(r.shirt), "non" if r.voice == "pho_gia_nu" else "", r.voice.begins_with("pho_gia"))
+	_mark.show_pickup(road, m.director._stand_pos(road), r.label, Color(r.shirt), "non" if r.voice == "pho_gia_nu" else "", r.voice.begins_with("pho_gia"), r.voice.ends_with("nu"))
 	_mark.show_props(RoamProps.build(r.id), m.director._stand_pos(road))
 	_mark.tint(Color("#ff7fb0"))
 	_marks()

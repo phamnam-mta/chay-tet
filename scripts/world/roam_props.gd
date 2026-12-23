@@ -96,9 +96,7 @@ static func build(id: String, people: bool = true) -> ArrayMesh:
 			k.boxp(Vector3(1.5, 0.18, 0.2), Vector3(0.42, 0.36, 0.26), Color("#5b6e58"))
 		"hoi_duong":
 			for i in (5 if people else 0):
-				Figure.add(k, Transform3D(Basis(Vector3.UP, PI + r.randf_range(-0.4, 0.4)), Vector3(0.85 + i * 0.62, 0, 0.15 + (i % 2) * 0.55)), {"shirt": Color("#7d3c98"), "pants": Color("#f2f0ea"), "female": true, "hair": Color("#c9c5bd"), "pose": "stand", "q": 7})
-				for z in [-0.12, 0.12]:      # tà áo dài
-					k.boxp(Vector3(0.85 + i * 0.62, 0.66, 0.15 + (i % 2) * 0.55 + z), Vector3(0.27, 0.72, 0.02), Color("#7d3c98"))
+				Figure.add(k, Transform3D(Basis(Vector3.UP, PI + r.randf_range(-0.4, 0.4)), Vector3(0.85 + i * 0.62, 0, 0.15 + (i % 2) * 0.55)), {"shirt": Color("#7d3c98"), "pants": Color("#f2f0ea"), "female": true, "older": true, "wear": "aodai", "cut": "bui", "hair": Color("#c9c5bd"), "pose": "stand", "q": 7})
 			k.cylinder(Vector3(0.4, 0, -0.1), 0.014, 2.1, Color("#c9ccd0"), 6)
 			k.boxp(Vector3(0.66, 1.95, -0.1), Vector3(0.5, 0.3, 0.015), Color("#e2b93b"))
 		"day_xe_chet":

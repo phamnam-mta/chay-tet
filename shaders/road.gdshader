@@ -1,7 +1,8 @@
 shader_type spatial;
 // Mặt đường: nhựa đường theo tọa độ thế giới, vạch kẻ theo UV
 // (UV.x: -1..1 ngang mặt đường, UV.y: mét dọc đường). COLOR.r = loại đường.
-render_mode diffuse_lambert, specular_schlick_ggx;
+render_mode diffuse_lambert, specular_schlick_ggx, ambient_light_disabled;
+#include "res://shaders/air.gdshaderinc"
 
 uniform sampler2D asphalt : source_color, filter_linear_mipmap, repeat_enable;
 uniform float night = 0.0;
@@ -24,7 +25,7 @@ float vnoise(vec2 p) {
 
 void fragment() {
 	vec3 a = texture(asphalt, wpos.xz * 0.12).rgb;
-	vec3 base = mix(vec3(0.20, 0.20, 0.22), a * 0.75, 0.75);
+	vec3 base = mix(vec3(0.20, 0.20, 0.21), a * 0.95, 0.75);
 	float kind = COLOR.r; // 0 chính, 0.33 phố, 0.66 ngõ, 1 cầu
 	float side = abs(UV.x);
 	float line = 0.0;
@@ -76,6 +77,8 @@ void fragment() {
 	EMISSION += mirror * fr * mix(wet * 0.18, 0.75, pud);
 	#endif
 #endif
+	EMISSION += col * air_light(vec3(0.0, 1.0, 0.0), 2.0);
+	FOG = air_fog(wpos, CAMERA_POSITION_WORLD);
 	ROUGHNESS = rough;
 	METALLIC = 0.0;
 	SPECULAR = mix(0.3, 0.8, wet);

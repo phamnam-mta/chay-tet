@@ -20,27 +20,39 @@ static func _parked(col: Color) -> ArrayMesh:
 	if not _parked_cache.has(col):
 		var k := MeshKit.new()
 		var t := Transform3D()
-		for z in [0.62, -0.6]:
-			k.wheel(t, Vector3(0, 0.28, z), 0.28, 0.09, Color("#17181a"), 9 if Gfx.level < 2 else 18)
-		k.sq(Transform3D(Basis(), Vector3(0, 0.56, -0.35)), Vector3(0.16, 0.2, 0.46), 0.7, col, 8 if Gfx.level < 2 else 14, 4 if Gfx.level < 2 else 8)
-		k.sq(Transform3D(Basis(), Vector3(0, 0.8, -0.28)), Vector3(0.14, 0.07, 0.44), 0.7, Color("#211d1b"), 7, 4)
-		k.sq(Transform3D(Basis(Vector3.RIGHT, -0.32), Vector3(0, 0.68, 0.42)), Vector3(0.17, 0.34, 0.07), 0.7, col, 8, 4)
-		k.limb(t, Vector3(-0.3, 1.0, 0.46), Vector3(0.3, 1.0, 0.46), 0.022, 0.022, Color("#2a2a2c"), 5)
-		k.sq(Transform3D(Basis(), Vector3(0, 0.97, 0.52)), Vector3(0.1, 0.08, 0.08), 0.8, col.darkened(0.15), 6, 4)
+		var hi := Gfx.level >= 2
+		var dk := Color("#1b1b1d")
+		t = Transform3D(Basis(Vector3(0, 0, 1), 0.09), Vector3.ZERO)      # nghiêng trên chân chống
+		for z in [0.6, -0.56]:
+			k.wheel(t, Vector3(0, 0.25, z), 0.25, 0.075, dk, 18 if hi else 11, Color("#8d9196"))
+		k.sq(t * Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 0.56, -0.4)), Vector3(0.13, 0.15, 0.45), 0.72, col, 14 if hi else 9, 8 if hi else 5)
+		k.sq(t * Transform3D(Basis(), Vector3(0, 0.36, 0.0)), Vector3(0.12, 0.05, 0.3), 0.6, col.darkened(0.45), 8, 4)
+		k.sq(t * Transform3D(Basis(Vector3.RIGHT, 0.04), Vector3(0, 0.74, -0.33)), Vector3(0.115, 0.055, 0.4), 0.7, Color("#26211f"), 9, 4)
+		k.sq(t * Transform3D(Basis(Vector3.RIGHT, -0.3), Vector3(0, 0.62, 0.4)), Vector3(0.155, 0.3, 0.05), 0.72, col, 9, 5)
+		k.sq(t * Transform3D(Basis(), Vector3(0, 0.46, 0.6)), Vector3(0.055, 0.08, 0.2), 0.8, col, 7, 4)
+		for s in [-1.0, 1.0]:
+			k.limb(t, Vector3(0.05 * s, 0.26, 0.6), Vector3(0.05 * s, 0.82, 0.46), 0.018, 0.02, Color("#9a9da1"), 4)
+			k.limb(t, Vector3(0.05 * s, 0.96, 0.44), Vector3(0.29 * s, 0.98, 0.36), 0.016, 0.022, dk, 4)
+			k.sq(t * Transform3D(Basis(), Vector3(0.25 * s, 1.17, 0.42)), Vector3(0.05, 0.032, 0.012), 0.8, dk, 5, 3)
+		k.sq(t * Transform3D(Basis(), Vector3(0, 0.93, 0.45)), Vector3(0.1, 0.075, 0.09), 0.8, col, 8, 4)
+		k.sq(t * Transform3D(Basis(), Vector3(0, 0.93, 0.53)), Vector3(0.06, 0.042, 0.025), 0.8, Color("#eef0ea"), 6, 3)
+		k.limb(t, Vector3(0.13, 0.3, -0.2), Vector3(0.15, 0.36, -0.72), 0.03, 0.045, Color("#85888c"), 5)
+		k.sq(t * Transform3D(Basis(), Vector3(0, 0.62, -0.84)), Vector3(0.07, 0.035, 0.02), 0.7, Color("#b3262a"), 5, 3)
 		_parked_cache[col] = k.to_mesh()
 	return _parked_cache[col]
 
 static var _person_cache := {}
 
 static func person(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator, sitting: bool = false, hat: String = "", step: float = -1.0) -> void:
-	## Mười hai người mẫu cho mỗi tư thế, dựng một lần rồi chép lại: rẻ khi phố đông.
-	var v := rng.randi() % 12
+	## Mười sáu người mẫu, nam nữ xen kẽ, dựng một lần rồi chép lại: rẻ khi phố đông.
+	var v := rng.randi() % 16
 	var key := "%d|%s|%s|%.3f" % [v, sitting, hat, step]
 	if not _person_cache.has(key):
-		var r := RandomNumberGenerator.new()
-		r.seed = 100 + v * 7
-		var o := {"shirt": SHIRT[r.randi() % SHIRT.size()], "pants": PANTS[r.randi() % PANTS.size()], "skin": SKIN[r.randi() % SKIN.size()],
-			"female": hat == "non" or r.randf() < 0.45, "non": hat == "non", "mask": r.randf() < 0.2, "short_sleeve": r.randf() < 0.15, "q": 6}
+		var o := Figure.look(v / 2, v % 2 == 1)
+		if hat == "non":        # các bà, các cô bán hàng: áo bà ba hoặc áo len, tóc búi
+			o = Figure.look([6, 2, 0, 6][v % 4], true)
+			o.merge({"wear": "thun", "cut": "bui", "low": "quan", "pants": Color("#2a2426"), "shirt": [Color("#6b5a78"), Color("#8a4a4a"), Color("#4d6b5a"), Color("#a07a4a")][v % 4], "non": true, "scarf": null}, true)
+		o.q = 6
 		if step >= 0.0:
 			o.pose = "walk"
 			o.step = step
@@ -57,11 +69,11 @@ static func person(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenera
 
 static func tea_stall(kit: MeshKit, p: Vector3, rng: RandomNumberGenerator) -> void:
 	var stool := Color("#d6342b") if rng.randf() < 0.6 else Color("#2c7bd6")
-	kit.boxp(p + Vector3.UP * 0.2, Vector3(0.55, 0.4, 0.4), Color("#4a6fa5"))
+	stool_at(kit, p, 0.27, 0.42, Color("#4a6fa5"))
 	for k in rng.randi_range(2, 4):
 		var a := TAU * k / 4.0 + rng.randf() * 0.3
 		var q := p + Vector3(cos(a) * 0.75, 0, sin(a) * 0.75)
-		kit.boxp(q + Vector3.UP * 0.14, Vector3(0.3, 0.28, 0.3), stool)
+		stool_at(kit, q, 0.15, 0.3, stool)
 		if rng.randf() < 0.5:
 			person(kit, q + Vector3.UP * 0.05, a + PI * 0.5, rng, true)
 	kit.cylinder(p + Vector3(0, 0.4, 0), 0.08, 0.2, Color("#d9cfa0"), 5)
@@ -99,3 +111,8 @@ static func bus(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator
 	for z in [-3.8, 3.8]:
 		for s in [-1.0, 1.0]:
 			kit.box(Transform3D(b, p + b * Vector3(1.2 * s, 0.45, z)), Vector3(0.3, 0.9, 0.9), Color("#151515"))
+
+static func stool_at(kit: MeshKit, p: Vector3, r: float, h: float, col: Color) -> void:
+	## Ghế nhựa, bàn nhựa vỉa hè: thân loe, mặt có gờ.
+	var t := Transform3D(Basis(), p)
+	kit.loft(t, [[0.0, r, r, 0.0], [h * 0.86, r * 0.8, r * 0.8, 0.0], [h * 0.88, r * 0.96, r * 0.96, 0.0], [h * 0.97, r * 0.96, r * 0.96, 0.0], [h, r * 0.86, r * 0.86, 0.0], [h * 0.985, 0.005, 0.005, 0.0]], col, 12)

@@ -79,7 +79,10 @@ func set_passenger(on: bool, shirt: Color = Color("#c0392b"), female: bool = fal
 	_refresh_mesh()
 
 func _refresh_mesh() -> void:
+	var dt := Models.detail
+	Models.detail = 1.7       # xe của mình ở ngay trước mắt: mịn hơn hẳn
 	_mesh.mesh = Models.scooter(Color("#c83a2c"), true, rider_shirt, Color("#ff8a1d"), has_passenger, pass_color, pass_female)
+	Models.detail = dt
 	if _mesh.material_override == null:
 		var m := ShaderMaterial.new()
 		m.shader = Gfx.shader("res://shaders/city.gdshader")

@@ -10,6 +10,7 @@ var map: CityMap
 var mat_city: ShaderMaterial
 var mat_road: ShaderMaterial
 var mat_sign: ShaderMaterial
+var mat_shade: ShaderMaterial
 var mat_water: StandardMaterial3D
 var mat_lake: StandardMaterial3D
 
@@ -29,15 +30,15 @@ var tet: TetDecor
 signal chunk_built(key: Vector2i)
 
 const PALETTE := {
-	"phoco": [Color("#e8c170"), Color("#d9a65b"), Color("#efe0b9"), Color("#c98d58"), Color("#e7d3a0"), Color("#b9a78d")],
-	"dongda": [Color("#e9d8b4"), Color("#f2e6c9"), Color("#c9d7d6"), Color("#e6c3b4"), Color("#d8d3c4"), Color("#f0c987"), Color("#bfcfb8")],
-	"badinh": [Color("#efe3c2"), Color("#f3d79a"), Color("#d7dcd3"), Color("#e9ccb8"), Color("#cdd6c2")],
-	"caugiay": [Color("#dde3e8"), Color("#e8e2d6"), Color("#c7d3dc"), Color("#f0e1c8"), Color("#d4d0cb")],
-	"thanhxuan": [Color("#f1d6a8"), Color("#e8eef0"), Color("#f2c6c2"), Color("#c8e0d6"), Color("#ffe9a8"), Color("#d6d0f0"), Color("#e7e1d1")],
-	"giaiphong": [Color("#e6d6b5"), Color("#dcdcd2"), Color("#efd1b0"), Color("#c9d9e3"), Color("#ead9a6")],
-	"tayho": [Color("#f2ead8"), Color("#e9d2b0"), Color("#d6e2cf"), Color("#f4dfc6")],
-	"donganh": [Color("#d9d4c7"), Color("#cfc6b2"), Color("#e6dccb"), Color("#b8c4c8")],
-	"longbien": [Color("#e8d9b8"), Color("#d8d0c2"), Color("#f0dcc0"), Color("#c9d5d0")],
+	"phoco": [Color("#e9cb86"), Color("#dfb574"), Color("#f1e4c4"), Color("#d8a77c"), Color("#e9dab4"), Color("#c3b7a2"), Color("#a9b8a6")],
+	"dongda": [Color("#ecdfc2"), Color("#f3ead3"), Color("#cddad8"), Color("#e9cdbf"), Color("#ddd8cb"), Color("#f0d29c"), Color("#c6d4c0")],
+	"badinh": [Color("#f1e7cb"), Color("#f2dba6"), Color("#dbdfd7"), Color("#ebd3c3"), Color("#d3dbc9"), Color("#eac37d")],
+	"caugiay": [Color("#e1e5e8"), Color("#ece7dc"), Color("#cdd7de"), Color("#f1e6d1"), Color("#dad6d1"), Color("#d9c3ae")],
+	"thanhxuan": [Color("#f0dbb5"), Color("#eaeef0"), Color("#efd0cb"), Color("#cfe2da"), Color("#f7e6b6"), Color("#d9d6e6"), Color("#eae5d7")],
+	"giaiphong": [Color("#e9dcc0"), Color("#e0e0d7"), Color("#eed6ba"), Color("#cfdce3"), Color("#ebddb5")],
+	"tayho": [Color("#f3ecdd"), Color("#ead7bb"), Color("#dae5d4"), Color("#f4e3ce"), Color("#d5b795")],
+	"donganh": [Color("#ddd8cc"), Color("#d4ccba"), Color("#e8dfd0"), Color("#c0cacd")],
+	"longbien": [Color("#eadec2"), Color("#ddd6ca"), Color("#f0e0c8"), Color("#cfd9d5"), Color("#d9b58f")],
 }
 
 func setup(m: CityMap) -> void:
@@ -64,6 +65,9 @@ func _make_materials() -> void:
 	mat_road.set_shader_parameter("asphalt", load("res://assets/textures/asphalt_01_diff_1k.jpg"))
 	mat_sign = ShaderMaterial.new()
 	mat_sign.shader = load("res://shaders/sign.gdshader")
+	mat_shade = ShaderMaterial.new()
+	mat_shade.shader = load("res://shaders/shade.gdshader")
+	mat_shade.render_priority = -1
 	mat_water = StandardMaterial3D.new()
 	mat_water.albedo_color = Color("#8a6a4a")
 	mat_water.roughness = 0.18
@@ -574,7 +578,9 @@ func _build_chunk(k: Vector2i) -> void:
 func _start_chunk(k: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(k)
-	var job := {"k": k, "kit": MeshKit.new(), "fine": MeshKit.new(), "signs": MeshKit.new(), "rng": rng, "steps": []}
+	var job := {"k": k, "kit": MeshKit.new(), "fine": MeshKit.new(), "signs": MeshKit.new(), "dark": MeshKit.new(), "rng": rng, "steps": []}
+	job.kit.dark = job.dark
+	job.fine.dark = job.dark
 	if Gfx.level == 0:
 		job.kit.detail = 0.6
 		job.fine.detail = 0.55
@@ -601,7 +607,7 @@ func _start_chunk(k: Vector2i) -> Dictionary:
 			return true)
 	job.root = Node3D.new()
 	job.root.name = "Chunk_%d_%d" % [k.x, k.y]
-	for w in [["kit", mat_city], ["fine", mat_city], ["signs", mat_sign]]:
+	for w in [["kit", mat_city], ["fine", mat_city], ["signs", mat_sign], ["dark", mat_shade]]:
 		var pack := {"task": -1, "arr": []}
 		st.append(func():
 			var part: MeshKit = job[w[0]]
@@ -622,7 +628,9 @@ func _start_chunk(k: Vector2i) -> Dictionary:
 					am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pack.arr)
 					mi.mesh = am
 				mi.material_override = w[1]
-				if w[0] == "fine":         # xe dựng, người ngồi, song sắt: xa thì khỏi vẽ
+				if w[0] == "dark":
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if w[0] in ["fine", "dark"]:         # xe dựng, người ngồi, song sắt: xa thì khỏi vẽ
 					mi.visibility_range_end = Gfx.q("fine")
 					mi.add_to_group("fine")
 				elif w[0] == "signs":
@@ -752,6 +760,7 @@ func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side:
 		# cột điện bê tông với chùm dây
 		var h := 8.5
 		kit.cylinder(p, 0.15, h, pole_col, 7)
+		kit.pool(Vector3(p.x, 0.175, p.z), 0.55, 0.6)
 		kit.boxp(p + Vector3.UP * (h - 1.0), Vector3(1.4, 0.15, 0.15), pole_col, atan2(dir.x, dir.z) + PI * 0.5)
 		if rng.randf() < 0.35:
 			kit.cylinder(p + Vector3.UP * 5.8 + right * side * 0.3, 0.35, 0.9, Color("#3b3b3b"), 5) # cuộn dây
@@ -774,6 +783,7 @@ func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side:
 			var p: Vector3 = a + dir * t + right * side * (w + sw * 0.55)
 			var th := rng.randf_range(4.5, 7.5)
 			kit.tree(p, th + 1.2, rng.randf_range(6.0, 8.5), rng)
+			kit.pool(Vector3(p.x, 0.222, p.z), 1.5, 0.55)
 			kit.box(Transform3D(Basis(), p + Vector3.UP * 0.18), Vector3(1.0, 0.06, 1.0), Color("#5a4a3a"))
 			t += rng.randf_range(14.0, 24.0)
 	# xe máy dựng trên vỉa hè, ghế nhựa quán trà đá, hàng rong, đồ Tết
@@ -785,15 +795,20 @@ func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side:
 			if roll < 0.45:
 				var n := rng.randi_range(2, 6)
 				for i in n:
+					var bp: Vector3 = base + dir * i * 0.8
+					fine.pool(Vector3(bp.x, 0.18 if ed.kind != CityMap.Kind.ALLEY else 0.05, bp.z), 0.55, 0.75, 1.9, atan2(right.x, right.z) * side)
 					Props.parked_bike(fine, base + dir * i * 0.8 + Vector3.UP * (0.16 if ed.kind != CityMap.Kind.ALLEY else 0.03), atan2(right.x, right.z) * side, rng)
 				t2 += n * 0.8
 			elif roll < 0.6:
+				fine.pool(Vector3(base.x, 0.178, base.z), 1.6, 0.5)
 				Props.tea_stall(fine, base + Vector3.UP * 0.16, rng)
 				if ed.kind != CityMap.Kind.ALLEY:
 					stalls[_stall_k].append({"pos": base, "road": a + dir * t2 + right * side * (w - 1.6)})
 			elif roll < 0.7:
+				fine.pool(Vector3(base.x, 0.178, base.z), 0.8, 0.6)
 				Props.vendor(fine, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
 			elif roll < 0.8:
+				fine.pool(Vector3(base.x, 0.178, base.z), 0.8, 0.65)
 				Props.tet_plant(fine, base + Vector3.UP * 0.16, rng)
 			elif roll < 0.86 and dist in ["phoco", "dongda"]:
 				Props.flower_bike(fine, base + Vector3.UP * 0.16, atan2(dir.x, dir.z), rng)
