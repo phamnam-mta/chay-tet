@@ -17,7 +17,7 @@ func _ready() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 120.0
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 1.7
 	add_child(sun)
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://shaders/sky.gdshader")
@@ -73,7 +73,7 @@ var _sky_ms := -9999
 func apply_gfx() -> void:
 	sun.shadow_enabled = Gfx.q("shadow") > 0
 	sun.directional_shadow_max_distance = maxf(40.0, Gfx.q("shadow_dist"))
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if Gfx.level >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if Gfx.level >= 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	env.glow_enabled = Gfx.q("glow")
 	rain.amount = 350 if Gfx.level == 0 else (900 if Gfx.level == 1 else 1600)
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -122,7 +122,7 @@ func update_time(minutes: float, day: int) -> void:
 	sun.rotation = Vector3(-max(0.12, elev) * 1.25, az + PI * 0.25, 0)
 	var warm = 1.0 - clamp(elev * 2.0, 0.0, 1.0)
 	sun.light_color = Color(1.0, 0.93, 0.82).lerp(Color(1.0, 0.62, 0.34), warm)
-	sun.light_energy = lerp(1.75, 0.0, night) * (0.35 if drizzle_today else 1.0) * (0.5 if Gfx.q("shadow") == 0 else 1.0)      # không có bóng đổ thì nắng dịu lại, khỏi cháy
+	sun.light_energy = lerp(1.75, 0.0, night) * (0.35 if drizzle_today else 1.0)
 	sun.shadow_enabled = night < 0.8 and Gfx.q("shadow") > 0
 	# bầu trời: ngày xanh dịu kiểu Hà Nội tháng Chạp, hoàng hôn hồng cam, đêm xanh thẫm
 	var dz := drizzle_today

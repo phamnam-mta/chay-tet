@@ -7,12 +7,12 @@ signal changed
 
 const CFG := "user://settings.cfg"
 const NAMES := ["Nhẹ nhất (máy không card)", "Vừa", "Cao", "Đẹp nhất (cần card rời)"]
-## scale: độ nét tối đa; view: bán kính dựng phố; shadow: cỡ ảnh bóng (0 là tắt); lamps: số đèn đường chiếu sáng thật
+## near/fine: tới đâu thì đồ nhỏ vẽ đủ nét / còn vẽ. scale: độ nét tối đa; view: bán kính dựng phố; shadow: cỡ ảnh bóng (0 là tắt); lamps: số đèn đường chiếu sáng thật
 const L := [
-	{"scale": 0.75, "min_scale": 0.45, "msaa": 0, "shadow": 0, "shadow_dist": 0.0, "view": 300.0, "fog": 0.62, "fine": 65.0, "glow": false, "crowd": 0.6, "lamps": 0, "far": 420.0},
-	{"scale": 1.0, "min_scale": 0.55, "msaa": 1, "shadow": 2048, "shadow_dist": 120.0, "view": 470.0, "fog": 1.0, "fine": 150.0, "glow": true, "crowd": 1.0, "lamps": 0, "far": 900.0},
-	{"scale": 1.0, "min_scale": 0.7, "msaa": 2, "shadow": 4096, "shadow_dist": 160.0, "view": 520.0, "fog": 1.1, "fine": 220.0, "glow": true, "crowd": 1.25, "lamps": 6, "far": 1000.0},
-	{"scale": 1.0, "min_scale": 0.7, "msaa": 2, "shadow": 4096, "shadow_dist": 180.0, "view": 560.0, "fog": 1.15, "fine": 260.0, "glow": true, "crowd": 1.4, "lamps": 16, "far": 1100.0},
+	{"scale": 0.75, "min_scale": 0.45, "msaa": 0, "shadow": 0, "shadow_dist": 0.0, "view": 300.0, "fog": 0.62, "fine": 80.0, "near": 40.0, "glow": false, "crowd": 0.6, "lamps": 0, "far": 420.0},
+	{"scale": 1.0, "min_scale": 0.55, "msaa": 1, "shadow": 2048, "shadow_dist": 48.0, "view": 470.0, "fog": 1.0, "fine": 150.0, "near": 65.0, "glow": true, "crowd": 1.0, "lamps": 0, "far": 900.0},
+	{"scale": 1.0, "min_scale": 0.7, "msaa": 2, "shadow": 4096, "shadow_dist": 80.0, "view": 520.0, "fog": 1.1, "fine": 220.0, "near": 100.0, "glow": true, "crowd": 1.25, "lamps": 6, "far": 1000.0},
+	{"scale": 1.0, "min_scale": 0.7, "msaa": 2, "shadow": 4096, "shadow_dist": 100.0, "view": 560.0, "fog": 1.15, "fine": 260.0, "near": 130.0, "glow": true, "crowd": 1.4, "lamps": 16, "far": 1100.0},
 ]
 const FPS_LOW := 38.0       # dưới mức này thì hạ độ nét
 const FPS_OK := 56.0        # trên mức này thì nâng lại
@@ -170,7 +170,7 @@ func apply_view() -> void:
 	vp.scaling_3d_scale = _scale
 	if q("shadow") > 0:
 		RenderingServer.directional_shadow_atlas_set_size(q("shadow"), true)
-		RenderingServer.directional_soft_shadow_filter_set_quality([0, 1, 2, 4][level] as RenderingServer.ShadowQuality)
+		RenderingServer.directional_soft_shadow_filter_set_quality([0, 2, 3, 4][level] as RenderingServer.ShadowQuality)
 
 func scale_pct() -> int:
 	return int(round(_scale * 100.0))

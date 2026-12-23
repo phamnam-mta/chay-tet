@@ -74,7 +74,9 @@ func _step() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = city.mat_city
+		mm.mesh.surface_set_material(0, city.mat_city)
+		if mm.mesh.get_surface_count() > 1:
+			mm.mesh.surface_set_material(1, city.mat_leaf)
 		mmi.visibility_range_end = Gfx.q("fine")
 		mmi.add_to_group("fine")
 		if Gfx.level < 2:

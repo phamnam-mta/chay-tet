@@ -56,5 +56,40 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(out + "/%d%d_%s.jpg" % [part, i, q[0]], 0.92)
 		print("[ảnh] ", q, " lệnh vẽ ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tam giác ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+		if "--bong" in OS.get_cmdline_user_args():      # xuất bản đồ bóng nhà để soi
+			m.city.shade._march.get_texture().get_image().save_png(out + "/bong%d%d.png" % [part, i])
+			m.city.shade._high.get_texture().get_image().save_png(out + "/cao%d%d.png" % [part, i])
+			print("[bóng] tâm ", m.city.shade._at, " xe ", m.bike.position, " nắng ", m.sky.sun.basis.z, " số lần tính ", m.city.shade.updates, " hướng xe ", d)
+		if "--budget" in OS.get_cmdline_user_args(): await budget()
 		i += 1
 	get_tree().quit()
+
+func _prims() -> int:
+	for k in 3: await RenderingServer.frame_post_draw
+	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+
+func budget() -> void:
+	## Mỗi loại tốn bao nhiêu tam giác: tắt từng loại rồi trừ ra. Dòng cuối là phần của lượt vẽ bóng.
+	get_tree().paused = true
+	var all: int = await _prims()
+	var groups := {}
+	for c in m.city.chunks.values():
+		for k in c.get_child_count():
+			var ch: Node = c.get_child(k)
+			var g := "ô %s" % (ch.get_meta("loai", "?") if ch is GeometryInstance3D else ch.get_class() + str(ch.name).rstrip("0123456789"))
+			if not groups.has(g): groups[g] = []
+			groups[g].append(c.get_child(k))
+	for n in m.city.get_children() + m.get_children():
+		if n is Node3D and not n.name.begins_with("Chunk_") and n != m.city and n.visible: groups["%s %s" % [n.name, n.get_script().resource_path.get_file() if n.get_script() else ""]] = [n]
+	for g in groups:
+		var on: Array = groups[g].filter(func(n): return n.visible)
+		for n in on: n.visible = false
+		var d: int = all - await _prims()
+		for n in on: n.visible = true
+		if d > 4000: print("[tốn] ", g, ": ", d)
+	for l in m.find_children("*", "DirectionalLight3D", true, false):
+		if l.shadow_enabled:
+			l.shadow_enabled = false
+			print("[tốn] lượt bóng: ", all - await _prims(), " / ", all)
+			l.shadow_enabled = true
+	get_tree().paused = false

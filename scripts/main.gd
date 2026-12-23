@@ -1035,6 +1035,9 @@ func _apply_gfx() -> void:
 	Gfx.refill()
 	city.load_r = Gfx.q("view")
 	cam.far = Gfx.q("far")
+	city.shade.resize()
+	for n in get_tree().get_nodes_in_group("tam"):
+		CityBuilder.set_range(n, n.get_meta("loai"))
 	for n in get_tree().get_nodes_in_group("fine"):
 		n.visibility_range_end = Gfx.q("fine")
 	sky.apply_gfx()
@@ -1044,6 +1047,7 @@ func _apply_time() -> void:
 	sky.weather(Game.s.day, Game.s.phase if playing and not Game.s.get("free", false) else "")
 	sky.update_time(Game.s.clock, Game.s.day)
 	city.set_night(sky.night, sky.wet)
+	city.shade.tick(bike.position, sky.sun.basis.z)
 	bike.set_night(sky.night)
 	waypoint.set_night(sky.night)
 	street.set_night(sky.night)

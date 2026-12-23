@@ -86,3 +86,11 @@ g_air={
 "type": "vec4",
 "value": Vector4(0, 20, 0.6, 0)
 }
+g_shade={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_shade_map={
+"type": "sampler2D",
+"value": ""
+}

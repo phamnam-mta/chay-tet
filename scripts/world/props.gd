@@ -11,9 +11,27 @@ const SKIN := [Color("#e0b48f"), Color("#d39f78"), Color("#c68b63"), Color("#e8c
 static func parked_bike(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenerator) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	var col: Color = BIKE_COLS[rng.randi() % BIKE_COLS.size()]
-	kit.add_arrays(_parked(col), Transform3D(b, p))
+	if kit.mid:
+		kit.mid.add_arrays(_parked_low(col), Transform3D(b, p))
+	kit.low("near").add_arrays(_parked(col), Transform3D(b, p))
 
 static var _parked_cache := {}
+static var _low_cache := {}
+
+static func _parked_low(col: Color) -> ArrayMesh:
+	## Xe máy nhìn từ xa: chừng sáu chục mặt.
+	if not _low_cache.has(col):
+		var k := MeshKit.new()
+		var t := Transform3D(Basis(Vector3(0, 0, 1), 0.09), Vector3.ZERO)
+		var dk := Color("#1b1b1d")
+		for z in [0.6, -0.56]:
+			k.limb(t, Vector3(-0.04, 0.25, z), Vector3(0.04, 0.25, z), 0.25, 0.25, dk, 7)
+		k.box(t * Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 0.55, -0.4)), Vector3(0.22, 0.26, 0.8), col)
+		k.box(t * Transform3D(Basis(), Vector3(0, 0.74, -0.33)), Vector3(0.2, 0.09, 0.72), Color("#26211f"))
+		k.box(t * Transform3D(Basis(Vector3.RIGHT, -0.3), Vector3(0, 0.66, 0.42)), Vector3(0.24, 0.6, 0.09), col)
+		k.box(t * Transform3D(Basis(), Vector3(0, 0.98, 0.42)), Vector3(0.54, 0.06, 0.08), dk)
+		_low_cache[col] = k.to_mesh()
+	return _low_cache[col]
 
 static func _parked(col: Color) -> ArrayMesh:
 	## Xe máy dựng vỉa hè: rất nhiều nên giữ ít mặt.
@@ -58,14 +76,21 @@ static func person(kit: MeshKit, p: Vector3, yaw: float, rng: RandomNumberGenera
 			o.step = step
 		elif sitting:
 			o.pose = "stool"
-		var k := MeshKit.new()
-		k.detail = 0.8 if Gfx.level > 0 else 0.5
-		Figure.add(k, Transform3D(), o)
-		_person_cache[key] = k.to_mesh()
+		var pair := []
+		for dt in [0.8 if Gfx.level > 0 else 0.5, 0.3]:
+			var k := MeshKit.new()
+			k.detail = dt
+			o.q = 6 if dt > 0.4 else 3
+			Figure.add(k, Transform3D(), o)
+			pair.append(k.to_mesh())
+		_person_cache[key] = pair
 	if sitting:
 		p.y -= 0.06
 		yaw += PI      # chỗ gọi cũ đặt người ngồi quay lưng lại
-	kit.add_arrays(_person_cache[key], Transform3D(Basis(Vector3.UP, yaw), p))
+	var xf := Transform3D(Basis(Vector3.UP, yaw), p)
+	if kit.mid:
+		kit.mid.add_arrays(_person_cache[key][1], xf)
+	kit.low("near").add_arrays(_person_cache[key][0], xf)
 
 static func tea_stall(kit: MeshKit, p: Vector3, rng: RandomNumberGenerator) -> void:
 	var stool := Color("#d6342b") if rng.randf() < 0.6 else Color("#2c7bd6")

@@ -10,6 +10,11 @@ var c := PackedColorArray()
 var uv := PackedVector2Array()
 var tag := 0.0            # loại bề mặt cho city.gdshader (0.2 tường, 0.4 kính, 0.5 cửa hàng…)
 var dark: MeshKit = null    # lớp bóng mềm đi kèm (shade.gdshader), null thì bỏ qua
+var solid: MeshKit = null   # phần có đổ bóng thật (ban công, mái hiên, cột); null thì gộp luôn vào đây
+var near: MeshKit = null    # chỉ vẽ khi ở gần: song sắt, xe và người đủ chi tiết
+var mid: MeshKit = null     # bản đơn giản thay cho near khi ở xa hơn
+var leaf: MeshKit = null    # tán lá dán ảnh (la.gdshader)
+var foot = null             # mảng chân nhà cho ShadeMap: khối lớn đứng trên đất tự ghi vào đây
 var detail := 1.0        # nhỏ hơn 1: ít mặt hơn, cho xe cộ đông
 
 func clear() -> void:
@@ -45,6 +50,8 @@ func box(xf: Transform3D, size: Vector3, col: Color, glow: float = 0.0, top: boo
 		quad(p[7], p[6], p[2], p[3], col_top if col_top.a > 0.0 else col, glow)
 	if bottom:
 		quad(p[0], p[1], p[5], p[4], col, glow)
+	if foot != null and p[0].y < 1.5 and p[3].y > 3.5 and p[0].distance_to(p[1]) > 2.5 and p[0].distance_to(p[4]) > 2.5:
+		foot.append([PackedVector2Array([Vector2(p[0].x, p[0].z), Vector2(p[1].x, p[1].z), Vector2(p[5].x, p[5].z), Vector2(p[4].x, p[4].z)]), p[3].y])
 
 func boxp(center: Vector3, size: Vector3, col: Color, yaw: float = 0.0, glow: float = 0.0) -> void:
 	box(Transform3D(Basis(Vector3.UP, yaw), center), size, col, glow)
@@ -86,11 +93,38 @@ func blob(center: Vector3, r: float, col: Color, glow: float = 0.0) -> void:
 	var fine := r > 0.2
 	sq(Transform3D(Basis(), center), Vector3(r, r, r), 1.0, col, 9 if fine else 6, 6 if fine else 4, glow)
 
+static var _lanterns := {}
+
+func lantern(p: Vector3, r: float, col: Color) -> void:
+	## Đèn lồng vải: thân bẹt có múi, hai nắp vàng, tua rủ.
+	var key := col.to_html() + str(detail)
+	if not _lanterns.has(key):
+		var k := MeshKit.new()
+		var seg := 16 if detail >= 1.0 else 10
+		var pr := [[-0.78, 0.42], [-0.6, 0.78], [-0.25, 1.0], [0.25, 1.0], [0.6, 0.78], [0.78, 0.42]]
+		for j in pr.size() - 1:
+			for i in seg:
+				var q := []
+				for w in [[j, i], [j, i + 1], [j + 1, i + 1], [j + 1, i]]:
+					var an: float = TAU * w[1] / seg
+					var rr: float = pr[w[0]][1] * (1.0 if int(w[1]) % 2 == 0 else 0.93)
+					var o := Vector3(cos(an), 0, sin(an))
+					q.append([o * rr + Vector3.UP * pr[w[0]][0], (o + Vector3.UP * pr[w[0]][0]).normalized()])
+				var sh := col.darkened(0.14) if i % 2 == 0 else col
+				k._smooth(q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1], sh, 0.9)
+				k._smooth(q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1], sh, 0.9)
+		var gold := Color("#d9a63a")
+		k.cylinder(Vector3(0, 0.76, 0), 0.42, 0.14, gold, 8)
+		k.cylinder(Vector3(0, -0.92, 0), 0.4, 0.16, gold, 8)
+		k.cylinder(Vector3(0, -1.75, 0), 0.09, 0.85, Color("#c3202a"), 4)
+		_lanterns[key] = k.to_mesh()
+	add_arrays(_lanterns[key], Transform3D(Basis(Vector3.UP, p.x * 3.0).scaled(Vector3.ONE * r), p))
+
 static var _trees: Array = []
 static var _trees_detail := -1.0
 
 func tree(p: Vector3, h: float, r: float, rng: RandomNumberGenerator) -> void:
-	## Cây vỉa hè: thân cong, cành, năm sáu tán lá. Sáu mẫu dựng sẵn rồi chép.
+	## Cây vỉa hè: thân cong có chạc, tán là những tấm ảnh chùm lá quay ra ngoài. Sáu mẫu dựng sẵn rồi chép.
 	if _trees.is_empty() or _trees_detail != detail:
 		_trees.clear()
 		_trees_detail = detail
@@ -98,40 +132,48 @@ func tree(p: Vector3, h: float, r: float, rng: RandomNumberGenerator) -> void:
 			var g := RandomNumberGenerator.new()
 			g.seed = 31 + i
 			var k := MeshKit.new()
+			var lf := MeshKit.new()
 			k.detail = detail
-			var bark := Color("#6a5443")
+			var bark := Color("#7d6a57")
 			var t := Transform3D()
-			var bend := Vector3(g.randf_range(-0.05, 0.05), 0.55, g.randf_range(-0.05, 0.05))
-			k.limb(t, Vector3.ZERO, bend, 0.03, 0.022, bark, 7)
-			k.limb(t, bend, Vector3(bend.x * 0.5, 0.92, bend.z * 0.5), 0.022, 0.014, bark, 6)
-			var leaf := Color("#48733a").lerp(Color("#6d9642"), g.randf())
-			k.tag = 0.9
+			var bend := Vector3(g.randf_range(-0.05, 0.05), 0.5, g.randf_range(-0.05, 0.05))
+			k.limb(t, Vector3(0, -0.01, 0), Vector3(bend.x * 0.15, 0.08, bend.z * 0.15), 0.036, 0.025, bark, 8)
+			k.limb(t, Vector3(bend.x * 0.15, 0.08, bend.z * 0.15), bend, 0.025, 0.019, bark, 7)
+			k.limb(t, bend, Vector3(bend.x * 0.5, 0.92, bend.z * 0.5), 0.019, 0.010, bark, 6)
+			var tint := Color("#5f7f45").lerp(Color("#84994e"), g.randf())
 			var hubs: Array = []
-			for j in 7:
-				var a := TAU * j / 6.0 + g.randf_range(-0.3, 0.3)
-				var o := Vector3(cos(a) * 0.23, g.randf_range(0.76, 0.96), sin(a) * 0.23) if j < 6 else Vector3(0, 1.05, 0)
-				if j < 5:
-					k.tag = 0.0
-					k.limb(t, bend, o * 0.93, 0.014, 0.006, bark, 5)
-				hubs.append([o, Vector3(g.randf_range(0.15, 0.21), g.randf_range(0.11, 0.15), g.randf_range(0.15, 0.21))])
-			k.tag = 0.9
-			for q in hubs:       # lõi tán tối, để không nhìn xuyên
-				k.sq(Transform3D(Basis(Vector3.UP, g.randf() * 3.0), q[0]), q[1] * 0.80, 1.0, Color(leaf.darkened(0.25), 0.42), 7, 5)
-			for j in int(380 * detail):   # từng chùm lá nhỏ quanh lõi, quay ra ngoài
-				var q: Array = hubs[g.randi() % hubs.size()]
-				var d := Vector3(g.randfn(), g.randfn() + 0.25, g.randfn()).normalized()
-				var pp: Vector3 = q[0] + d * q[1] * g.randf_range(0.82, 1.12)
-				var face := (d + Vector3(g.randf_range(-0.6, 0.6), g.randf_range(-0.2, 0.7), g.randf_range(-0.6, 0.6))).normalized()
-				var ax := face.cross(Vector3(g.randfn(), g.randfn(), g.randfn())).normalized()
-				var ay := face.cross(ax)
-				var sz := g.randf_range(0.032, 0.054) / sqrt(detail)
-				var nn := (d + (pp - Vector3(0, 0.85, 0)).normalized() * 0.8).normalized()
-				var occ := clampf(0.62 + d.y * 0.3 + (pp.y - 0.8) * 0.5, 0.35, 1.0)
-				var lc := Color(leaf.lerp(Color("#8fae4a"), g.randf() * 0.45).lightened(g.randf_range(-0.12, 0.08)), occ)
-				k._smooth(pp - ax * sz * 0.6, pp + ay * sz, pp + ax * sz * 0.6, nn, nn, nn, lc, 0.0)
-				k._smooth(pp - ax * sz * 0.6, pp - ay * sz, pp + ax * sz * 0.6, nn, nn, nn, lc, 0.0)
-			_trees.append(k.to_mesh())
-	add_arrays(_trees[rng.randi() % 6], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(r, h, r)), p))
+			for j in 9:
+				var a := TAU * j / 6.0 + g.randf_range(-0.35, 0.35)
+				var o := Vector3(cos(a) * 0.23, g.randf_range(0.72, 0.94), sin(a) * 0.23) if j < 6 else Vector3(cos(a * 2.0) * 0.1, g.randf_range(0.95, 1.08), sin(a * 2.0) * 0.1)
+				if j < 6:
+					k.limb(t, bend.lerp(Vector3(0, 0.8, 0), g.randf() * 0.4), o * Vector3(0.95, 0.97, 0.95), 0.011, 0.004, bark, 5)
+				hubs.append([o, Vector3(g.randf_range(0.14, 0.2), g.randf_range(0.09, 0.13), g.randf_range(0.14, 0.2))])
+			for j in int(150 * detail):
+				var q: Array = hubs[j % hubs.size()]
+				var d := Vector3(g.randfn(), g.randfn() + 0.2, g.randfn()).normalized()
+				lf.card(q[0] + d * q[1] * g.randf_range(0.45, 1.0), d, g.randf_range(0.085, 0.125) / sqrt(detail), h, r, tint, q[0].y, g)
+			_trees.append([k.to_mesh(), lf.to_mesh()])
+	var w: Array = _trees[rng.randi() % 6]
+	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(r, h, r)), p)
+	add_arrays(w[0], xf)
+	low("leaf").add_arrays(w[1], xf)
+
+func card(pp: Vector3, d: Vector3, sz: float, h: float, r: float, tint: Color, mid_y: float, g: RandomNumberGenerator) -> void:
+	## Một tấm ảnh chùm lá; pháp tuyến hướng ra ngoài tán để cả tán ăn nắng như một khối tròn.
+	var face := (d + Vector3(g.randf_range(-0.8, 0.8), g.randf_range(-0.3, 0.6), g.randf_range(-0.8, 0.8))).normalized()
+	var ax := face.cross(Vector3(g.randfn(), g.randfn(), g.randfn())).normalized()
+	var ay := face.cross(ax)
+	var nn := (d + (pp - Vector3(0, mid_y - 0.12, 0)).normalized() * 0.7).normalized()
+	var occ := clampf(0.66 + d.y * 0.32 + (pp.y - mid_y) * 1.2, 0.28, 1.0)
+	var lc := Color(tint.lerp(Color("#a3ac58"), g.randf() * 0.4).lightened(g.randf_range(-0.1, 0.08)), occ)
+	var sq := Vector3(1.0, r / h, 1.0)      # bù phần kéo giãn theo chiều cao cây
+	var u := Vector2(g.randi() % 2, g.randi() % 2) * 0.5
+	var q := [pp - (ax + ay) * sz * sq, pp + (ax - ay) * sz * sq, pp + (ax + ay) * sz * sq, pp + (ay - ax) * sz * sq]
+	for i in [0, 1, 2, 0, 2, 3]:
+		v.append(q[i])
+		n.append(nn)
+		c.append(lc)
+		uv.append(u + [Vector2(0.01, 0.01), Vector2(0.49, 0.01), Vector2(0.49, 0.49), Vector2(0.01, 0.49)][i])
 
 func wire(a: Vector3, b: Vector3, sag: float, col: Color, thick: float = 0.04, seg: int = 5) -> void:
 	## Dây điện võng giữa hai cột.
@@ -157,6 +199,11 @@ func packed() -> Array:
 	st.create_from_arrays(arr)
 	st.index()
 	return st.commit_to_arrays()
+
+func low(part: String) -> MeshKit:
+	## Bộ phận theo khoảng cách, thiếu thì trả về chính nó.
+	var k: MeshKit = get(part)
+	return k if k else self
 
 func to_mesh(existing: ArrayMesh = null) -> ArrayMesh:
 	var m := existing if existing else ArrayMesh.new()
@@ -350,8 +397,8 @@ func wheel(xf: Transform3D, o: Vector3, r: float, w: float, col: Color, seg: int
 			_smooth(xf * (q + d0 * r), xf * (q + d1 * r * 0.62), xf * (q + d0 * r * 0.62), nx, nx, nx, col, 0.0)
 			_smooth(xf * q, xf * (q + d0 * r * 0.62), xf * (q + d1 * r * 0.62), nx, nx, nx, hub, 0.0)
 
-func add_arrays(m: ArrayMesh, xf: Transform3D = Transform3D()) -> void:
-	var a := m.surface_get_arrays(0)
+func add_arrays(m: ArrayMesh, xf: Transform3D = Transform3D(), surf: int = 0) -> void:
+	var a := m.surface_get_arrays(surf)
 	v.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
 	n.append_array(Transform3D(xf.basis, Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
 	c.append_array(a[Mesh.ARRAY_COLOR])

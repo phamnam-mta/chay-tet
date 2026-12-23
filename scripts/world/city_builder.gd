@@ -11,6 +11,8 @@ var mat_city: ShaderMaterial
 var mat_road: ShaderMaterial
 var mat_sign: ShaderMaterial
 var mat_shade: ShaderMaterial
+var mat_leaf: ShaderMaterial
+var shade: ShadeMap      # bóng nhà tính sẵn cho cả khu
 var mat_water: StandardMaterial3D
 var mat_lake: StandardMaterial3D
 
@@ -43,6 +45,8 @@ const PALETTE := {
 
 func setup(m: CityMap) -> void:
 	map = m
+	shade = ShadeMap.new()
+	add_child(shade)
 	_make_materials()
 	_reserve_landmarks()
 	_index_frontages()
@@ -60,14 +64,20 @@ func _make_materials() -> void:
 	mat_city = ShaderMaterial.new()
 	mat_city.shader = Gfx.shader("res://shaders/city.gdshader")
 	mat_city.set_shader_parameter("wall_tex", load("res://assets/textures/nha_vua.jpg"))
+	mat_city.set_shader_parameter("has_tex", 1.0)
+	mat_city.set_shader_parameter("tuong_tex", load("res://assets/pho/tuong.jpg"))
+	mat_city.set_shader_parameter("via_tex", load("res://assets/pho/via.jpg"))
 	mat_road = ShaderMaterial.new()
 	mat_road.shader = Gfx.shader("res://shaders/road.gdshader")
-	mat_road.set_shader_parameter("asphalt", load("res://assets/textures/asphalt_01_diff_1k.jpg"))
+	mat_road.set_shader_parameter("asphalt", load("res://assets/pho/nhua.jpg"))
 	mat_sign = ShaderMaterial.new()
 	mat_sign.shader = load("res://shaders/sign.gdshader")
 	mat_shade = ShaderMaterial.new()
 	mat_shade.shader = load("res://shaders/shade.gdshader")
 	mat_shade.render_priority = -1
+	mat_leaf = ShaderMaterial.new()
+	mat_leaf.shader = Gfx.shader("res://shaders/la.gdshader")
+	mat_leaf.set_shader_parameter("leaf_tex", load("res://assets/pho/la.png"))
 	mat_water = StandardMaterial3D.new()
 	mat_water.albedo_color = Color("#8a6a4a")
 	mat_water.roughness = 0.18
@@ -86,6 +96,7 @@ func set_night(f: float, wet: float) -> void:
 	mat_road.set_shader_parameter("night", f)
 	mat_road.set_shader_parameter("wet", wet)
 	mat_sign.set_shader_parameter("night", f)
+	mat_leaf.set_shader_parameter("night", f)
 
 # ------------------------------------------------------------------ chuẩn bị
 const LM_SIZE := {"busstation": Vector2(90, 70), "station": Vector2(100, 34), "market": Vector2(70, 50),
@@ -509,6 +520,7 @@ func update_stream(focus: Vector3) -> void:
 			chunks[k].queue_free()
 			chunks.erase(k)
 			stalls.erase(k)
+			shade.drop(k)
 
 func pending_count() -> int:
 	return queue.size()
@@ -578,25 +590,27 @@ func _build_chunk(k: Vector2i) -> void:
 func _start_chunk(k: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(k)
-	var job := {"k": k, "kit": MeshKit.new(), "fine": MeshKit.new(), "signs": MeshKit.new(), "dark": MeshKit.new(), "rng": rng, "steps": []}
-	job.kit.dark = job.dark
-	job.fine.dark = job.dark
-	if Gfx.level == 0:
-		job.kit.detail = 0.6
-		job.fine.detail = 0.55
+	var job := {"k": k, "kit": MeshKit.new(), "solid": MeshKit.new(), "leaf": MeshKit.new(), "cells": {}, "foot": [], "signs": MeshKit.new(), "dark": MeshKit.new(), "rng": rng, "steps": []}
+	for w in ["kit", "solid"]:
+		job[w].dark = job.dark
+		job[w].leaf = job.leaf
+		if Gfx.level == 0:
+			job[w].detail = 0.6
+	job.kit.solid = job.solid
+	job.kit.foot = job.foot
 	var st: Array = job.steps
 	stalls[k] = []
 	for e in sides_by_chunk.get(k, []):
 		for side in [-1.0, 1.0]:
 			var pos := {"at": -1.0}
-			st.append(func(): return _build_frontage(job.kit, job.signs, e, side, rng, job.fine, pos))
+			st.append(func(): return _build_frontage(job, e, side, rng, pos))
 		for side in [-1.0, 1.0]:
 			st.append(func():
 				_stall_k = k
-				_build_street_props(job.kit, e, rng, side, job.fine)
+				_build_street_props(job, e, rng, side)
 				return true)
 		st.append(func():
-			_build_lanterns(job.kit, e)
+			_build_lanterns(job.solid, e)
 			return true)
 	st.append(func():
 		_build_block_fill(job.kit, k, rng)
@@ -607,37 +621,62 @@ func _start_chunk(k: Vector2i) -> Dictionary:
 			return true)
 	job.root = Node3D.new()
 	job.root.name = "Chunk_%d_%d" % [k.x, k.y]
-	for w in [["kit", mat_city], ["fine", mat_city], ["signs", mat_sign], ["dark", mat_shade]]:
-		var pack := {"task": -1, "arr": []}
-		st.append(func():
-			var part: MeshKit = job[w[0]]
-			if not part.is_empty():
-				# gộp đỉnh trùng ở luồng phụ: còn chừng một phần ba, máy yếu nhẹ hẳn (web không có luồng phụ)
-				if not OS.has_feature("web"):
-					if pack.task < 0:
-						pack.task = WorkerThreadPool.add_task(func(): pack.arr = part.packed())
-						return false
-					if not WorkerThreadPool.is_task_completed(pack.task):
-						return false
-					WorkerThreadPool.wait_for_task_completion(pack.task)
-				var mi := MeshInstance3D.new()
-				if pack.arr.is_empty():
-					mi.mesh = part.to_mesh()
-				else:
-					var am := ArrayMesh.new()
-					am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pack.arr)
-					mi.mesh = am
-				mi.material_override = w[1]
-				if w[0] == "dark":
-					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				if w[0] in ["fine", "dark"]:         # xe dựng, người ngồi, song sắt: xa thì khỏi vẽ
-					mi.visibility_range_end = Gfx.q("fine")
-					mi.add_to_group("fine")
-				elif w[0] == "signs":
-					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				job.root.add_child(mi)
-			return true)
+	st.append(func():      # đến đây mới biết ô này có mấy đoạn, đoạn nào có gì
+		var parts := [["kit", job.kit, mat_city], ["solid", job.solid, mat_city], ["leaf", job.leaf, mat_leaf], ["signs", job.signs, mat_sign], ["dark", job.dark, mat_shade]]
+		for c in job.cells.values():
+			parts.append_array([["fine", c, mat_city], ["near", c.near, mat_city], ["mid", c.mid, mat_city]])
+		for w in parts:
+			if not w[1].is_empty():
+				st.append(_pack_step(job, w[0], w[1], w[2]))
+		return true)
 	return job
+
+func _cell(job: Dictionary, e: int, t: float) -> MeshKit:
+	## Mỗi con phố chia đôi: đồ nhỏ của từng nửa hiện và ẩn riêng theo khoảng cách.
+	var key := e * 2 + (1 if t > 0.5 else 0)
+	if not job.cells.has(key):
+		var f := MeshKit.new()
+		f.near = MeshKit.new()
+		f.mid = MeshKit.new()
+		for k: MeshKit in [f, f.near, f.mid]:
+			k.dark = job.dark
+			k.leaf = job.leaf
+			k.detail = 0.55 if Gfx.level == 0 else 1.0
+		job.cells[key] = f
+	return job.cells[key]
+
+func _pack_step(job: Dictionary, kind: String, part: MeshKit, mat: Material) -> Callable:
+	var pack := {"task": -1, "arr": []}
+	return func():
+		# gộp đỉnh trùng ở luồng phụ: còn chừng một phần ba, máy yếu nhẹ hẳn (web không có luồng phụ)
+		if not OS.has_feature("web"):
+			if pack.task < 0:
+				pack.task = WorkerThreadPool.add_task(func(): pack.arr = part.packed())
+				return false
+			if not WorkerThreadPool.is_task_completed(pack.task):
+				return false
+			WorkerThreadPool.wait_for_task_completion(pack.task)
+		var mi := MeshInstance3D.new()
+		if pack.arr.is_empty():
+			mi.mesh = part.to_mesh()
+		else:
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pack.arr)
+			mi.mesh = am
+		mi.material_override = mat
+		mi.set_meta("loai", kind)
+		if kind in ["kit", "signs", "dark", "mid"]:      # bóng của khối nhà do ShadeMap lo
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if kind in ["fine", "near", "mid", "dark"]:
+			mi.add_to_group("tam")
+			set_range(mi, kind)
+		job.root.add_child(mi)
+		return true
+
+static func set_range(mi: GeometryInstance3D, kind: String) -> void:
+	## Xe dựng, người ngồi, song sắt: gần thì đủ nét, xa hơn thì bản đơn giản, xa nữa khỏi vẽ.
+	mi.visibility_range_begin = Gfx.q("near") if kind == "mid" else 0.0
+	mi.visibility_range_end = Gfx.q("near") if kind == "near" else Gfx.q("fine")
 
 func _step_chunk(job: Dictionary) -> bool:
 	## Làm một bước; trả về true khi ô đã xong và đã hiện ra.
@@ -650,6 +689,7 @@ func _step_chunk(job: Dictionary) -> bool:
 		return true
 	add_child(job.root)
 	chunks[job.k] = job.root
+	shade.add(job.k, job.foot)
 	stats.chunks_built += 1
 	chunk_built.emit(job.k)
 	job.steps = []
@@ -668,7 +708,7 @@ func _footprint_ok(xf: Transform3D, w: float, depth: float) -> bool:
 				return false
 	return true
 
-func _build_frontage(kit: MeshKit, signs: MeshKit, e: int, side: float, rng: RandomNumberGenerator, fine: MeshKit, state: Dictionary) -> bool:
+func _build_frontage(job: Dictionary, e: int, side: float, rng: RandomNumberGenerator, state: Dictionary) -> bool:
 	## Mỗi lần gọi dựng ba căn; trả về true khi hết dãy.
 	var ed: Dictionary = map.edges[e]
 	var a: Vector3 = map.nodes[ed.a]
@@ -704,7 +744,7 @@ func _build_frontage(kit: MeshKit, signs: MeshKit, e: int, side: float, rng: Ran
 		var xf := Transform3D(basis, center)
 		var depth := rng.randf_range(11.0, 17.0)
 		if _footprint_ok(xf, w, depth):
-			Houses.build(kit, signs, xf, w, depth, dist, rng, ed.kind, PALETTE.get(dist, PALETTE.dongda), fine)
+			Houses.build(job.kit, job.signs, xf, w, depth, dist, rng, ed.kind, PALETTE.get(dist, PALETTE.dongda), _cell(job, e, pos / len))
 		pos += w + (0.0 if rng.randf() < 0.85 else rng.randf_range(0.5, 2.0))
 	return true
 
@@ -739,7 +779,8 @@ func _build_block_fill(kit: MeshKit, k: Vector2i, rng: RandomNumberGenerator) ->
 			kit.cylinder(p + Vector3(2, h, 1), 0.7, 1.6, Color("#c9ccd0"), 6)
 
 # ------------------------------------------------------------------ đồ vật dọc phố
-func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side: float, fine: MeshKit) -> void:
+func _build_street_props(job: Dictionary, e: int, rng: RandomNumberGenerator, side: float) -> void:
+	var kit: MeshKit = job.solid
 	var ed: Dictionary = map.edges[e]
 	var a: Vector3 = map.nodes[ed.a]
 	var b: Vector3 = map.nodes[ed.b]
@@ -767,7 +808,7 @@ func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side:
 		if prev != Vector3.INF:
 			for wi in 5:
 				var off = Vector3.UP * (h - 1.2 - wi * 0.35) + right * side * (wi - 2) * 0.12
-				fine.wire(prev + off, p + off, 0.4 + wi * 0.12, Color("#1d1d1d"), 0.025, 4)
+				_cell(job, e, s / len).wire(prev + off, p + off, 0.4 + wi * 0.12, Color("#2e2d2d"), 0.018, 4)
 		prev = p
 		# đèn đường trên đường chính
 		if (ed.kind == CityMap.Kind.MAIN and rng.randf() < 0.5) or (ed.kind == CityMap.Kind.STREET and CityMap.hash01(int(p.x), int(p.z), 7) < 0.6):
@@ -792,6 +833,7 @@ func _build_street_props(kit: MeshKit, e: int, rng: RandomNumberGenerator, side:
 		while t2 < stop - 2.0:
 			var base: Vector3 = a + dir * t2 + right * side * (w + sw * 0.6 if ed.kind != CityMap.Kind.ALLEY else w - 0.6)
 			var roll := rng.randf()
+			var fine := _cell(job, e, t2 / len)
 			if roll < 0.45:
 				var n := rng.randi_range(2, 6)
 				for i in n:
@@ -836,5 +878,5 @@ func _build_lanterns(kit: MeshKit, e: int) -> void:
 				var tt := (i + 0.5) / 6.0
 				var q := p0.lerp(p1, tt) - Vector3.UP * (0.8 * 4.0 * tt * (1.0 - tt) + 0.35)
 				var lc := Color("#e0262b") if i % 2 == 0 else Color("#f2b41c")
-				kit.blob(q, 0.32, lc, 0.9)
+				kit.lantern(q, 0.3, lc)
 			t3 += 9.0

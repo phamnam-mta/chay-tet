@@ -43,6 +43,7 @@ static func _kit(st: Stage, mesh: Mesh, p: Vector3, yaw: float = 0.0, par: Node3
 	mi.mesh = mesh
 	var m := ShaderMaterial.new()
 	m.shader = Gfx.shader("res://shaders/city.gdshader")
+	m.set_shader_parameter("in_street", 0.0)
 	m.set_shader_parameter("wall_tex_amount", 0.0)
 	mi.material_override = m
 	mi.position = p
@@ -96,6 +97,7 @@ static func _row(st: Stage, z: float, yaw: float, night: bool) -> void:
 		var m: ShaderMaterial = (city.mat_sign if i == 2 else city.mat_city).duplicate()
 		m.set_shader_parameter("night", 1.0 if night else 0.3)
 		m.set_shader_parameter("wet", 0.0)
+		m.set_shader_parameter("in_street", 0.0)
 		mi.material_override = m
 		mi.layers = Stage.L
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

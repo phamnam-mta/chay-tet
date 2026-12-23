@@ -1,14 +1,15 @@
 shader_type spatial;
 // Mặt đường: nhựa đường theo tọa độ thế giới, vạch kẻ theo UV
 // (UV.x: -1..1 ngang mặt đường, UV.y: mét dọc đường). COLOR.r = loại đường.
-render_mode diffuse_lambert, specular_schlick_ggx, ambient_light_disabled;
+render_mode ambient_light_disabled;
 #include "res://shaders/air.gdshaderinc"
 
-uniform sampler2D asphalt : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D asphalt : filter_linear_mipmap_anisotropic, repeat_enable;      // nhua.jpg: RG độ nghiêng, B sáng tối
 uniform float night = 0.0;
 uniform float wet = 0.0;
 
 varying vec3 wpos;
+varying float v_sun;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
 float hash(vec2 p) {
@@ -24,8 +25,9 @@ float vnoise(vec2 p) {
 }
 
 void fragment() {
-	vec3 a = texture(asphalt, wpos.xz * 0.12).rgb;
-	vec3 base = mix(vec3(0.20, 0.20, 0.21), a * 0.95, 0.75);
+	vec3 rel = texture(asphalt, wpos.xz * 0.25).rgb;
+	float gr = clamp(rel.b * 2.0, 0.0, 1.8);
+	vec3 base = vec3(0.215, 0.209, 0.205) * gr;
 	float kind = COLOR.r; // 0 chính, 0.33 phố, 0.66 ngõ, 1 cầu
 	float side = abs(UV.x);
 	float line = 0.0;
@@ -37,8 +39,9 @@ void fragment() {
 		line = max(line, 1.0 - smoothstep(0.012, 0.02, abs(side - 0.9)));
 	}
 	vec3 lc = kind < 0.15 ? vec3(0.95, 0.8, 0.25) : vec3(0.92);
-	if (kind > 0.5 && kind < 0.8) { base = mix(base, vec3(0.42, 0.40, 0.38), 0.6); }
-	vec3 col = mix(base, lc, line * 0.85);
+	if (kind > 0.5 && kind < 0.8) { base = mix(base, vec3(0.30, 0.285, 0.265) * gr, 0.6); }
+	// sơn vạch mòn theo mặt đá
+	vec3 col = mix(base, lc * 0.72, line * smoothstep(0.25, 0.75, gr * 0.55 + vnoise(wpos.xz * 2.3) * 0.5) * 0.9);
 	float rough = mix(0.92, 0.3, wet);
 #ifndef LITE
 	// vũng nước đọng: chỗ trũng ướt trước, mặt nhẵn như gương
@@ -48,14 +51,13 @@ void fragment() {
 	rough = mix(rough, 0.04, pud);
 	// vệt vá, vết bánh xe
 	col *= 0.86 + 0.22 * vnoise(vec2(wpos.x * 0.22, wpos.z * 0.22) + 3.0);
-	#ifdef PLUS
-	float d = length(VERTEX);
-	float bh = texture(asphalt, wpos.xz * 0.35).g * 0.012 * (1.0 - pud) * clamp(1.0 - d / 45.0, 0.0, 1.0);
-	vec3 dx = dFdx(VERTEX); vec3 dy = dFdy(VERTEX);
-	vec3 r1 = cross(dy, NORMAL); vec3 r2 = cross(NORMAL, dx);
-	float det = dot(dx, r1);
-	NORMAL = normalize(abs(det) * NORMAL - sign(det) * (dFdx(bh) * r1 + dFdy(bh) * r2) + NORMAL * 1e-6);
-	#endif
+	// vệt bánh xe miết bóng, mép đường đọng cát bụi, dầu nhỏ giữa làn
+	float lane = abs(side - 0.45);
+	col *= 1.0 - 0.10 * smoothstep(0.22, 0.05, abs(lane - 0.14)) * (0.6 + 0.6 * vnoise(vec2(UV.y * 0.08, side * 3.0)));
+	float dust = smoothstep(0.80, 1.0, side) * step(side, 1.01) * (0.4 + 0.9 * vnoise(wpos.xz * 1.6));
+	col = mix(col, vec3(0.23, 0.2, 0.165) * gr, dust * 0.55 * (1.0 - wet));
+	vec2 nt = (rel.rg * 2.0 - 1.0) * (1.0 - pud) * clamp(1.0 - length(VERTEX) / 70.0, 0.0, 1.0);
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(nt.x, 1.0, -nt.y)), 0.0)).xyz);
 #endif
 	ALBEDO = col;
 	// ban đêm: ánh đèn đường vàng nhẹ để mặt đường không đen kịt
@@ -77,9 +79,22 @@ void fragment() {
 	EMISSION += mirror * fr * mix(wet * 0.18, 0.75, pud);
 	#endif
 #endif
-	EMISSION += col * air_light(vec3(0.0, 1.0, 0.0), 2.0);
+	vec2 hs = house_shade(wpos, vec3(0.0), wpos.y < 0.5);
+	v_sun = hs.x;
+	EMISSION += col * air_light(vec3(0.0, 1.0, 0.0), hs.y);
 	FOG = air_fog(wpos, CAMERA_POSITION_WORLD);
 	ROUGHNESS = rough;
 	METALLIC = 0.0;
 	SPECULAR = mix(0.3, 0.8, wet);
+}
+
+void light() {
+	float att = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0);
+	float nl = max(dot(NORMAL, LIGHT), 0.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR * att * nl / PI;
+	vec3 h = normalize(VIEW + LIGHT);
+	float a = max(ROUGHNESS * ROUGHNESS, 0.02);
+	float nh = max(dot(NORMAL, h), 0.0);
+	float k = nh * nh * (a * a - 1.0) + 1.0;
+	SPECULAR_LIGHT += LIGHT_COLOR * att * nl * SPECULAR_AMOUNT * min(a * a / (PI * k * k), 12.0) * 0.08;
 }
