@@ -887,6 +887,33 @@ func gfx_row() -> Control:
 		gr.add_child(fb)
 	return gr
 
+var race = null            # đua xe và luật đường của chế độ tự do (chỉ bản Rust có)
+
+func _free_rows(v: Container) -> void:
+	var a := UIKit.hbox(12)
+	a.add_child(_row_name("Đường phố"))
+	for i in 3:
+		a.add_child(UIKit.button(["Vắng", "Vừa", "Đông"][i] + ("  ✓" if race.road == i else ""), func():
+			race.set_road(i)
+			show_pause(), 18))
+	v.add_child(a)
+	var b := UIKit.hbox(12)
+	b.add_child(_row_name("Luật đường"))
+	for on in [true, false]:
+		b.add_child(UIKit.button(("Thoải mái" if on else "Như thật") + ("  ✓" if race.easy == on else ""), func():
+			race.set_easy(on)
+			show_pause(), 18))
+	v.add_child(b)
+	v.add_child(UIKit.label("Thoải mái: đèn chỉ nháy vàng, không công an, không phạt, ít hao xăng.", 16, UIKit.MUTED))
+	if race.racing():
+		v.add_child(UIKit.button("Bỏ cuộc đua", func():
+			race.stop("Đã bỏ cuộc đua")
+			close(), 20))
+	else:
+		v.add_child(UIKit.button("Đua xe, tự vẽ đường đua (K)", func():
+			close()
+			race.show_menu(), 20))
+
 func show_pause() -> void:
 	current = "pause"
 	var v := _sheet("Tạm dừng", 820)
@@ -900,6 +927,8 @@ func show_pause() -> void:
 				hour_requested.emit(h[1])
 				close(), 18))
 		v.add_child(hr)
+		if race:
+			_free_rows(v)
 		v.add_child(UIKit.button("Về màn hình chính", func(): quit_requested.emit(), 20))
 	var vol := HSlider.new()
 	vol.min_value = -30

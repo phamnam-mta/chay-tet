@@ -15,13 +15,13 @@ pub enum Ev { Bump(f32), Scrape(f32), Crash(f32), Hit(usize, f32), Dodge(usize),
 pub struct Bike {
     pub pos: Vec3, pub yaw: f32, pub v: f32, pub steer: f32, pub lean: f32, pub y: f32, pub vy: f32,
     pub pitch: f32, pub pv: f32, pub wh_t: f32, pub wh_d: f32, pub roll: f32, pub thr: f32, pub dip: f32,
-    pub fuel: f32, pub dry: bool, pub down: f32, pub slide: Vec3, pub spin: f32, pub thrown: Vec3, pub step: f32, pub rider: bool, pub load: f32,
+    pub thrift: f32, pub fuel: f32, pub dry: bool, pub down: f32, pub slide: Vec3, pub spin: f32, pub thrown: Vec3, pub step: f32, pub rider: bool, pub load: f32,
     warned: bool, cd: f32, pub skid: f32, pub ev: Vec<Ev>, pub odo: f32,
     /// do kịch bản đặt: xe hỏng thì yếu, mệt thì chao tay, sát khách thì tự hãm, vừa va chạm thì đứng lại
     pub weak: f32, pub wobble: f32, pub near: bool, pub hold: bool,
 }
 impl Bike {
-    pub fn new(pos: Vec3, yaw: f32) -> Bike { Bike { pos, yaw, v: 0.0, steer: 0.0, lean: 0.0, y: 0.0, vy: 0.0, pitch: 0.0, pv: 0.0, wh_t: 0.0, wh_d: 0.0, roll: 0.0, thr: 0.0, dip: 0.0, fuel: 2.6, dry: false, down: 0.0, slide: Vec3::ZERO, spin: 0.0, thrown: Vec3::ZERO, step: 0.0, rider: true, load: 0.0, warned: false, cd: 0.0, skid: 0.0, ev: vec![], odo: 0.0, weak: 1.0, wobble: 0.0, near: false, hold: false } }
+    pub fn new(pos: Vec3, yaw: f32) -> Bike { Bike { pos, yaw, v: 0.0, steer: 0.0, lean: 0.0, y: 0.0, vy: 0.0, pitch: 0.0, pv: 0.0, wh_t: 0.0, wh_d: 0.0, roll: 0.0, thr: 0.0, dip: 0.0, thrift: 1.0, fuel: 2.6, dry: false, down: 0.0, slide: Vec3::ZERO, spin: 0.0, thrown: Vec3::ZERO, step: 0.0, rider: true, load: 0.0, warned: false, cd: 0.0, skid: 0.0, ev: vec![], odo: 0.0, weak: 1.0, wobble: 0.0, near: false, hold: false } }
     pub fn fwd(&self) -> Vec3 { vec3(self.yaw.sin(), 0.0, self.yaw.cos()) }
     pub fn fall(&mut self, hard: f32) {
         if self.down > 0.0 { return; }
@@ -68,7 +68,7 @@ impl Bike {
             } else if self.v < 0.0 { self.v = (self.v + 4.0 * dt).min(0.0); }
         }
         // xăng: ga càng sâu càng hao
-        if !self.dry { let use_ = (0.00016 + self.thr * self.v.abs() * 0.000040 * if i.boost { 2.3 } else { 1.0 } + self.v.abs() * 0.000018) * dt * 9.0; self.fuel = (self.fuel - use_).max(0.0);
+        if !self.dry { let use_ = (0.00016 + self.thr * self.v.abs() * 0.000040 * if i.boost { 2.3 } else { 1.0 } + self.v.abs() * 0.000018) * dt * 9.0 * self.thrift; self.fuel = (self.fuel - use_).max(0.0);
             if self.fuel == 0.0 { self.ev.push(Ev::Dry); } else if self.fuel < 0.6 && !self.warned { self.warned = true; self.ev.push(Ev::LowFuel); } if self.fuel > 1.0 { self.warned = false; } }
         // lái: xe càng nhanh càng đằm
         let t = i.steer * if wheel_up { 0.45 } else { 1.0 };
@@ -117,16 +117,16 @@ impl Bike {
 }
 
 // ------------------------------------------------------------------ đèn giao thông
-/// 0 đỏ, 1 vàng, 2 xanh cho hướng đi `d`. Chu kỳ 34 giây: xanh 14, vàng 3, đỏ 17.
-fn phase(n: usize, d: Vec3, t: f32) -> f32 { (t + n as f32 * 5.3 + if d.x.abs() > d.z.abs() { 0.0 } else { 17.0 }).rem_euclid(34.0) }
-pub fn signal(n: usize, d: Vec3, t: f32) -> u8 { let q = phase(n, d, t); if q < 14.0 { 2 } else if q < 17.0 { 1 } else { 0 } }
-pub fn signal_left(n: usize, d: Vec3, t: f32) -> i32 { let q = phase(n, d, t); (if q < 14.0 { 14.0 - q } else if q < 17.0 { 17.0 - q } else { 34.0 - q }).ceil() as i32 }
+/// 0 đỏ, 1 vàng, 2 xanh cho hướng đi `d`. Chu kỳ 26 giây: xanh 11, vàng 2, đỏ 13.
+fn phase(n: usize, d: Vec3, t: f32) -> f32 { (t + n as f32 * 5.3 + if d.x.abs() > d.z.abs() { 0.0 } else { 13.0 }).rem_euclid(26.0) }
+pub fn signal(n: usize, d: Vec3, t: f32) -> u8 { let q = phase(n, d, t); if q < 11.0 { 2 } else if q < 13.0 { 1 } else { 0 } }
+pub fn signal_left(n: usize, d: Vec3, t: f32) -> i32 { let q = phase(n, d, t); (if q < 11.0 { 11.0 - q } else if q < 13.0 { 13.0 - q } else { 26.0 - q }).ceil() as i32 }
 
 pub struct Car { pub id: usize, pub jam: bool, pub kind: usize, pub car: bool, pub e: usize, pub from: usize, pub s: f32, pub lat: f32, pub v: f32, pub vmax: f32, pub pos: Vec3, pub yaw: f32, pub lean: f32, pub tint: Vec3, turn: Option<([Vec3; 3], f32, f32, usize, usize, f32)>, pub stun: f32, pub roll: f32, seed: f32, pub brake: bool }
 pub struct Ped { pub id: usize, pub fell: f32, pub cd: f32, pub kind: usize, pub e: usize, pub side: f32, pub lat: f32, pub s: f32, pub dir: f32, pub v: f32, pub step: f32, pub pos: Vec3, pub yaw: f32, pub jump: f32, pub off: f32 }
-pub struct Life { pub cars: Vec<Car>, pub peds: Vec<Ped>, pub t: f32, rng: Rng, pub want: (usize, usize), next: usize, pub jam: Option<(usize, usize)> }
+pub struct Life { pub cars: Vec<Car>, pub peds: Vec<Ped>, pub t: f32, rng: Rng, pub want: (usize, usize), next: usize, pub jam: Option<(usize, usize)>, pub flash: bool }
 impl Life {
-    pub fn new() -> Life { Life { cars: vec![], peds: vec![], t: 0.0, rng: Rng::new(4242), want: (46, 34), next: 0, jam: None } }
+    pub fn new() -> Life { Life { cars: vec![], peds: vec![], t: 0.0, rng: Rng::new(4242), want: (46, 34), next: 0, jam: None, flash: false } }
     fn lat_for(r: &mut Rng, k: usize, car: bool, one: bool) -> f32 { let h = WIDTH[k] * 0.5; if car { if one { r.r(-h * 0.3, h * 0.4) } else { h * 0.45 } } else if one { r.r(-h + 1.2, h - 1.1) } else { r.r(h * 0.30, h - 0.9) } }
     fn put(&mut self, m: &Map, c: Vec3, rmin: f32, rmax: f32) {
         let r = &mut self.rng;
@@ -211,7 +211,7 @@ impl Life {
             let d = if a.from == e.a { e.dir } else { -e.dir };
             let stop = e.len - m.node_r(to) * 1.25 - 4.0;
             let gap = stop - a.s;
-            if m.lights.contains(&to) && gap > -1.0 && gap < 40.0 { let g = signal(to, d, self.t); if g == 0 || g == 1 && gap > a.v * 1.0 { want = want.min((gap * 0.8).max(0.0)); if gap < 0.5 { want = 0.0; } } }
+            if !self.flash && m.lights.contains(&to) && gap > -1.0 && gap < 40.0 { let g = signal(to, d, self.t); if g == 0 || g == 1 && gap > a.v * 1.0 { want = want.min((gap * 0.8).max(0.0)); if gap < 0.5 { want = 0.0; } } }
             else if gap < 14.0 { want = want.min(6.0); }
             a.brake = want < a.v - 0.5;
             a.v += (want - a.v).clamp(-9.0 * dt, 2.6 * dt);

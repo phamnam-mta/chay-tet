@@ -121,6 +121,10 @@ func _process(delta: float) -> void:
 	if clock_running and not paused:
 		advance(delta * GAME_MIN_PER_SEC)
 
+func relaxed() -> bool:
+	## Chạy tự do với luật thoải mái: không phạt, không bảng va chạm.
+	return s.get("free", false) and s.get("easy", false)
+
 func rush_factor() -> float:
 	## 1.0 bình thường, đến ~2.2 giờ cao điểm; càng gần Tết càng đông.
 	var m := int(s.clock) % (24 * 60)

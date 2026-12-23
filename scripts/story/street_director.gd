@@ -80,10 +80,12 @@ func _kind(v: int) -> void:
 
 # ------------------------------------------------------------------ va chạm
 func _can_stop_story() -> bool:
-	return enabled and _pending.is_empty() and _crash_cd <= 0.0 and m.playing and not m.screens.is_open() \
+	return enabled and not Game.relaxed() and _pending.is_empty() and _crash_cd <= 0.0 and m.playing and not m.screens.is_open() \
 		and not m.hud.choices_open() and not m.hud.chat_open() and not m._chat_active
 
 func _damage(rel: float) -> void:
+	if Game.relaxed():
+		return
 	var before: float = Game.s.get("bike_hp", 100.0)
 	Game.s.bike_hp = clamp(before - rel * 1.6, 62.0 if Game.s.get("free", false) else 5.0, 100.0)
 	for lim in [60.0, 30.0]:
@@ -326,6 +328,9 @@ func _offend(kind: String, what: String) -> bool:
 	return false
 
 func _rules(delta: float) -> void:
+	if Game.relaxed():
+		m.traffic.wrong_lane = false
+		return
 	var b: Bike = m.bike
 	var ne: Dictionary = m.map.nearest_edge(b.position)
 	m.traffic.wrong_lane = false

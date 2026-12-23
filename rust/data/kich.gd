@@ -5924,9 +5924,11 @@ func _kind(v: int) -> void:
 	if m.director.ride.has("stats") and m.director.state in ["riding", "detour"]:
 		m.director.ride.stats.kind += v
 func _can_stop_story() -> bool:
-	return enabled and _pending.is_empty() and _crash_cd <= 0.0 and m.playing and not m.screens.is_open() \
+	return enabled and not Game.relaxed() and _pending.is_empty() and _crash_cd <= 0.0 and m.playing and not m.screens.is_open() \
 		and not m.hud.choices_open() and not m.hud.chat_open() and not m._chat_active
 func _damage(rel: float) -> void:
+	if Game.relaxed():
+		return
 	var before: float = Game.s.get("bike_hp", 100.0)
 	Game.s.bike_hp = clamp(before - rel * 1.6, 62.0 if Game.s.get("free", false) else 5.0, 100.0)
 	for lim in [60.0, 30.0]:
@@ -6142,6 +6144,9 @@ func _offend(kind: String, what: String) -> bool:
 		Sfx.play("ding", -6.0)
 	return false
 func _rules(delta: float) -> void:
+	if Game.relaxed():
+		m.traffic.wrong_lane = false
+		return
 	var b: Bike = m.bike
 	var ne: Dictionary = m.map.nearest_edge(b.position)
 	m.traffic.wrong_lane = false
@@ -6828,6 +6833,8 @@ func advance(minutes: float) -> void:
 func _process(delta: float) -> void:
 	if clock_running and not paused:
 		advance(delta * GAME_MIN_PER_SEC)
+func relaxed() -> bool:
+	return s.get("free", false) and s.get("easy", false)
 func rush_factor() -> float:
 	var m := int(s.clock) % (24 * 60)
 	var h := m / 60.0
@@ -9721,6 +9728,31 @@ func gfx_row() -> Control:
 		fb.toggled.connect(func(on): Gfx.set_fullscreen(on))
 		gr.add_child(fb)
 	return gr
+var race = null            # đua xe và luật đường của chế độ tự do (chỉ bản Rust có)
+func _free_rows(v: Container) -> void:
+	var a := UIKit.hbox(12)
+	a.add_child(_row_name("Đường phố"))
+	for i in 3:
+		a.add_child(UIKit.button(["Vắng", "Vừa", "Đông"][i] + ("  ✓" if race.road == i else ""), func():
+			race.set_road(i)
+			show_pause(), 18))
+	v.add_child(a)
+	var b := UIKit.hbox(12)
+	b.add_child(_row_name("Luật đường"))
+	for on in [true, false]:
+		b.add_child(UIKit.button(("Thoải mái" if on else "Như thật") + ("  ✓" if race.easy == on else ""), func():
+			race.set_easy(on)
+			show_pause(), 18))
+	v.add_child(b)
+	v.add_child(UIKit.label("Thoải mái: đèn chỉ nháy vàng, không công an, không phạt, ít hao xăng.", 16, UIKit.MUTED))
+	if race.racing():
+		v.add_child(UIKit.button("Bỏ cuộc đua", func():
+			race.stop("Đã bỏ cuộc đua")
+			close(), 20))
+	else:
+		v.add_child(UIKit.button("Đua xe, tự vẽ đường đua (K)", func():
+			close()
+			race.show_menu(), 20))
 func show_pause() -> void:
 	current = "pause"
 	var v := _sheet("Tạm dừng", 820)
@@ -9734,6 +9766,8 @@ func show_pause() -> void:
 				hour_requested.emit(h[1])
 				close(), 18))
 		v.add_child(hr)
+		if race:
+			_free_rows(v)
 		v.add_child(UIKit.button("Về màn hình chính", func(): quit_requested.emit(), 20))
 	var vol := HSlider.new()
 	vol.min_value = -30
@@ -10753,6 +10787,7 @@ var route: PackedVector3Array = []   # các điểm tuyến (tâm đường)
 var route_nodes: Array = []
 var remaining := 0.0
 var _seg := 0
+var tail: Array = []                  # đường đua: các điểm đi tiếp sau mốc đang tới
 var _off_t := 0.0
 var _ribbon: MeshInstance3D
 var _ribbon_t := 0.0
@@ -10833,6 +10868,8 @@ func _set_route(best: Array, from: Vector3, to: Vector3, t0: int) -> void:
 	for n in best:
 		route.append(map.nodes[n])
 	route.append(to)
+	for p in tail:
+		route.append(p)
 	_seg = 0
 	remaining = 0.0
 	for i in route.size() - 1:
@@ -11046,6 +11083,8 @@ func place_for_phase(day: int, phase: String) -> void:
 		if is_instance_valid(p.mesh):
 			p.mesh.queue_free()
 	posts.clear()
+	if Game.relaxed():
+		return
 	var n := 1
 	if phase == "toi":
 		n = 3
@@ -11093,6 +11132,11 @@ func _build(pos: Vector3, dir: Vector3) -> MeshInstance3D:
 	mi.material_override = city.mat_city
 	add_child(mi)
 	return mi
+func clear_posts() -> void:
+	for p in posts:
+		if is_instance_valid(p.mesh):
+			p.mesh.queue_free()
+	posts.clear()
 func _near_post() -> Dictionary:
 	for p in posts:
 		var d: Vector3 = bike.position - p.pos
@@ -11102,7 +11146,7 @@ func _near_post() -> Dictionary:
 func near_post() -> bool:
 	return not _near_post().is_empty()
 func pull(reason: String) -> bool:
-	if _cool > 0.0 or not near_post():
+	if Game.relaxed() or _cool > 0.0 or not near_post():
 		return false
 	_cool = 60.0
 	pulled_over.emit(reason, FINES[reason], [Narr.FIXED.stop, "“" + ContentStreet.POLICE_OPEN[reason] + "”"])

@@ -11,6 +11,8 @@ use std::rc::Rc;
 pub enum Cmd { Place(Vec3, f32), Shake(f32), Snap, CamMode, Stun(usize, f32, bool), Knock(usize), Jam(usize, usize), JamEnd, HonkPeople, Gfx(i64), GfxPin, Full(bool), Quit, OpenUrl(String), Ribbon(Vec<Vec3>), Play { id: i64, path: String, db: f32, pitch: f32 }, Stop(i64), Vol(i64, f32), Bus(f32) }
 /// những thứ kịch bản hỏi và phần vẽ, phần xe cập nhật mỗi khung hình
 pub struct Shared {
+    /// phố đông cỡ nào (1 là thường), đèn chỉ nháy vàng, chạy tự do thoải mái; các tay đua: chỗ, hướng, nghiêng, kiểu xe
+    pub crowd: f32, pub flash: bool, pub easy: bool, pub racers: Vec<(Vec3, f32, f32, usize)>,
     pub cmds: Vec<Cmd>, pub map: std::sync::Arc<Map>, pub args: Vec<String>, pub t0: f64, pub t: f32, pub braking: bool, pub ready: f32, pub load: HashMap<usize, usize>, pub honk: (String, Vec3), pub files: HashMap<String, String>, pub mem: bool,
     pub bus: f32, pub next: i64, pub real: f32, pub scale: i64, pub full: bool, pub clip: String, pub cam: Option<(Mat4, Vec2)>, pub web: bool, pub now: f64, pub len: Rc<HashMap<String, f32>>,
 }
@@ -42,7 +44,7 @@ impl Host for Bridge {
             "unproject" => { if let Some((m, z)) = s.cam { let p = m * a[1].v3().extend(1.0); vec2((p.x / p.w * 0.5 + 0.5) * z.x, (0.5 - p.y / p.w * 0.5) * z.y).into() } else { V::V2(Vec2::ZERO) } } "behind" => V::B(s.cam.is_none_or(|(m, _)| (m * a[1].v3().extend(1.0)).w <= 0.05)),
             // xe, phố
             "bike_place" => { s.cmds.push(Cmd::Place(a[0].v3(), f(1))); V::Nil } "braking" => V::B(s.braking), "shake" => { s.cmds.push(Cmd::Shake(f(0))); V::Nil } "cam_snap" => { s.cmds.push(Cmd::Snap); V::Nil } "cam_mode" => { s.cmds.push(Cmd::CamMode); V::Nil }
-            "light" => { let n = a[0].int() as usize; if !s.map.lights.contains(&n) { V::s("none") } else { V::s(["red", "yellow", "green"][crate::sim::signal(n, a[1].v3(), s.t) as usize]) } } "light_left" => V::I(crate::sim::signal_left(a[0].int() as usize, a[1].v3(), s.t) as i64),
+            "light" => { let n = a[0].int() as usize; if s.flash || !s.map.lights.contains(&n) { V::s("none") } else { V::s(["red", "yellow", "green"][crate::sim::signal(n, a[1].v3(), s.t) as usize]) } } "light_left" => V::I(crate::sim::signal_left(a[0].int() as usize, a[1].v3(), s.t) as i64),
             "honk" => V::arr(vec![V::s(&s.honk.0), s.honk.1.into()]), "honk_people" => { s.cmds.push(Cmd::HonkPeople); V::Nil } "stun" => { s.cmds.push(Cmd::Stun(a[0].int() as usize, f(1), a[2].truth())); V::Nil } "knock" => { s.cmds.push(Cmd::Knock(a[0].int() as usize)); V::Nil }
             "edge_load" => V::I(s.load.get(&(a[0].int() as usize)).copied().unwrap_or(0) as i64), "jam" => { s.cmds.push(Cmd::Jam(a[0].int() as usize, a[1].int() as usize)); V::Nil } "jam_end" => { s.cmds.push(Cmd::JamEnd); V::Nil }
             "node_r" => V::F(s.map.node_r(a[0].int() as usize) as f64 * 1.25), "night" => V::F(crate::gfx::env(f(0)).night as f64), "city_ready" => V::F(s.ready as f64), "ribbon" => { s.cmds.push(Cmd::Ribbon(a[0].list().iter().map(|v| v.v3()).collect())); V::Nil }
@@ -51,6 +53,7 @@ impl Host for Bridge {
                 let g = |i: usize| a[i].list().iter().map(|v| v.v2()).collect::<Vec<Vec2>>(); let (mut p, q) = (g(0), g(1)); let area: f32 = (0..q.len()).map(|i| q[i].perp_dot(q[(i + 1) % q.len()])).sum();
                 for i in 0..q.len() { let (u, w) = (q[i], q[(i + 1) % q.len()]); let e = |x: Vec2| (w - u).perp_dot(x - u) * area.signum(); let mut o = vec![]; for k in 0..p.len() { let (x, y) = (p[k], p[(k + 1) % p.len()]); let (s, t) = (e(x), e(y)); if s >= 0.0 { o.push(x); } if (s >= 0.0) != (t >= 0.0) { o.push(x + (y - x) * (s / (s - t))); } } p = o; }
                 V::arr(p.into_iter().map(V::V2).collect()) }
+            "road" => { s.crowd = f(0); s.flash = a[1].truth(); s.easy = a[2].truth(); V::Nil } "racers" => { s.racers = a[0].list().iter().map(|r| { let r = r.list(); (r[0].v3(), r[1].f32(), r[2].f32(), r[3].int() as usize) }).collect(); V::Nil }
             "pumps" => V::arr(s.map.pumps.iter().map(|p| (p.pos + p.out * 5.5).into()).collect()),
             "full" => V::B(s.full), "set_full" => { s.full = a[0].truth(); s.cmds.push(Cmd::Full(s.full)); V::Nil } "gfx" => { s.cmds.push(Cmd::Gfx(a[0].int())); V::Nil } "gfx_pin" => { s.cmds.push(Cmd::GfxPin); V::Nil } "gfx_scale" => V::I(s.scale),
             _ => return Err(format!("chưa có Sys.{n}")),
@@ -64,7 +67,7 @@ fn js(c: &str) -> V { crate::store::js(c).map(|t| V::from_json(&serde_json::from
 #[cfg(not(target_arch = "wasm32"))]
 fn js(_: &str) -> V { V::Nil }
 impl Shared {
-    pub fn new(map: std::sync::Arc<Map>) -> Shared { let now = crate::store::now(); Shared { cmds: vec![], map, args: vec![], t0: now, t: 0.0, braking: false, ready: 1.0, load: HashMap::new(), honk: (String::new(), Vec3::ZERO), files: HashMap::new(), mem: false, bus: 0.0, next: 0, real: 0.016, scale: 100, full: false, clip: String::new(), cam: None, web: cfg!(target_arch = "wasm32"), now, len: Rc::new(crate::am::lengths()) } }
+    pub fn new(map: std::sync::Arc<Map>) -> Shared { let now = crate::store::now(); Shared { crowd: 1.0, flash: false, easy: false, racers: vec![], cmds: vec![], map, args: vec![], t0: now, t: 0.0, braking: false, ready: 1.0, load: HashMap::new(), honk: (String::new(), Vec3::ZERO), files: HashMap::new(), mem: false, bus: 0.0, next: 0, real: 0.016, scale: 100, full: false, clip: String::new(), cam: None, web: cfg!(target_arch = "wasm32"), now, len: Rc::new(crate::am::lengths()) } }
     fn file(&mut self, p: &str) -> Option<String> { if !self.files.contains_key(p) { let t = if self.mem { String::new() } else { crate::store::get(&fname(p)) }; self.files.insert(p.into(), t); } self.files.get(p).filter(|t| !t.is_empty()).cloned() }
 }
 
@@ -75,7 +78,7 @@ impl Kich {
         let mut vm = Vm::new(Rc::new(RefCell::new(Bridge { sh: sh.clone(), rx: HashMap::new() })));
         vm.seed = (sh.borrow().now * 1000.0) as u64 | 1;
         vm.many(include_str!("../kich/goc.gd"))?;
-        for t in [include_str!("../data/kich.gd"), include_str!("../kich/thay.gd")] { vm.many(t)?; }
+        for t in [include_str!("../data/kich.gd"), include_str!("../kich/thay.gd"), include_str!("../kich/dua.gd")] { vm.many(t)?; }
         vm.patch(include_str!("../kich/va.gd"))?;
         vm.load("main", include_str!("../kich/main.gd"))?;
         vm.link()?; vm.kinds();

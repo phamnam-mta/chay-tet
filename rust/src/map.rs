@@ -70,7 +70,7 @@ impl Map {
             river: arr("river").iter().map(|r| vec2(f(&r[0]), f(&r[1]))).collect(), river_w: f(&j["river_w"]),
             lakes: arr("lakes").iter().map(|l| (vec2(f(&l["c"][0]), f(&l["c"][1])), vec2(f(&l["r"][0]), f(&l["r"][1])))).collect(),
             patches: arr("patches").iter().map(|p| (p3(&p[0]), p3(&p[1]), f(&p[2]), f(&p[3]))).collect(),
-            lights: arr("lights").iter().map(|n| n.as_u64().unwrap() as usize).collect(),
+            lights: thin(arr("lights").iter().map(|n| n.as_u64().unwrap() as usize).collect(), &edges),
             signs: arr("signs").iter().map(|n| n.as_str().unwrap().into()).collect(),
             nodes, edges, adj, potholes, covers, grid, bumps, pumps: vec![],
         };
@@ -153,4 +153,11 @@ impl Map {
         vec![]
     }
     pub fn len_of(&self, p: &[usize]) -> f32 { p.windows(2).map(|w| self.nodes[w[0]].distance(self.nodes[w[1]])).sum() }
+}
+
+/// thưa bớt đèn: hai ngã tư kề nhau thì chỉ một nơi có đèn, đi vài khối nhà mới gặp một lần
+fn thin(all: Vec<usize>, edges: &[Edge]) -> Vec<usize> {
+    let mut o: Vec<usize> = vec![];
+    for n in all { if !edges.iter().any(|e| e.a == n && o.contains(&e.b) || e.b == n && o.contains(&e.a)) { o.push(n); } }
+    o
 }

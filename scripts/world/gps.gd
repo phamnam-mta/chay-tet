@@ -16,6 +16,7 @@ var route: PackedVector3Array = []   # các điểm tuyến (tâm đường)
 var route_nodes: Array = []
 var remaining := 0.0
 var _seg := 0
+var tail: Array = []                  # đường đua: các điểm đi tiếp sau mốc đang tới
 var _off_t := 0.0
 var _ribbon: MeshInstance3D
 var _ribbon_t := 0.0
@@ -105,6 +106,8 @@ func _set_route(best: Array, from: Vector3, to: Vector3, t0: int) -> void:
 	for n in best:
 		route.append(map.nodes[n])
 	route.append(to)
+	for p in tail:
+		route.append(p)
 	_seg = 0
 	remaining = 0.0
 	for i in route.size() - 1:

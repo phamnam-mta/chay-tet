@@ -76,7 +76,7 @@ func _process(d: float) -> void:
 extends Node
 signal shout(cat, pos)
 signal jammed(name)
-const LIGHT_CYCLE := 34.0
+const LIGHT_CYCLE := 26.0
 var map = null
 var city = null
 var player = null
@@ -87,7 +87,7 @@ var jam_on := true
 var jam := {}
 var route_hint = null
 var rng := RandomNumberGenerator.new()
-var _jam_cd := 25.0
+var _jam_cd := 90.0
 var _horn := 0.0
 func setup(m, c, p) -> void: map = m; city = c; player = p
 func set_night(_f) -> void: pass
@@ -103,7 +103,7 @@ func tag_of(v: Dictionary) -> String: return v.tag
 func congestion(e: int) -> float:
 	if not jam.is_empty() and jam.e == e: return 1.0
 	var ed: Dictionary = map.edges[e]
-	var base: float = clamp((Game.rush_factor() - 1.0) * 0.45, 0.0, 0.7) if ed.kind == CityMap.Kind.MAIN else 0.0
+	var base: float = clamp((Game.rush_factor() - 1.0) * 0.25, 0.0, 0.35) if ed.kind == CityMap.Kind.MAIN else 0.0
 	return clamp(base + Sys.edge_load(e) / max(1.0, ed.len / 25.0) * 0.6, 0.0, 1.0)
 func _process(d: float) -> void:
 	time += d
@@ -121,8 +121,8 @@ func _process(d: float) -> void:
 	_jam_cd -= d
 	if not jam_on or _jam_cd > 0.0: return
 	var rush: float = Game.rush_factor()
-	_jam_cd = rng.randf_range(45.0, 90.0) / maxf(0.6, rush)
-	if rng.randf() < clampf((rush - 0.7) * 0.75, 0.0, 0.95):
+	_jam_cd = rng.randf_range(170.0, 300.0) / clampf(rush, 0.7, 1.5)
+	if rng.randf() < clampf((rush - 0.9) * 0.45, 0.0, 0.6):
 		var pick := _jam_spot()
 		if not pick.is_empty(): start_jam(pick[0], pick[1])
 func _jam_spot() -> Array:
@@ -146,7 +146,7 @@ func _jam_ok(e: int, from: int) -> bool:
 	var a := map.project(player.position, e)
 	return a.dist > 75.0 and map.nodes[from].distance_to(player.position) < 260.0
 func start_jam(e: int, from: int) -> void:
-	jam = {"e": e, "from": from, "t": rng.randf_range(70.0, 120.0)}
+	jam = {"e": e, "from": from, "t": rng.randf_range(35.0, 60.0)}
 	Sys.jam(e, from)
 	jammed.emit(map.edges[e].name)
 #== StreetLife

@@ -28,6 +28,8 @@ func place_for_phase(day: int, phase: String) -> void:
 		if is_instance_valid(p.mesh):
 			p.mesh.queue_free()
 	posts.clear()
+	if Game.relaxed():
+		return
 	var n := 1
 	if phase == "toi":
 		n = 3
@@ -79,6 +81,12 @@ func _build(pos: Vector3, dir: Vector3) -> MeshInstance3D:
 	add_child(mi)
 	return mi
 
+func clear_posts() -> void:
+	for p in posts:
+		if is_instance_valid(p.mesh):
+			p.mesh.queue_free()
+	posts.clear()
+
 func _near_post() -> Dictionary:
 	for p in posts:
 		var d: Vector3 = bike.position - p.pos
@@ -91,7 +99,7 @@ func near_post() -> bool:
 
 func pull(reason: String) -> bool:
 	## Dừng xe nếu có chốt gần đó nhìn thấy. Trả về true khi bị dừng.
-	if _cool > 0.0 or not near_post():
+	if Game.relaxed() or _cool > 0.0 or not near_post():
 		return false
 	_cool = 60.0
 	pulled_over.emit(reason, FINES[reason], [Narr.FIXED.stop, "“" + ContentStreet.POLICE_OPEN[reason] + "”"])

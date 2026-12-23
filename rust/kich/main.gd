@@ -134,6 +134,10 @@ func _ready() -> void:
 	streets = StreetDirector.new()
 	add_child(streets)
 	streets.setup(self)
+	race = Race.new()
+	add_child(race)
+	race.setup(self)
+	screens.race = race
 	streets.log_on = "--log" in OS.get_cmdline_user_args()
 	_connect()
 	cam.snap()
@@ -172,6 +176,7 @@ func _connect() -> void:
 		cam.shake(0.25 * s)
 		Sfx.play("bump", -8.0))
 	bike.crashed.connect(func(s):
+		race.broke()
 		director.on_crash(s)
 		cam.shake(0.8 * s)
 		Sfx.play("crash", -4.0))
@@ -209,6 +214,7 @@ func _connect() -> void:
 
 func on_wheelie(sec: float, dist: float, best: bool) -> void:
 	if dist < 8.0: return
+	race.wheelie(dist)
 	hud.toast("Bốc đầu %d m, %.1f giây%s" % [roundi(dist), sec, " · kỷ lục mới!" if best and dist > 25.0 else ""])
 	if director.state in ["riding", "detour"]: director.on_crash(0.25)
 	if police.near_post(): police.pull("speed")
@@ -289,6 +295,7 @@ func _on_free() -> void:
 	Game.s.day = 5
 	Game.s.clock = 8 * 60.0
 	Game.s.messages = []
+	Game.s.easy = race.easy
 	_place_at("hoguom")
 	await _load("Hồ Gươm, một sáng cuối năm")
 	loader.done()
@@ -298,7 +305,7 @@ func _on_free() -> void:
 	feed.clear()
 	wild.new_phase()
 	_menu_pause(false)
-	hud.toast("Chạy tự do: đi đâu cũng được. P nhận khách, Esc đổi giờ hoặc thoát")
+	hud.toast("Chạy tự do: đi đâu cũng được. K đua xe, P nhận khách, Esc chỉnh đường phố")
 
 func _free_phase() -> void:
 	## Đồng hồ cứ chạy tiếp qua nửa đêm. Qua buổi thì báo, đổi chốt công an, đổi chuyện ngoài phố.
@@ -321,6 +328,7 @@ func _free_phase() -> void:
 		wild.new_phase()
 
 var _save_t := 8.0
+var race = null
 
 func _on_continue() -> void:
 	if not Game.load_save():
@@ -358,6 +366,8 @@ func _on_continue() -> void:
 
 func _start_playing() -> void:
 	playing = true
+	race.stop()
+	race.apply()
 	_phase_money = Game.s.earned_total
 	_phase_rides = Game.s.rides
 	board.clear()
@@ -389,6 +399,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("phone"):
 		_open_phone()
+	elif Game.s.get("free", false) and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
+		race.show_menu()
 	elif event.is_action_pressed("map"):
 		_toggle_big_map()
 	elif event.is_action_pressed("notebook"):
@@ -420,6 +432,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.toast("Dừng lại rồi mới dựng xe được")
 
 func _open_phone() -> void:
+	if race.racing():
+		hud.toast("Đua xong rồi hẵng nhận khách")
+		return
 	if director.state != "idle":
 		hud.toast("Đang có cuốc: %s" % director.ride.get("name", ""))
 		return
@@ -772,7 +787,7 @@ func _process(delta: float) -> void:
 	streets.tick(delta)
 	if get_tree().paused:
 		return
-	if streets.enabled:
+	if streets.enabled and race.state == "":
 		wild.tick(delta)
 		if get_tree().paused:
 			return
@@ -785,7 +800,7 @@ func _process(delta: float) -> void:
 	if Game.s.clock >= Game.phase_end() and director.state == "idle" and not screens.is_open():
 		_end_phase()
 		return
-	if director.state == "idle":
+	if director.state == "idle" and race.state == "":
 		board.tick(delta)
 
 var _red := {}      # đang qua nút lúc đèn của mình đỏ: {n, dir}, xem rẽ đi đâu rồi mới kết luận
@@ -860,7 +875,7 @@ func _check_road_rules(delta: float) -> void:
 			_last_node = -1
 	var e := bike.current_edge
 	if e >= 0:
-		if map.is_wrong_way(e, bike.forward()) and abs(bike.speed) > 2.0:
+		if not Game.relaxed() and map.is_wrong_way(e, bike.forward()) and abs(bike.speed) > 2.0:
 			director.on_wrong_way(delta)
 			if _wrong_edge != e:
 				_wrong_edge = e
@@ -879,7 +894,7 @@ func _update_status() -> void:
 	var t := ""
 	match director.state:
 		"idle":
-			t = "Đang rảnh · nhấn P để nhận cuốc"
+			t = "Đang đua: %s" % race.tour.get("name", "") if race.racing() else ("K đua xe · P nhận khách" if Game.s.get("free", false) else "Đang rảnh · nhấn P để nhận cuốc")
 			if WildDirector.locked():
 				t = "Tài khoản bị khóa · P xem việc lặt vặt"
 		"to_pickup":

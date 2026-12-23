@@ -33,7 +33,7 @@ impl Loader {
 pub struct Way { pub pos: Vec3, pub col: Vec4, }
 pub struct Game {
     pub g: Gfx, pub map: Arc<Map>, pub w: World, models: Models, pub k: Kich, sh: Rc<RefCell<Shared>>,
-    pub b: Bike, pub mini: Mini, pub life: Life, pub keys: HashSet<KeyCode>, pub hour: f32, pub t: f32, last: f64,
+    pub b: Bike, close: Vec<usize>, pub mini: Mini, pub life: Life, pub keys: HashSet<KeyCode>, pub hour: f32, pub t: f32, last: f64,
     cam: Vec3, cam_yaw: f32, fov: f32, shake: f32, look: f32, pub view: usize, orbit: Vec2, drag: Option<Vec2>, idle: f32,
     pub ways: Vec<Way>, kb: Vec<(V, usize, Affine3A, u8)>, kb_have: Vec<(V, usize, u32)>, stall_n: usize, pub rain: f32, rider: Option<(bool, u32)>, ribbon: Vec<Vec3>, rng: Rng, pub filling: f32, pub at_pump: Option<usize>, pub best: f32, pub debug: bool, pub ms: f32, pub fps: f32, frames: Vec<f32>, keys_env: Vec<(usize, String)>, pub level: usize, auto: bool, slow: f32, pub stop: bool, pub help: f32,
     wheel: f32, shots: Vec<(Vec3, f32, f32, String)>, shot_n: usize, first: bool, parts: Vec<(Vec3, Vec3, f32, f32)>, pub stage: bool, rec: Vec<i16>, pub clock: f64, canh: crate::canh::Canh, pub playing: bool, typed: bool, person: Option<usize>, tick: usize, hint: String, pic: String, clean: bool, film: Option<([f32; 8], f32)>, vid: Vec<(usize, usize, String, Option<std::process::Child>)>,
@@ -65,7 +65,7 @@ impl Game {
         let k = Kich::new(sh.clone()).expect("kịch bản");
         // CT_KEYS="60:Enter 90:KeyP …": bấm phím ở khung hình thứ mấy, để tự thử
         let keys_env = env_("CT_KEYS").unwrap_or_default().split_whitespace().filter_map(|q| { let (a, b) = q.split_once(':')?; Some((a.parse().ok()?, b.to_string())) }).collect();
-        let mut s = Game { g, map, w, models, k, sh, mini: Default::default(), b: Bike::new(Vec3::ZERO, 0.0), life: Life::new(), keys: HashSet::new(), hour: 8.0, t: 0.0, last: miniquad::date::now(), cam: Vec3::Y * 3.0, cam_yaw: 0.0, fov: 62.0, shake: 0.0, look: 0.0, view: 0, orbit: Vec2::ZERO, drag: None, idle: 0.0,
+        let mut s = Game { g, map, w, models, k, sh, mini: Default::default(), close: vec![], b: Bike::new(Vec3::ZERO, 0.0), life: Life::new(), keys: HashSet::new(), hour: 8.0, t: 0.0, last: miniquad::date::now(), cam: Vec3::Y * 3.0, cam_yaw: 0.0, fov: 62.0, shake: 0.0, look: 0.0, view: 0, orbit: Vec2::ZERO, drag: None, idle: 0.0,
             ways: vec![], kb: vec![], kb_have: vec![], stall_n: 0, rain: 0.0, canh: Default::default(), clock: 0.0, rec: vec![], rider: None, ribbon: vec![], rng: Rng::new((miniquad::date::now() * 1000.0) as u64), filling: 0.0, at_pump: None, best: 0.0, debug: false, ms: 16.0, fps: 60.0, frames: vec![], keys_env, level, auto: env_("CT_Q").is_none(), slow: 0.0, stop: false, help: 0.0, wheel: 0.0, shots, shot_n: 0, first: true, parts: vec![], stage: false, playing: false, typed: false, person: None, tick: 0, hint: String::new(), pic: env_("CT_PIC").unwrap_or_default(), clean: false, film: None, vid: env_("CT_VID").unwrap_or_default().split_whitespace().filter_map(|q| { let (r, f) = q.split_once(':')?; let (a, b) = r.split_once('-')?; Some((a.parse().ok()?, b.parse().ok()?, f.to_string(), None)) }).collect() };
         snd::start();
         s.cmds();
@@ -142,7 +142,8 @@ impl Game {
         self.rain = self.k.get("sky.rain_amount").f32();
         self.playing = self.k.get("playing").truth(); self.stop = self.k.tree.at("paused").truth(); let st = self.k.get("stage"); self.stage = !st.at("current").str().is_empty();
         if self.shots.is_empty() { let g = self.k.vm.g("Game"); let c = g.at("s").at("clock").f32(); self.hour = (c / 60.0).rem_euclid(24.0); }
-        self.life.want = if self.hour >= 22.5 || self.hour < 5.5 { (18, 6) } else { (46, 34) };
+        self.life.want = if self.hour >= 22.5 || self.hour < 5.5 { (16, 6) } else { (36, 34) };
+        { let s = self.sh.borrow(); self.life.want.0 = (self.life.want.0 as f32 * s.crowd).round() as usize; self.life.flash = s.flash; self.b.thrift = if s.easy { 0.35 } else { 1.0 }; }
     }
 
     /// những lưới kịch bản dựng để đặt ra phố: [[lưới, chỗ đặt], …]; `who` 0: gắn theo xe
@@ -178,6 +179,10 @@ impl Game {
         for _ in 0..steps { self.b.tick(&self.map, i, &solids, dt / steps as f32); }
         self.w.solids = solids;
         self.life.tick(&self.map, &mut self.b, dt, self.first, horn);
+        // lách sát xe khác lúc chạy nhanh
+        if self.b.v > 11.0 && self.b.down <= 0.0 { let (p, f, r) = (self.b.pos, self.b.fwd(), self.b.fwd().cross(Vec3::Y)); let (v, dz) = (self.b.v, dt * self.b.v + 0.4); let mut hit = None;
+            for a in &self.life.cars { let d = a.pos - p; let z = d.dot(f); let x = d.dot(r).abs(); let rel = v - vec3(a.yaw.sin(), 0.0, a.yaw.cos()).dot(f) * a.v; if z.abs() < dz && x < if a.car { 2.3 } else { 1.7 } && rel > 6.0 && !self.close.contains(&a.id) { hit = Some((a.id, rel)); } }
+            if let Some((i, rel)) = hit { self.close.push(i); if self.close.len() > 12 { self.close.remove(0); } let q = self.k.get("race"); if matches!(q, V::O(_)) { self.k.vm.call(&q, "near", vec![rel.into()]); } } }
         for e in std::mem::take(&mut self.b.ev) {
             match e {
                 Ev::Bump(s) => { self.emit("bumped", vec![s.into()]); }
@@ -367,6 +372,12 @@ impl Game {
         let bk = self.dn(&[KeyCode::S, KeyCode::Down, KeyCode::X]);
         gl.push(Glow { p: tail, r: if bk { 0.42 } else { 0.22 }, c: vec4(1.0, 0.08, 0.04, if bk { 0.9 } else { 0.25 + 0.4 * e.night }) });
         // ---- xe cộ
+        // ---- các tay đua
+        for (p, yaw, lean, k) in &self.sh.borrow().racers { let d = p.distance(cam); if d > 260.0 || !seen(*p, 5.0) { continue; }
+            let x = Affine3A::from_translation(*p) * Affine3A::from_rotation_y(*yaw) * Affine3A::from_rotation_z(*lean);
+            dy.add(id(&format!("may{k}{}", if d > 40.0 { "_xa" } else { "" })), d, Inst::new(&x, Vec3::ONE, 0.0, self.w.light(*p + Vec3::Y)));
+            let f = vec3(yaw.sin(), 0.0, yaw.cos()); gl.push(Glow { p: *p - f * 1.0 + Vec3::Y * 0.95, r: 0.34, c: vec4(1.0, 0.08, 0.04, 0.9) });
+            gl.push(Glow { p: *p + Vec3::Y * 2.35, r: 0.22, c: [vec4(1.0, 0.75, 0.2, 0.9), vec4(0.3, 0.9, 1.0, 0.9), vec4(1.0, 0.4, 0.8, 0.9)][[0, 0, 1, 1, 2, 2][*k % 6]] }); }
         for a in &self.life.cars {
             let d = a.pos.distance(cam); if d > 190.0 || !seen(a.pos, 5.0) { continue; }
             // xe đỗ ngay sau lưng, trùm lên máy quay thì đừng vẽ
@@ -398,7 +409,7 @@ impl Game {
                 if !seen(p, 6.0) { continue; }
                 let yaw = out.x.atan2(out.z);
                 dy.add(id("coc"), 0.0, Inst::new(&at(p, yaw, 1.0), Vec3::ONE, 0.0, self.w.light(p + Vec3::Y)));
-                let g = signal(*n, -out, self.life.t);
+                if self.life.flash && (self.life.t * 1.6).fract() > 0.5 { continue; } let g = if self.life.flash { 1 } else { signal(*n, -out, self.life.t) };
                 let (y, c) = [(4.86, vec3(1.0, 0.10, 0.05)), (4.55, vec3(1.0, 0.68, 0.08)), (4.24, vec3(0.10, 1.0, 0.45))][g as usize];
                 for (h, x) in [(0.0, 1.35f32), (-2.35, 0.0)] { let q = p + r * x + Vec3::Y * (y + h) + out * 0.17; if out.dot(cam - q) > 0.0 { gl.push(Glow { p: q, r: 0.42, c: c.extend(0.85) }); gl.push(Glow { p: q, r: 0.16, c: c.extend(1.0) }); } } } }
         // bụi, khói xả
