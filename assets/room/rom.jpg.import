@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/rom.jpg-542f22c6fbfdc0cf871e16e80d9a393c.ctex
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.88
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
