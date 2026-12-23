@@ -20,3 +20,16 @@ Muốn thêm gói Kenney hoặc Quaternius: tự tải tay từ kenney.nl / quat
 
 ## DejaVuSymbols.ttf
 Bản cắt nhỏ (chỉ mũi tên, sao, ô đánh dấu) của DejaVu Sans. Giấy phép: Bitstream Vera Fonts License + phần đóng góp DejaVu thuộc phạm vi công cộng (https://dejavu-fonts.github.io/License.html). Dùng làm phông dự phòng cho các ký hiệu mà Be Vietnam Pro không có.
+
+## Thư viện Rust (rust/)
+- bytemuck 1.25.2: Zlib OR Apache-2.0 OR MIT
+- cpal 0.17.3: Apache-2.0
+- fontdue 0.9.5: MIT OR Apache-2.0 OR Zlib
+- glam 0.30.10: MIT OR Apache-2.0
+- indexmap 2.15.0: Apache-2.0 OR MIT
+- miniquad 0.4.11: MIT OR Apache-2.0
+- nanomp3 0.2.0: MIT OR Apache-2.0
+- png 0.17.16: MIT OR Apache-2.0
+- regex-lite 0.1.9: MIT OR Apache-2.0
+- serde_json 1.0.157: MIT OR Apache-2.0
+- zune-jpeg 0.5.17: MIT OR Apache-2.0 OR Zlib

@@ -242,6 +242,9 @@ func shader(p: String):
 	return _sh[p]
 #== TetDecor
 extends Node
+#== VatPho
+extends Node3D
+var parts := []
 #== Waypoint
 extends Node3D
 static var last := {}

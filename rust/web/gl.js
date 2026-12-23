@@ -1525,7 +1525,7 @@ function add_missing_functions_stabs(obj) {
 }
 
 function load(wasm_path) {
-    var req = fetch(wasm_path);
+    var req = wasm_path instanceof Response ? Promise.resolve(wasm_path) : fetch(wasm_path);
 
     register_plugins(plugins);
 

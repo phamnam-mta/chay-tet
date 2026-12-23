@@ -49,10 +49,9 @@ func _build(pos: Vector3, dir: Vector3):
 	for k in 4:
 		var cp: Vector3 = pos + b * Vector3(-1.5, 0, -2.0 - k * 1.6)
 		kit.cone(cp, 0.22, 0.6, Color("#ff6a1a"), 6)
-	var n = Waypoint.new()
+	var n = VatPho.new()
 	n.parts = [[kit.to_mesh(), at]]
 	add_child(n)
-	n.set_process(false)
 	return n
 #== Minimap
 func _process(_d: float) -> void: pass

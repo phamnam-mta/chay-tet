@@ -64,7 +64,7 @@
     const buf = await new Blob(parts).arrayBuffer();
     const mod = await WebAssembly.compile(buf);
     for (let i = 0; i < Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)); i++) { const w = new Worker('tho.js'); w.onmessage = (e) => done.push(e.data); w.postMessage({ mod }); workers.push(w); }
-    load(URL.createObjectURL(new Blob([buf], { type: 'application/wasm' })));
+    load(new Response(buf, { headers: { 'Content-Type': 'application/wasm' } }));
     const t = setInterval(() => { if (typeof wasm_exports !== 'undefined' && wasm_exports) { clearInterval(t); setTimeout(() => { cover.style.display = 'none'; document.getElementById('glcanvas').focus(); }, 400); } }, 60);
   })().catch((e) => { say.textContent = 'Không mở được: ' + e.message; });
 })();
