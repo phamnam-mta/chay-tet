@@ -338,12 +338,18 @@ func _process(delta: float) -> void:
 				sub_panel.visible = false
 	# câu trả lời nhanh
 	if _choice_active:
-		_choice_time -= delta / max(0.05, Engine.time_scale)
+		var hd := delta / maxf(0.05, Engine.time_scale)
+		if choice_hold and _held < 10.0:
+			_held += hd
+			hd = 0.0
+		_choice_time -= hd
 		choice_timer.value = 100.0 * _choice_time / _choice_total
 		if _choice_time <= 0.0:
 			_pick(-1)
 
 signal hint_pressed
+var choice_hold := false
+var _held := 0.0
 var _hint_b: Button
 
 func hint(text: String) -> void:
@@ -492,6 +498,7 @@ func show_choices(options: Array, timeout: float) -> void:
 	_choice_total = timeout
 	_choice_time = timeout
 	_choice_active = true
+	_held = 0.0
 	Inputs.choice_open = true
 	choice_hint.text = "Trả lời: phím 1 2 3, hoặc bấm chuột" if Inputs.arrows_mode else "Trả lời: phím 1 2 3, hoặc ↑ ↓ rồi Space, hoặc bấm chuột"
 	choices_panel.visible = true

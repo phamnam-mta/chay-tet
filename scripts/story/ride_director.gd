@@ -19,6 +19,14 @@ var ride := {}
 var _stack: Array = []   # [[beats, index], ...]
 var _wait := {}          # điều kiện đang chờ
 var _busy := false       # đang chờ người chơi chọn hoặc AI trả lời
+var _pick_cb := Callable()
+var _talk_open := false    # bảng đang mở là chuyện phiếm, không phải câu của kịch bản
+var _follow := false       # vừa hỏi đáp xong, mời hỏi tiếp
+var _quiet_t := 0.0        # đã im bao lâu
+var _hold_t := 0.0
+var _cur := ""             # câu khách đang nói
+var _late := ""
+var _late_t := 0.0
 var _say_t := 0.0
 var _stop_t := 0.0
 var _chat_open := false
@@ -83,7 +91,7 @@ func cancel() -> void:
 	state = "idle"
 	ride = {}
 	Game.s.erase("resume")
-	hud.cancel_choices()
+	_close_pick()
 	state_changed.emit(state)
 
 func _board() -> void:
@@ -113,6 +121,10 @@ func _board() -> void:
 	_stack = [[([{"say": again}] if again != "" else []) + ride.beats, 0]]
 	_wait = {}
 	_busy = false
+	_late = ""
+	_follow = false
+	_quiet_t = 0.0
+	_say_t = 0.0
 	_prev_pos = bike.position
 	_moved = 0.0
 	var key: String = ride.get("char", "")
@@ -247,7 +259,7 @@ func on_bump(strength: float) -> void:
 		return
 	hud.mirror.react(0.8 * strength)
 	if ride.stats.bumps == 2:
-		_say(ride.get("line_bump", "Ối! Xóc quá."), [], true)
+		_remark(ride.get("line_bump", "Ối! Xóc quá."))
 
 func on_crash(strength: float) -> void:
 	if state != "riding" and state != "detour":
@@ -260,7 +272,11 @@ func on_crash(strength: float) -> void:
 	var n: int = ride.stats.get("crash_n", 0)
 	ride.stats.crash_n = n + 1
 	var more: Array = ContentStreet.PASS_CRASH
-	_say(ride.get("line_crash", "Trời ơi! Cẩn thận chứ!") if n == 0 else more[(n - 1 + int(Game.s.rides)) % more.size()], [], true)
+	if _say_t > 1.2 and _cur != "" and not _busy:
+		_unwait()
+		_stack.append([[{"say": _cur}], 0])      # đang nói dở thì hết hoảng khách nói lại từ đầu câu
+	_say(ride.get("line_crash", "Trời ơi! Cẩn thận chứ!") if n == 0 else more[(n - 1 + int(Game.s.rides)) % more.size()])
+	_cur = ""
 
 func on_hard_brake() -> void:
 	if state != "riding" and state != "detour":
@@ -272,11 +288,16 @@ func on_red_light() -> void:
 	if state == "riding" or state == "detour":
 		ride.stats.red += 1
 		if ride.stats.red == 1 and not ride.get("cargo", false):
-			_say(ride.get("line_red", "Ơ, đèn đỏ mà…"), [], true)
+			_remark(ride.get("line_red", "Ơ, đèn đỏ mà…"))
 
 func on_wrong_way(delta: float) -> void:
 	if state == "riding" or state == "detour":
 		ride.stats.wrong += delta
+
+func _remark(text: String) -> void:
+	## Lời buột miệng về chuyện đường sá: không cắt ngang câu đang nói, đợi chỗ hở mới nói, đợi lâu quá thì thôi.
+	_late = text
+	_late_t = 5.0
 
 # ------------------------------------------------------------------ kịch bản
 func _say(text: String, tags: Array = [], interrupt: bool = false) -> void:
@@ -290,6 +311,8 @@ func _say(text: String, tags: Array = [], interrupt: bool = false) -> void:
 		ride.chat_log = log
 	Voice.speak(text, "npc", ride.get("char", "guest"), raw, ride)
 	hud.say(ride.get("name", ""), text, tags, 0.0, Voice.clip_length())
+	_cur = raw
+	_quiet_t = 0.0
 	if not interrupt:
 		_say_t = maxf(2.2 + text.length() * 0.052, hud.typing_time())
 
@@ -299,13 +322,27 @@ func skip_line() -> void:
 		_say_t = 0.0
 
 func _run_beats(rd: float) -> void:
-	if _busy or _stack.is_empty():
+	_late_t -= rd
+	if _talk_open and _arrived:
+		_close_pick()
+	if _busy or _ai_waiting:
 		return
 	if _say_t > 0.0:
 		_say_t -= rd
 		return
+	if _late != "":
+		var l := _late
+		_late = ""
+		if _late_t > 0.0:
+			_say(l)
+			_cur = ""
+			return
+	if _stack.is_empty():
+		_small_talk(rd)
+		return
 	if not _wait.is_empty():
 		if not _wait_done(rd):
+			_small_talk(rd)
 			return
 		_wait = {}
 	var top: Array = _stack[_stack.size() - 1]
@@ -314,8 +351,13 @@ func _run_beats(rd: float) -> void:
 	if i >= list.size():
 		_stack.pop_back()
 		return
-	top[1] = i + 1
 	var b: Dictionary = list[i]
+	# đang qua ngã tư, sắp rẽ thì khoan bắt người lái chọn câu trả lời
+	if b.has("choice") and chat_locked and not _arrived and _hold_t < 7.0:
+		_hold_t += rd
+		return
+	_hold_t = 0.0
+	top[1] = i + 1
 	_exec(b)
 
 func _wait_done(rd: float) -> bool:
@@ -333,6 +375,7 @@ func _wait_done(rd: float) -> bool:
 	return true
 
 func _exec(b: Dictionary) -> void:
+	_cur = ""
 	if b.has("say"):
 		_say(b.say, b.get("tags", []))
 		if b.has("face"):
@@ -364,14 +407,13 @@ func _exec(b: Dictionary) -> void:
 		var texts: Array = []
 		for o in opts:
 			texts.append(Story.fill(o.t))
-		hud.show_choices(texts, b.get("timeout", 9.0))
-		var cb := func(idx: int) -> void:
+		_ask(texts, maxf(12.0, b.get("timeout", 9.0)), func(idx: int) -> void:
 			_busy = false
 			if idx < 0:
 				ride.stats.silences += 1
 				var sil: Dictionary = b.get("silent", {})
 				var tp: float = ride.get("talk_pref", 0.0)
-				ride.stats.talk += sil.get("fx", {}).get("mood", 2 if tp < 0.0 else -3)
+				ride.stats.talk += sil.get("fx", {}).get("mood", 2 if tp < 0.0 else -1)
 				_apply(sil.get("fx", {}))
 				if sil.has("then"):
 					_stack.append([sil.then, 0])
@@ -382,8 +424,7 @@ func _exec(b: Dictionary) -> void:
 			_say_t = maxf(1.0 + o.t.length() * 0.035, hud.typing_time())
 			_apply(o.get("fx", {}))
 			if o.has("then"):
-				_stack.append([o.then, 0])
-		hud.choice_made.connect(cb, CONNECT_ONE_SHOT)
+				_stack.append([o.then, 0]))
 	elif b.has("if"):
 		if cond(b["if"]):
 			_stack.append([b.get("then", []), 0])
@@ -404,6 +445,90 @@ func _exec(b: Dictionary) -> void:
 		hud.minimap.markers = [{"pos": d.pos, "color": UIKit.GOLD}, {"pos": ride.drop_pos, "color": Color(1, 1, 1, 0.35)}]
 	elif b.has("alley_hint"):
 		_alley_hint(b.alley_hint)
+
+func _ask(texts: Array, timeout: float, cb: Callable) -> void:
+	_busy = true
+	_pick_cb = cb
+	if not hud.choice_made.is_connected(_on_pick):
+		hud.choice_made.connect(_on_pick)
+	hud.show_choices(texts, timeout)
+
+func _on_pick(idx: int) -> void:
+	var cb := _pick_cb
+	_pick_cb = Callable()
+	_talk_open = false
+	if cb.is_valid():
+		cb.call(idx)
+
+func _close_pick() -> void:
+	## Cất bảng trả lời mà không tính là đã chọn.
+	hud.cancel_choices()
+	_pick_cb = Callable()
+	_talk_open = false
+	_busy = false
+
+func _small_talk(rd: float) -> void:
+	## Khoảng trống giữa hai đoạn chuyện: vừa hỏi đáp xong thì mời hỏi tiếp, im lâu thì gợi vài câu.
+	## Không chọn gì cũng không sao. Khách ít nói thì chỉ hỏi khi người chơi tự mở lời.
+	_quiet_t += rd
+	if ride.get("cargo", false) or chat_locked or _arrived or state != "riding" or hud.chat_open():
+		return
+	var follow: bool = _follow and _quiet_t > 0.4
+	var idle: bool = _quiet_t > 8.0 and ride.get("talk_pref", 0.0) > -0.25 and int(ride.get("talk_n", 0)) < 3 and progress() < 0.92
+	if not (follow or idle):
+		return
+	_follow = false
+	_quiet_t = 0.0
+	if not follow:
+		ride.talk_n = int(ride.get("talk_n", 0)) + 1
+	offer_talk()
+
+func offer_talk() -> bool:
+	var q := ContentTalk.next(ride)
+	if q.is_empty() or _busy:
+		return false
+	_ask(q, 9.0, func(idx: int) -> void:
+		_busy = false
+		if idx >= 0 and state != "idle":
+			talk_about(q[idx]))
+	_talk_open = true
+	return true
+
+func talk_about(q: String) -> void:
+	## Hỏi một câu có sẵn: khách đáp ngay bằng lời của mình, không phải chờ máy chủ.
+	var a := ContentTalk.answer(ride, q)
+	if a.is_empty():
+		for r in ride.get("free_rules", []) + Story.generic_free():
+			if Filters.has_any(q, r.k):
+				a = {"line": r.line, "mood": r.get("mood", 0)}
+				break
+	if a.is_empty():
+		submit_chat(q)
+		return
+	ContentTalk.mark(ride, q)
+	var log: Array = ride.get("chat_log", [])
+	log.append({"who": "player", "text": q})
+	ride.chat_log = log
+	ride.stats.answers += 1
+	hud.say("Bạn", Story.fill(q))
+	_say_t = maxf(0.9 + q.length() * 0.03, hud.typing_time())
+	_cur = ""
+	_unwait()
+	_gain_talk(int(a.mood), false)
+	_follow = true
+	for r in ride.get("free_rules", []):
+		if r.has("clue") and Filters.has_any(q, r.k):
+			_trigger_clue(r.clue)
+	for cl in ride.get("clues", []):
+		if Filters.has_any(q, cl.k):
+			_trigger_clue(cl.id)
+	_stack.append([[{"say": a.line}], 0])      # đáp câu vừa hỏi trước, rồi mới tới chuyện nó khơi ra
+
+func _unwait() -> void:
+	## Đoạn kịch bản đang chờ (tới giữa đường, lúc dừng xe) thì lùi lại một nhịp, để chen lời khác vào rồi chờ tiếp.
+	if not _wait.is_empty() and not _stack.is_empty():
+		_stack[-1][1] -= 1
+	_wait = {}
 
 func _resolve_pos(to) -> Vector3:
 	if to is String and CityMap.LANDMARKS.has(to):
@@ -545,39 +670,37 @@ func _apply(fx: Dictionary) -> void:
 # ------------------------------------------------------------------ chat tự do
 func _update_lock() -> void:
 	chat_locked = false
+	hud.choice_hold = false
 	_lock_reason = ""
 	if state != "riding" and state != "detour":
 		return
 	if bike.speed < 3.0:
 		return
 	var n := map.nearest_node(bike.position)
-	if n >= 0 and map.degree(n) >= 3 and map.nodes[n].distance_to(bike.position) < 28.0 and map.node_has_main(n):
+	if n >= 0 and map.degree(n) >= 3 and map.nodes[n].distance_to(bike.position) < 18.0 and map.node_has_main(n):
 		chat_locked = true
 		_lock_reason = "Ngã tư đông"
-	elif traffic and traffic.vehicles_near(bike.position, 14.0) >= 5:
-		chat_locked = true
-		_lock_reason = "Đông xe"
-	elif gps.active and gps.next_turn_dist < 30.0 and gps.next_turn_dir != 0:
+	elif gps.active and gps.next_turn_dist < 22.0 and gps.next_turn_dir != 0:
 		chat_locked = true
 		_lock_reason = "Sắp rẽ"
-	else:
-		if bike.speed > 2.0 and bike.pothole_ahead(12.0):
-			chat_locked = true
-			_lock_reason = "Ổ gà phía trước"
+	hud.choice_hold = chat_locked      # đang qua chỗ khó thì đồng hồ trả lời đứng lại
 
 func can_chat() -> bool:
-	return (state == "riding" or state == "detour") and not _ai_waiting
+	return (state == "riding" or state == "detour") and not _ai_waiting and not ride.get("cargo", false)
 
 func try_open_chat() -> bool:
 	if not can_chat():
 		return false
+	if _talk_open:
+		_close_pick()
 	if chat_locked:
-		_say(ride.get("line_lock", "Khoan, để qua đoạn này đã."), [], true)
-		hud.flash_lock("Chưa nói được: %s" % _lock_reason.to_lower())
+		# đường đang cần để ý: không mở ô gõ chữ, chỉ đưa vài câu bấm số cho nhanh
+		if not offer_talk():
+			hud.flash_lock("Chưa nói được: %s" % _lock_reason.to_lower())
 		return false
-	var sug: Array = ride.get("suggest", [])
+	var sug: Array = ContentTalk.next(ride, 3)
 	if sug.is_empty():
-		sug = ["Hôm nay đường đông quá nhỉ.", "Trời này đi xe lạnh thật.", "Cuối năm ai cũng vội."]
+		sug = ride.get("suggest", [])
 	# mới lên xe thì hỏi han một câu đã, rồi mới tới chuyện riêng
 	var hi := Story.greeting(ride)
 	if hi != "" and ride.get("chat_log", []).is_empty():
@@ -586,6 +709,9 @@ func try_open_chat() -> bool:
 	return true
 
 func submit_chat(text: String) -> void:
+	if not ContentTalk.answer(ride, text).is_empty():
+		talk_about(text)
+		return
 	var cat := Filters.check(text)
 	hud.say("Bạn", text)
 	match cat:
@@ -648,7 +774,8 @@ func submit_chat(text: String) -> void:
 		var line: String = str(res.get("line", ""))
 		if line.length() > 280:
 			line = line.substr(0, 280)
-		_say(line, [], true)
+		_say(line)
+		_follow = true
 		var d: int = MOOD_WORD.get(str(res.get("mood", "binh_thuong")), 0)
 		_gain_talk(d, repeat)
 		var c: String = str(res.get("clue", ""))
@@ -662,7 +789,7 @@ func _gain_talk(d: int, repeat: bool) -> void:
 	if repeat and d > 0:
 		d = 0
 	if d > 0:
-		var room: int = 15 - int(ride.stats.chat_gain)
+		var room: int = 18 - int(ride.stats.chat_gain)
 		d = clamp(d, 0, max(0, room))
 		ride.stats.chat_gain += d
 	ride.stats.talk += d
@@ -670,7 +797,8 @@ func _gain_talk(d: int, repeat: bool) -> void:
 func _fallback_reply(text: String, repeat: bool, clue_hit: String) -> void:
 	for r in ride.get("free_rules", []) + Story.generic_free():
 		if Filters.has_any(text, r.k):
-			_say(r.line, [], true)
+			_say(r.line)
+			_follow = true
 			_gain_talk(int(r.get("mood", 0)), repeat)
 			if r.has("clue"):
 				_trigger_clue(r.clue)
@@ -681,7 +809,8 @@ func _fallback_reply(text: String, repeat: bool, clue_hit: String) -> void:
 	var pool: Array = ride.get("deflect", [])
 	if pool.is_empty():
 		pool = ["Ừ…", "Thế à.", "Ừ, nói cũng phải.", "Chắc thế.", "Để nghĩ đã." if tp < 0 else "Ừ, mà Tết năm nay lạnh nhỉ."]
-	_say(pool[randi() % pool.size()], [], true)
+	_say(pool[randi() % pool.size()])
+	_follow = true
 	_gain_talk(1 if tp >= 0.0 else -2, repeat)
 	if clue_hit != "":
 		_trigger_clue(clue_hit)
@@ -691,6 +820,7 @@ func _trigger_clue(id: String) -> void:
 		if cl.id == id and not ride.flags_this.has("clue_" + id):
 			ride.flags_this["clue_" + id] = true
 			if cl.has("then"):
+				_unwait()
 				_stack.append([cl.then, 0])
 			if cl.has("fx"):
 				_apply(cl.fx)
@@ -713,15 +843,15 @@ func components() -> Dictionary:
 	if ride.is_empty() or not ride.has("stats"):
 		return {}
 	var st: Dictionary = ride.stats
-	var smooth: float = clamp(100.0 - st.bumps * 9.0 - st.hard * 6.0 - st.crash * 35.0 - st.speeding * 1.5, 0.0, 100.0)
+	var smooth: float = clamp(100.0 - maxf(0.0, st.bumps - 1) * 5.0 - maxf(0.0, st.hard - 1) * 4.0 - st.crash * 30.0 - st.speeding * 1.2, 0.0, 100.0)
 	var late := 0.0
 	if ride.has("deadline"):
 		late = max(0.0, ride.get("arrive_clock", Game.s.clock) - ride.deadline)
 	var ontime: float = clamp(100.0 - late * 3.5, 0.0, 100.0)
 	var safe: float = clamp(100.0 - st.red * 30.0 - st.wrong * 4.0, 0.0, 100.0)
 	var tp: float = ride.get("talk_pref", 0.0)
-	var talk: float = clamp(55.0 + st.talk * 3.0 + (8.0 if tp < 0.0 and st.answers == 0 and st.silences > 0 else 0.0), 0.0, 100.0)
-	var kind: float = clamp(55.0 + st.kind * 3.0, 0.0, 100.0)
+	var talk: float = clamp(65.0 + st.talk * 3.0 + (8.0 if tp < 0.0 and st.answers == 0 and st.silences > 0 else 0.0), 0.0, 100.0)
+	var kind: float = clamp(65.0 + st.kind * 3.0, 0.0, 100.0)
 	return {"smooth": smooth, "ontime": ontime, "safe": safe, "talk": talk, "kind": kind}
 
 func score_now() -> float:
@@ -740,10 +870,31 @@ func score_now() -> float:
 	var tired := 3.0 if Game.s.energy >= 55.0 else (0.0 if Game.s.energy >= 30.0 else -5.0)
 	return clampf(tot / max(0.001, ws) + tired, 0.0, 100.0)
 
+func _notes() -> Array:
+	## [điều được khen, điều mất điểm]: để người chơi biết vì sao được chừng ấy sao.
+	var st: Dictionary = ride.stats
+	var c := components()
+	var good: Array = []
+	var bad: Array = []
+	if st.crash > 0.0: bad.append("có va chạm")
+	if st.red > 0: bad.append("vượt đèn đỏ")
+	if st.wrong > 2.0: bad.append("đi ngược chiều")
+	if c.ontime < 90.0: bad.append("tới trễ")
+	if st.bumps > 1: bad.append("sập ổ gà %d lần" % st.bumps)
+	if st.hard > 1: bad.append("phanh gấp %d lần" % st.hard)
+	if st.speeding > 4.0: bad.append("chạy nhanh quá")
+	if c.smooth >= 92.0: good.append("đi êm")
+	if c.ontime >= 100.0: good.append("đúng giờ")
+	if not ride.get("cargo", false):
+		if c.talk >= 80.0: good.append("nói chuyện hợp")
+		elif c.talk < 65.0: bad.append("trò chuyện chưa hợp ý khách")
+		if c.kind >= 80.0: good.append("tử tế")
+	return [good, bad]
+
 func _finish(kicked: bool = false) -> void:
 	if state == "idle" or state == "done":
 		return
-	hud.cancel_choices()
+	_close_pick()
 	hud.close_chat()
 	Engine.time_scale = 1.0
 	bike.forced_assist = false
@@ -751,14 +902,16 @@ func _finish(kicked: bool = false) -> void:
 	if kicked:
 		sc = 0.0
 	var stars := 1
-	if sc >= 86.0:
+	if sc >= 84.0:
 		stars = 5
-	elif sc >= 71.0:
+	elif sc >= 68.0:
 		stars = 4
-	elif sc >= 52.0:
+	elif sc >= 50.0:
 		stars = 3
 	elif sc >= 32.0:
 		stars = 2
+	if stars == 5 and (ride.stats.crash >= 0.3 or ride.stats.red > 0):
+		stars = 4      # đi hay nói khéo mấy thì tông xe, vượt đèn cũng không được trọn năm sao
 	var fare: int = 0 if (ride.get("free_ride", false) or kicked) else int(ride.fare)
 	var regular_direct: bool = ride.get("direct", false)
 	var fee: int = 0 if regular_direct else int(fare * Game.APP_FEE)
@@ -792,7 +945,7 @@ func _finish(kicked: bool = false) -> void:
 		Game.s.free_rides += 1
 	Game.add_rep(1 if sc >= 70.0 else (-1 if sc < 40.0 else 0))
 	var res := {"ride": ride, "score": sc, "stars": stars, "fare": fare, "fee": fee, "tip": tip, "comment": Story.fill(comment),
-		"regular": became_regular, "components": components(), "kicked": kicked}
+		"regular": became_regular, "components": components(), "kicked": kicked, "notes": _notes()}
 	if key != "guest":
 		Game.s.last = Game.s.get("last", {})
 		Game.s.last[key] = {"crash": float(ride.stats.crash) > 0.0, "late": components().ontime < 85.0, "good": stars >= 4}

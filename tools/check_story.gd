@@ -24,10 +24,12 @@ func run() -> void:
 	for id in Story.chars():
 		var ch: Dictionary = Story.chars()[id]
 		_extra(id, ch)
+		_talk([id], ch, {"char": id})
 		for x in ContentStreet.PASS_CRASH: _line(id, x)
 		for k in ["line_bump", "line_red", "line_crash", "line_lock", "line_harass"]:
 			_line(id, ch.get(k, {"line_bump": "Ối! Đi chậm thôi em, xóc quá.", "line_lock": "Để qua đoạn này đã em.", "line_harass": "Thôi, cho tôi xuống đây.", "line_red": "Ơ, đèn đỏ mà…", "line_crash": "Trời ơi! Cẩn thận chứ!"}[k]))
 	for g in Story.guests():
+		_talk([g.id + "_f"] if g.get("female", false) else ([g.id + "_m"] if g.has("female") else [g.id + "_f", g.id + "_m"]), g, {"char": "guest", "archetype": g.id})
 		for sex in (["f" if g.female else "m"] if g.has("female") else ["f", "m"]):
 			var key: String = g.id + "_" + sex
 			_beats(g.id, key, g.beats, flags_set, flags_read)
@@ -174,6 +176,22 @@ func _extra(key: String, d: Dictionary) -> void:
 	for f in d.get("free", []): _line(key, f.line)
 	for f in d.get("deflect", []): _line(key, f)
 	for f in Story.generic_free(): _line(key, f.line)
+
+func _talk(ids: Array, d: Dictionary, ride: Dictionary) -> void:
+	## Câu hỏi nào cũng phải có lời đáp, không thì nói chuyện nghe rời rạc.
+	var r := {"free": d.get("free", [])}
+	r.merge(ride)
+	var chains := ContentTalk.of(r)
+	if chains.size() < 2: fail("%s: ít chuyện để nói" % ids[0])
+	for ch in chains:
+		if ch.size() % 3 != 0: fail("%s: mạch chuyện thiếu phần" % ids[0])
+		for i in range(0, ch.size(), 3):
+			var a := ContentTalk.answer(r, ch[i])
+			if a.is_empty(): fail("%s: câu hỏi chưa có lời đáp: %s" % [ids[0], ch[i]])
+			else:
+				for k in ids: _line(k, a.line)
+	for q in ContentTalk.SMALL:
+		if not Story.generic_free().any(func(x): return Filters.has_any(q, x.k)): fail("câu xã giao chưa có lời đáp: " + q)
 
 func _cond(c: String, read: Dictionary) -> void:
 	for part in c.replace("||", "&&").split("&&"):

@@ -22,6 +22,7 @@ var time := 0.0
 var density_mult := 1.0
 var light_nodes: Array[int] = []
 var _light_offset := {}
+var _arrows: Array = []
 var _heads := {}           # màu -> MultiMesh
 var _head_slots := []      # [{node, axis, pos, yaw}]
 var _last_phase_key := ""
@@ -130,11 +131,15 @@ func _build_lights() -> void:
 			kit.boxp(base + Vector3.UP * 2.0, Vector3(0.16, 4.0, 0.16), Color("#3a3a3a"))
 			kit.boxp(base + Vector3.UP * 4.0, Vector3(0.45, 1.25, 0.35), Color("#1b1b1b"), atan2(d.x, d.z))
 			var axis := "ns" if abs(d.z) > abs(d.x) else "ew"
+			if right_on_red(n):
+				kit.boxp(base + Vector3.UP * 3.12, Vector3(0.52, 0.46, 0.3), Color("#1b1b1b"), atan2(d.x, d.z))
+				_arrows.append(Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), base + Vector3.UP * 3.12 + d * 0.17))
 			_head_slots.append({"node": n, "axis": axis, "pos": base + Vector3.UP * 4.0 + d * 0.2, "yaw": atan2(d.x, d.z)})
 	var mi := MeshInstance3D.new()
 	mi.mesh = kit.to_mesh()
 	mi.material_override = city.mat_city
 	add_child(mi)
+	_build_arrows()
 	for col in ["red", "yellow", "green"]:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -154,6 +159,31 @@ func _build_lights() -> void:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 		_heads[col] = mm
+
+func right_on_red(n: int) -> bool:
+	## Nút có mũi tên xanh phụ: đèn đỏ vẫn được rẽ phải. Phần lớn ngã tư có, vài nút thì không, như ngoài đời.
+	return _light_offset.has(n) and CityMap.hash01(n, 5, 7) < 0.82
+
+func _build_arrows() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p in [[-0.18, 0.045], [0.02, 0.045], [0.02, -0.045], [-0.18, 0.045], [0.02, -0.045], [-0.18, -0.045], [0.0, 0.15], [0.2, 0.0], [0.0, -0.15]]:
+		st.add_vertex(Vector3(p[0], p[1], 0))
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.2, 2.0, 0.6)
+	st.set_material(m)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = st.commit()
+	mm.instance_count = _arrows.size()
+	for i in _arrows.size():
+		mm.set_instance_transform(i, _arrows[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
 
 func light_state(n: int, approach_dir: Vector3) -> String:
 	## Trạng thái đèn cho xe đi vào nút n theo hướng approach_dir.
@@ -316,7 +346,26 @@ func _place(v: Dictionary) -> void:
 	v.to = to
 	v.target_yaw = atan2(dir.x, dir.z)
 
-func _choose_next(v: Dictionary) -> bool:
+func _may_turn_right(v: Dictionary, left: float) -> bool:
+	## Xe máy rẽ phải lúc đèn đỏ ở nút có mũi tên xanh, chờ xe đang đi ngang qua trước đã.
+	if left > 30.0 or not kinds[v.kind].alley or not right_on_red(v.to):
+		return false
+	if int(v.get("next", -1)) < 0:
+		v.next = _pick_next(v)
+	if v.next < 0:
+		return false
+	var c: Vector3 = map.nodes[v.to]
+	var nd: Vector3 = (map.nodes[map.other(v.next, v.to)] - c).normalized()
+	if nd.dot(v.dir.cross(Vector3.UP)) < 0.6:
+		return false
+	if left > city.node_radius(v.to) + 4.0:
+		return true
+	for o in vehicles:
+		if o != v and o.e != v.e and o.speed > 2.0 and o.pos.distance_to(c) < 14.0 and o.dir.dot(nd) > 0.7 and (c - o.pos).dot(nd) > -2.0:
+			return v.speed > 0.5 and left < city.node_radius(v.to) - 1.0
+	return true
+
+func _pick_next(v: Dictionary) -> int:
 	var at: int = v.to
 	var opts: Array = []
 	var weights: Array = []
@@ -332,7 +381,7 @@ func _choose_next(v: Dictionary) -> bool:
 		opts.append(e)
 		weights.append(3.0 if ed.kind == CityMap.Kind.MAIN else (0.4 if ed.kind == CityMap.Kind.ALLEY else 1.0))
 	if opts.is_empty():
-		return false
+		return -1
 	var total := 0.0
 	for w in weights:
 		total += w
@@ -343,6 +392,16 @@ func _choose_next(v: Dictionary) -> bool:
 		if x <= 0.0:
 			pick = opts[i]
 			break
+	return pick
+
+func _choose_next(v: Dictionary) -> bool:
+	var at: int = v.to
+	var kd: Dictionary = kinds[v.kind]
+	var pick: int = v.get("next", -1)
+	v.next = -1
+	if pick < 0: pick = _pick_next(v)
+	if pick < 0:
+		return false
 	var old_half: float = CityMap.WIDTH[map.edges[v.e].kind] * 0.5
 	var nh: float = CityMap.WIDTH[map.edges[pick].kind] * 0.5
 	v.lane = clamp(v.lane / max(0.1, old_half) * nh, -nh * 0.9, nh * 0.9)
@@ -495,6 +554,9 @@ func _process(delta: float) -> void:
 			desired *= 0.7
 		elif st == "red" or (st == "yellow" and len - v.s > r + 6.0):
 			stop_at = len - r - 1.5
+			if st == "red" and _may_turn_right(v, len - v.s):
+				stop_at = INF
+				desired = minf(desired, 3.6)
 		# xe phía trước cùng chiều
 		var key: int = v.e * 2 + (0 if v.from == ed.a else 1)
 		for o in groups.get(key, []):

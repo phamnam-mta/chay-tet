@@ -286,6 +286,14 @@ func _ready() -> void:
 		add_child(kt)
 		kt.run()
 		return
+	if "--talk-test" in OS.get_cmdline_user_args():
+		Game.new_game()
+		_start_playing()
+		var tt: Node = load("res://tools/talk_test.gd").new()
+		tt.m = self
+		add_child(tt)
+		tt.run()
+		return
 	if "--curb-test" in OS.get_cmdline_user_args():
 		_start_playing()
 		var ct: Node = load("res://tools/curb_test.gd").new()
@@ -723,7 +731,7 @@ func _start_chat() -> void:
 	if director.state != "riding" and director.state != "detour":
 		hud.toast("Chỉ trò chuyện được khi đang chở khách")
 		return
-	if hud.choices_open():
+	if hud.choices_open() and not director._talk_open:
 		return
 	if director.try_open_chat():
 		_chat_active = true
@@ -1088,23 +1096,75 @@ func _process(delta: float) -> void:
 	if hud.debug_label.visible:
 		hud.debug_label.text = "fps %d · xe %d · khối %d · điểm %.0f · %s" % [Engine.get_frames_per_second(), traffic.vehicles.size(), city.chunks.size(), director.score_now(), str(director.components())]
 
+var _red := {}      # đang qua nút lúc đèn của mình đỏ: {n, dir}, xem rẽ đi đâu rồi mới kết luận
+
+var _hint_node := -1
+
+func _hint_right(n: int, p: Vector3) -> void:
+	## Sắp rẽ phải mà gặp đèn đỏ: nhắc nút này có được rẽ không, mỗi lần tới nút nhắc một lần.
+	var d := map.nodes[n].distance_to(p)
+	if d > 60.0:
+		_hint_node = -1
+	if n == _hint_node or d > 38.0 or not gps.active or gps.next_turn_dir != 1 or gps.next_turn_dist > 45.0:
+		return
+	if traffic.light_state(n, bike.forward()) == "red" and (map.nodes[n] - p).dot(bike.forward()) > 0.0:
+		_hint_node = n
+		if traffic.right_on_red(n):
+			hud.toast("Có mũi tên xanh: đèn đỏ vẫn được rẽ phải, nhường người đi ngang", UIKit.TEAL)
+		else:
+			hud.toast("Nút này không có mũi tên xanh: chờ đèn xanh mới rẽ phải", UIKit.GOLD)
+
+func _red_verdict(p: Vector3, inside: bool) -> String:
+	## "" chưa biết, "ok" đèn đã xanh hoặc chưa đi, "right" rẽ phải đúng luật, "red" vượt đèn đỏ.
+	var dir: Vector3 = _red.dir
+	if traffic.light_state(_red.n, dir) != "red":
+		return "ok"
+	var turn := bike.forward().dot(dir.cross(Vector3.UP))      # 1 là đã quay hẳn sang phải
+	var along: float = (p - map.nodes[_red.n]).dot(dir)
+	if not inside:
+		if bike.forward().dot(dir) > 0.5 and along < 0.0 or bike.speed < 0.0:
+			return "ok"      # lùi lại sau vạch
+		return "right" if turn > 0.6 and traffic.right_on_red(_red.n) else "red"
+	if along > 1.5 and turn < 0.6 or turn < -0.6:
+		return "red"      # đi thẳng qua giữa nút, hoặc rẽ trái
+	return ""
+
 func _check_road_rules(delta: float) -> void:
 	var p := bike.position
 	var n := map.nearest_node(p)
 	if n >= 0:
 		var r := city.node_radius(n) + 1.0
+		_hint_right(n, p)
 		var inside := map.nodes[n].distance_to(p) < r
 		if inside and n != _last_node:
 			_last_node = n
-			if abs(bike.speed) > 3.0 and traffic.light_state(n, bike.forward()) == "red":
+			_red = {}
+			var ce := bike.current_edge
+			var dir := bike.forward()
+			if ce >= 0:      # lấy hướng của con đường, xe có đang chéo thì vẫn đúng đèn của mình
+				var ed := map.edge_dir(ce)
+				if absf(ed.dot(dir)) > 0.5:
+					dir = ed * signf(ed.dot(dir))
+			if bike.speed > 0.0 and (map.nodes[n] - p).dot(dir) > 0.0 and traffic.light_state(n, dir) == "red":
+				_red = {"n": n, "dir": dir}
+		if not _red.is_empty() and _red.n == n:
+			var what := _red_verdict(p, inside)
+			var rd: Vector3 = _red.dir
+			if what == "right":
+				_red = {}
+				hud.toast("Rẽ phải khi đèn đỏ: có mũi tên xanh, đúng luật", UIKit.TEAL)
+			elif what == "ok":
+				_red = {}
+			elif what == "red":
+				_red = {}
 				director.on_red_light()
 				if police.on_red_light():
 					return
 				wild.add(1.5, "red")
-				hud.toast("Vượt đèn đỏ!", UIKit.RED)
+				hud.toast("Nút này không có mũi tên xanh: đèn đỏ không được rẽ phải" if bike.forward().dot(rd.cross(Vector3.UP)) > 0.6 else "Vượt đèn đỏ!", UIKit.RED)
 				streets.shout("vuot_den", p + bike.forward() * 6.0)
 				Sfx.play("whistle", -14.0)
-		elif not inside and n == _last_node and map.nodes[n].distance_to(p) > r + 6.0:
+		if not inside and n == _last_node and map.nodes[n].distance_to(p) > r + 6.0:
 			_last_node = -1
 	var e := bike.current_edge
 	if e >= 0:

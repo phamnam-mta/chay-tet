@@ -815,6 +815,11 @@ func show_result(res: Dictionary) -> void:
 	if r.get("direct", false):
 		money += " · Khách gọi thẳng, không mất phí"
 	v.add_child(UIKit.label(money, 19, UIKit.GREEN))
+	var why: Array = res.get("notes", [[], []])
+	if not why[0].is_empty():
+		v.add_child(UIKit.label("Được khen: " + ", ".join(why[0]), 18, UIKit.TEAL))
+	if not why[1].is_empty():
+		v.add_child(UIKit.label("Mất điểm: " + ", ".join(why[1]), 18, UIKit.GOLD))
 	if res.regular:
 		v.add_child(UIKit.label("%s lưu số bạn. Lần sau có thể gọi thẳng." % r.name, 19, UIKit.TEAL))
 	var row := UIKit.hbox(12)

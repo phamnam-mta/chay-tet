@@ -348,7 +348,7 @@ const GENERIC_FREE := [
 	{"k": ["vững chưa", "ngồi vững"], "line": "Vững rồi, cứ đi thôi.", "mood": 2},
 	{"k": ["chúc mừng năm mới", "năm mới", "an khang", "vạn sự"], "line": "Cảm ơn nhé. Năm mới mạnh khỏe, đi đường bình an.", "mood": 3},
 	{"k": ["lạnh", "rét", "mưa", "trời"], "line": "Ừ, mấy hôm nay rét thật. Mưa phùn này ẩm cả người.", "mood": 1},
-	{"k": ["kẹt xe", "tắc", "đông quá", "đông thế"], "line": "Cuối năm mà, đi đâu cũng tắc.", "mood": 1},
+	{"k": ["kẹt xe", "tắc", "đông quá", "đông thế", "đông thật", "ai cũng vội"], "line": "Cuối năm mà, đi đâu cũng tắc.", "mood": 1},
 	{"k": ["xin lỗi", "sorry"], "line": "Không sao.", "mood": 2},
 	{"k": ["cảm ơn"], "line": "Có gì đâu.", "mood": 1},
 	{"k": ["ăn gì", "đói", "ăn cơm"], "line": "Chưa, về nhà mới ăn.", "mood": 1},
