@@ -17,8 +17,12 @@ impl Ui {
     }
     pub fn start(&mut self) { self.v.clear(); self.clips.clear(); self.cut.clear(); self.cut.push((0, None)); }
     pub fn end(&mut self, g: &mut Gfx, w: i32, h: i32) {
-        if g.font == 0 { g.font = Gfx::tex_r8(A as i32, A as i32, &self.img); } else if self.dirty.0 < self.dirty.1 { g.update_font(A as i32, self.dirty.0 as i32, &self.img[self.dirty.0 * A..self.dirty.1 * A]); } self.dirty = (A, 0);
+        self.sync(g);
         g.draw_ui(w, h, &self.v, &self.cut);
+    }
+    /// đưa chữ mới dựng lên card hình
+    pub fn sync(&mut self, g: &mut Gfx) {
+        if g.font == 0 { g.font = Gfx::tex_r8(A as i32, A as i32, &self.img); } else if self.dirty.0 < self.dirty.1 { g.update_font(A as i32, self.dirty.0 as i32, &self.img[self.dirty.0 * A..self.dirty.1 * A]); } self.dirty = (A, 0);
     }
     fn px(&self, px: f32) -> u16 { (px * self.s).round().max(6.0) as u16 }
     fn pick(&self, ch: char, f: u8) -> u8 { if self.fonts[f as usize].lookup_glyph_index(ch) == 0 && self.fonts[3].lookup_glyph_index(ch) != 0 { 3 } else { f } }
@@ -58,6 +62,8 @@ impl Ui {
         for (ch, f) in t { if *ch == ' ' { x += self.adv(' ', *f, px) * self.s; continue; } let g = self.glyph(*ch, *f, q); if g.w > 0.0 { let (x0, y0) = ((x + g.ox).round(), y - g.oy); let [a, b, d, e] = g.uv; self.quad([vec2(x0, y0), vec2(x0 + g.w, y0), vec2(x0 + g.w, y0 + g.h), vec2(x0, y0 + g.h)], [[a, b], [d, b], [d, e], [a, e]], col, [0.0, 0.0, 0.0, 1.0]); } x += g.adv; }
         x / self.s
     }
+    /// chữ trải phẳng cho biển trong cảnh 3D: (khung theo điểm ảnh, chỗ trên bảng chữ), bề rộng
+    pub fn flat(&mut self, t: &str, f: u8, px: f32) -> (Vec<([f32; 4], [f32; 4])>, f32) { let q = px as u16; let mut x = 0.0; let mut o = vec![]; for ch in t.chars() { let g = self.glyph(ch, f, q); if g.w > 0.0 { o.push(([x + g.ox, -g.oy, x + g.ox + g.w, -g.oy + g.h], g.uv)); } x += g.adv; } (o, x) }
     pub fn text(&mut self, t: &str, p: Vec2, f: u8, px: f32, c: Vec4, al: f32) { let g: Vec<(char, u8)> = t.chars().map(|x| (x, f)).collect(); let w: f32 = g.iter().map(|x| self.adv(x.0, x.1, px)).sum(); self.glyphs(&g, p - vec2(w * al, 0.0), px, c); }
     pub fn push_clip(&mut self, p: Vec2, z: Vec2) { let s = self.s; let mut r = [p.x * s, p.y * s, (p.x + z.x) * s, (p.y + z.y) * s]; if let Some(q) = self.clips.last() { r = [r[0].max(q[0]), r[1].max(q[1]), r[2].min(q[2]), r[3].min(q[3])]; } self.clips.push(r); self.note(); }
     pub fn pop_clip(&mut self) { self.clips.pop(); self.note(); }

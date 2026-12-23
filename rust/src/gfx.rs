@@ -4,10 +4,10 @@ use glam::*;
 use miniquad::gl::*;
 use std::collections::HashMap;
 
-const TEX_ARRAY: u32 = 0x8C1A;
+pub const TEX_ARRAY: u32 = 0x8C1A;
 const SRGB8_A8: u32 = 0x8C43;
 const DEPTH24: u32 = 0x81A6;
-const A2C: u32 = 0x809E;
+pub const A2C: u32 = 0x809E;
 pub const SHADOW: i32 = 2048;
 pub const DYN: i32 = 1024;
 
@@ -21,8 +21,8 @@ impl Inst {
     }
 }
 #[derive(Default)]
-pub struct GMesh { vao: u32, vbo: u32, ibo: u32, pub n: i32 }
-pub struct Prog { id: u32, u: HashMap<&'static str, i32> }
+pub struct GMesh { pub vao: u32, pub vbo: u32, pub ibo: u32, pub n: i32 }
+pub struct Prog { pub id: u32, pub u: HashMap<&'static str, i32> }
 
 #[derive(Clone, Copy)]
 pub struct Env { pub sun: Vec3, pub sun_c: Vec3, pub zen: Vec3, pub hor: Vec3, pub amb_u: Vec3, pub amb_d: Vec3, pub night: f32, pub fog: f32, pub wet: f32 }
@@ -82,9 +82,9 @@ impl Batch { pub fn add(&mut self, m: u32, d: f32, i: Inst) { self.list.entry((m
 
 pub struct Gfx {
     scene: Prog, depth: Prog, sky: Prog, glow: Prog, ui: Prog, copy: Prog,
-    tex: u32, nrm: u32, sign: u32, pub font: u32,
+    pub tex: u32, nrm: u32, sign: u32, pub font: u32, one: u32,
     ident: u32, stream: u32, tri: u32, glow_vao: u32, ui_vao: u32, ui_vbo: u32,
-    sm: (u32, u32), dm: (u32, u32),
+    sm: (u32, u32), pub dm: (u32, u32),
     msaa: (u32, u32, u32), res: (u32, u32), size: (i32, i32),
     pub q: Quality, built: Option<(bool, bool, i32)>,
     pub sun_vp: Mat4, dyn_vp: Mat4, pub sun_at: Vec3, sun_dir: Vec3, pub sun_dirty: bool,
@@ -101,7 +101,7 @@ unsafe fn shader(kind: u32, src: &str) -> u32 {
     s
 }
 impl Prog {
-    fn new(vs: &str, fs: &str, defs: &str, names: &[&'static str]) -> Prog {
+    pub fn new(vs: &str, fs: &str, defs: &str, names: &[&'static str]) -> Prog {
         let head = if cfg!(target_arch = "wasm32") { "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2DArray;\nprecision highp sampler2DShadow;\n" } else { "#version 330 core\n" };
         unsafe {
             let id = glCreateProgram();
@@ -114,19 +114,20 @@ impl Prog {
             Prog { id, u }
         }
     }
-    fn on(&self) { unsafe { glUseProgram(self.id) } }
-    fn m(&self, n: &str, m: &Mat4) { unsafe { glUniformMatrix4fv(self.u[n], 1, 0, m.to_cols_array().as_ptr()) } }
-    fn v3(&self, n: &str, v: Vec3) { unsafe { glUniform3f(self.u[n], v.x, v.y, v.z) } }
-    fn v4(&self, n: &str, v: Vec4) { unsafe { glUniform4f(self.u[n], v.x, v.y, v.z, v.w) } }
-    fn f(&self, n: &str, v: f32) { unsafe { glUniform1f(self.u[n], v) } }
-    fn i(&self, n: &str, v: i32) { unsafe { glUniform1i(self.u[n], v) } }
+    pub fn on(&self) { unsafe { glUseProgram(self.id) } }
+    pub fn m(&self, n: &str, m: &Mat4) { unsafe { glUniformMatrix4fv(self.u[n], 1, 0, m.to_cols_array().as_ptr()) } }
+    pub fn v3(&self, n: &str, v: Vec3) { unsafe { glUniform3f(self.u[n], v.x, v.y, v.z) } }
+    pub fn v4(&self, n: &str, v: Vec4) { unsafe { glUniform4f(self.u[n], v.x, v.y, v.z, v.w) } }
+    pub fn f(&self, n: &str, v: f32) { unsafe { glUniform1f(self.u[n], v) } }
+    pub fn v4s(&self, n: &str, v: &[f32]) { unsafe { glUniform4fv(self.u[n], v.len() as i32 / 4, v.as_ptr()) } }
+    pub fn i(&self, n: &str, v: i32) { unsafe { glUniform1i(self.u[n], v) } }
 }
 const SCENE_U: [&str; 24] = ["u_vp", "u_time", "u_sun_vp", "u_dyn_vp", "u_cam", "u_night", "u_sun", "u_sun_c", "u_zen", "u_hor", "u_tex", "u_nrm", "u_sign", "u_sm", "u_dm", "u_amb_u", "u_amb_d", "u_fog", "u_head", "u_head_d", "u_wet", "u_ivp", "u_right", "u_up"];
 const FS_TRI: &str = "out vec2 v_p; void main() { v_p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(v_p, 1.0, 1.0); }";
 const VERT: &str = include_str!("glsl/scene.vert");
 const SKY: &str = include_str!("glsl/sky.inc");
 
-unsafe fn buf(kind: u32, d: &[u8], usage: u32) -> u32 { let mut b = 0; glGenBuffers(1, &mut b); glBindBuffer(kind, b); glBufferData(kind, d.len() as _, d.as_ptr() as *const _, usage); b }
+pub unsafe fn buf(kind: u32, d: &[u8], usage: u32) -> u32 { let mut b = 0; glGenBuffers(1, &mut b); glBindBuffer(kind, b); glBufferData(kind, d.len() as _, d.as_ptr() as *const _, usage); b }
 unsafe fn shadow_target(n: i32) -> (u32, u32) {
     let (mut t, mut f) = (0, 0);
     glGenTextures(1, &mut t); glBindTexture(GL_TEXTURE_2D, t);
@@ -177,7 +178,7 @@ impl Gfx {
                 depth: Prog::new(VERT, include_str!("glsl/depth.frag"), "#define DEPTH\n", &SCENE_U),
                 sky: p(FS_TRI, &format!("{SKY}{}", include_str!("glsl/sky.frag"))), glow: p(include_str!("glsl/glow.vert"), include_str!("glsl/glow.frag")),
                 ui: Prog::new(include_str!("glsl/ui.vert"), include_str!("glsl/ui.frag"), "", &["u_res", "u_font"]), copy: Prog::new(FS_TRI, include_str!("glsl/copy.frag"), "", &["u_src", "u_px", "u_sharp"]),
-                tex, nrm, sign: 0, font: 0, ident, stream, tri, glow_vao, ui_vao, ui_vbo, sm: shadow_target(SHADOW), dm: shadow_target(DYN),
+                tex, nrm, sign: 0, font: 0, one: 0, ident, stream, tri, glow_vao, ui_vao, ui_vbo, sm: shadow_target(SHADOW), dm: shadow_target(DYN),
                 msaa: (0, 0, 0), res: (0, 0), size: (0, 0), q, built: None, sun_vp: Mat4::IDENTITY, dyn_vp: Mat4::IDENTITY, sun_at: Vec3::splat(1e9), sun_dir: Vec3::Y, sun_dirty: true,
                 gpu, tris: 0, calls: 0, web: cfg!(target_arch = "wasm32"), screen_fbo: fbo as u32,
             };
@@ -197,6 +198,31 @@ impl Gfx {
     pub fn tex_r8(w: i32, h: i32, d: &[u8]) -> u32 { unsafe { let mut t = 0; glGenTextures(1, &mut t); glBindTexture(GL_TEXTURE_2D, t); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexImage2D(GL_TEXTURE_2D, 0, 0x8229, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, d.as_ptr() as *const _); for (k, v) in [(GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)] { glTexParameteri(GL_TEXTURE_2D, k, v as _); } t } }
     pub fn update_font(&self, w: i32, y: i32, d: &[u8]) { unsafe { glBindTexture(GL_TEXTURE_2D, self.font); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, w, d.len() as i32 / w, GL_RED, GL_UNSIGNED_BYTE, d.as_ptr() as *const _); } }
 
+    /// bắt đầu một khung hình vào vùng khử răng cưa; trả về cỡ thật
+    pub fn begin(&mut self, w: i32, h: i32) -> (i32, i32) { let (rw, rh) = (((w as f32 * self.q.scale) as i32).max(16), ((h as f32 * self.q.scale) as i32).max(16)); self.targets(rw, rh); unsafe { glBindFramebuffer(GL_FRAMEBUFFER, self.msaa.0); glViewport(0, 0, rw, rh); } (rw, rh) }
+    pub fn finish(&mut self, w: i32, h: i32, rw: i32, rh: i32) {
+        unsafe {
+            // ra màn hình
+            glBindFramebuffer(0x8CA8, self.msaa.0);
+            glBindFramebuffer(0x8CA9, self.res.0);
+            glBlitFramebuffer(0, 0, rw, rh, 0, 0, rw, rh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_FRAMEBUFFER, self.screen_fbo); glViewport(0, 0, w, h);
+            glDisable(GL_DEPTH_TEST);
+            let s = &self.copy; s.on(); s.i("u_src", 0); glUniform2f(s.u["u_px"], 1.0 / rw as f32, 1.0 / rh as f32); s.f("u_sharp", if self.q.scale < 0.99 { 0.22 } else { 0.10 });
+            glBindTexture(GL_TEXTURE_2D, self.res.1); glBindVertexArray(self.tri); glDrawArrays(GL_TRIANGLES, 0, 3);
+            glBindVertexArray(0);
+        }
+    }
+    pub fn white(&mut self) -> u32 { if self.one == 0 { self.one = Self::tex_rgba(1, 1, &[255; 4], true, false); } self.one }
+    /// dãy nhà làm nền trong cảnh nhìn gần
+    pub fn row(&mut self, ms: &[GMesh], vp: Mat4, cam: Vec3, night: bool, time: f32) {
+        let mut e = env(if night { 20.0 } else { 9.0 }); if !night { e.sun = vec3(0.45, 0.62, 0.64).normalize(); } e.fog = 0.004;
+        let s = &self.scene; s.on(); s.m("u_vp", &vp); s.m("u_sun_vp", &Mat4::from_translation(Vec3::splat(9.0))); s.m("u_dyn_vp", &Mat4::from_translation(Vec3::splat(9.0))); s.v3("u_cam", cam); s.f("u_time", time);
+        s.v3("u_sun", e.sun); s.v3("u_sun_c", e.sun_c); s.v3("u_zen", e.zen); s.v3("u_hor", e.hor); s.f("u_night", e.night); s.v3("u_amb_u", e.amb_u); s.v3("u_amb_d", e.amb_d); s.f("u_fog", e.fog); s.f("u_wet", 0.0); s.v4("u_head", Vec4::ZERO); s.v3("u_head_d", Vec3::Z);
+        unsafe { for (i, (n, k, t)) in [("u_tex", TEX_ARRAY, self.tex), ("u_nrm", TEX_ARRAY, self.nrm), ("u_sign", GL_TEXTURE_2D, self.sign), ("u_sm", GL_TEXTURE_2D, self.sm.0), ("u_dm", GL_TEXTURE_2D, self.dm.0)].iter().enumerate() { s.i(n, i as i32); glActiveTexture(GL_TEXTURE0 + i as u32); glBindTexture(*k, *t); }
+            for m in ms { self.draw(m); }
+            glActiveTexture(GL_TEXTURE0 + 3); glBindTexture(TEX_ARRAY, self.tex); glActiveTexture(GL_TEXTURE0); }
+    }
     pub fn mesh(&self, m: &Mesh) -> GMesh {
         if m.i.is_empty() { return GMesh::default(); }
         unsafe {
@@ -337,16 +363,8 @@ impl Gfx {
                 glDisable(GL_BLEND);
             }
             glDepthMask(1);
-            // ra màn hình
-            glBindFramebuffer(0x8CA8, self.msaa.0);
-            glBindFramebuffer(0x8CA9, self.res.0);
-            glBlitFramebuffer(0, 0, rw, rh, 0, 0, rw, rh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-            glBindFramebuffer(GL_FRAMEBUFFER, self.screen_fbo); glViewport(0, 0, w, h);
-            glDisable(GL_DEPTH_TEST);
-            let s = &self.copy; s.on(); s.i("u_src", 0); glUniform2f(s.u["u_px"], 1.0 / rw as f32, 1.0 / rh as f32); s.f("u_sharp", if self.q.scale < 0.99 { 0.22 } else { 0.10 });
-            glBindTexture(GL_TEXTURE_2D, self.res.1); glBindVertexArray(self.tri); glDrawArrays(GL_TRIANGLES, 0, 3);
-            glBindVertexArray(0);
         }
+        self.finish(w, h, rw, rh);
     }
     pub fn clear(&mut self, w: i32, h: i32, c: Vec3) { unsafe { glBindFramebuffer(GL_FRAMEBUFFER, self.screen_fbo); glViewport(0, 0, w, h); glClearColor(c.x, c.y, c.z, 1.0); glClear(GL_COLOR_BUFFER_BIT); } }
     pub fn draw_ui(&mut self, w: i32, h: i32, v: &[UiV], cut: &[(usize, Option<[f32; 4]>)]) {

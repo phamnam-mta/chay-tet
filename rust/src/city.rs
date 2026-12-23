@@ -785,6 +785,16 @@ pub fn build(map: &Map, e: usize) -> Built {
     out.cells = finish(cs, map, e, &world, &mut out.lights, len);
     out
 }
+/// dãy nhà ống quay mặt về +Z, làm nền cho cảnh nhìn gần
+pub fn row(half: f32, night: bool, seed: u64, at_: Vec3) -> Mesh {
+    let _ = night; let mut r = Rng::new(seed * 17 + 3);
+    let mut c = Ctx { near: Kit::new(), det: Kit::new(), far: Kit::new(), tiny: Kit::new(), leaf: Kit::new(), props: vec![], occ: vec![], lights: vec![], base: Affine3A::IDENTITY, flip: false };
+    let mut x = -half; while x < half { let w = r.r(3.4, 5.2); let h = plan(&mut r, w, "phoco", 1, 60); c.at(Affine3A::from_translation(vec3(x + w * 0.5, -KERB, 0.0))); house(&mut c, &h, false); x += w; }
+    let mut s = -half; while s < half { c.lights.push(Light { p: vec3(s, 6.8, 5.0), n: -Vec3::Y, c: LAMP_C }); s += 15.0; }
+    let mut m = c.near.m; let n = m.v.len() as u32; m.v.extend(c.det.m.v); m.i.extend(c.det.m.i.iter().map(|i| i + n));
+    shade(&mut m, &c.occ, &c.lights, &mut Default::default());
+    for v in &mut m.v { v.pos = (Vec3::from(v.pos) + at_).into(); } m
+}
 fn front_z(hw: f32, wk: f32) -> f32 { hw + wk }
 
 fn stall(cx: &mut Ctx, r: &mut Rng, p: Vec3) {

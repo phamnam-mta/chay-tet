@@ -1,0 +1,47 @@
+//! Tệp kèm theo: do tools/rust/kho.py ghi.
+use std::borrow::Cow;
+#[cfg(not(target_arch = "wasm32"))]
+pub fn get(n: &str) -> Option<Cow<'static, [u8]>> { Some(Cow::Borrowed(match n {
+    "canh/bien.jpg" => include_bytes!("../data/canh/bien.jpg"),
+    "canh/canh_com.bin" => include_bytes!("../data/canh/canh_com.bin"),
+    "canh/canh_com_a.jpg" => include_bytes!("../data/canh/canh_com_a.jpg"),
+    "canh/canh_lau.bin" => include_bytes!("../data/canh/canh_lau.bin"),
+    "canh/canh_lau_a.jpg" => include_bytes!("../data/canh/canh_lau_a.jpg"),
+    "canh/canh_pho.bin" => include_bytes!("../data/canh/canh_pho.bin"),
+    "canh/canh_pho_a.jpg" => include_bytes!("../data/canh/canh_pho_a.jpg"),
+    "canh/canh_que.bin" => include_bytes!("../data/canh/canh_que.bin"),
+    "canh/canh_que_a.jpg" => include_bytes!("../data/canh/canh_que_a.jpg"),
+    "canh/canh_tra_da.bin" => include_bytes!("../data/canh/canh_tra_da.bin"),
+    "canh/canh_tra_da_a.jpg" => include_bytes!("../data/canh/canh_tra_da_a.jpg"),
+    "canh/chieu.jpg" => include_bytes!("../data/canh/chieu.jpg"),
+    "canh/do.jpg" => include_bytes!("../data/canh/do.jpg"),
+    "canh/gach.jpg" => include_bytes!("../data/canh/gach.jpg"),
+    "canh/go.jpg" => include_bytes!("../data/canh/go.jpg"),
+    "canh/hoa.jpg" => include_bytes!("../data/canh/hoa.jpg"),
+    "canh/luoi_com_a.bin" => include_bytes!("../data/canh/luoi_com_a.bin"),
+    "canh/luoi_dem.bin" => include_bytes!("../data/canh/luoi_dem.bin"),
+    "canh/luoi_lau_a.bin" => include_bytes!("../data/canh/luoi_lau_a.bin"),
+    "canh/luoi_pho_a.bin" => include_bytes!("../data/canh/luoi_pho_a.bin"),
+    "canh/luoi_que_a.bin" => include_bytes!("../data/canh/luoi_que_a.bin"),
+    "canh/luoi_sang.bin" => include_bytes!("../data/canh/luoi_sang.bin"),
+    "canh/luoi_toi.bin" => include_bytes!("../data/canh/luoi_toi.bin"),
+    "canh/luoi_tra_da_a.bin" => include_bytes!("../data/canh/luoi_tra_da_a.bin"),
+    "canh/men.jpg" => include_bytes!("../data/canh/men.jpg"),
+    "canh/nen.jpg" => include_bytes!("../data/canh/nen.jpg"),
+    "canh/nha_gach.jpg" => include_bytes!("../data/canh/nha_gach.jpg"),
+    "canh/nha_go.jpg" => include_bytes!("../data/canh/nha_go.jpg"),
+    "canh/nha_vai.jpg" => include_bytes!("../data/canh/nha_vai.jpg"),
+    "canh/nha_vua.jpg" => include_bytes!("../data/canh/nha_vua.jpg"),
+    "canh/phong.bin" => include_bytes!("../data/canh/phong.bin"),
+    "canh/phong_dem.jpg" => include_bytes!("../data/canh/phong_dem.jpg"),
+    "canh/phong_sang.jpg" => include_bytes!("../data/canh/phong_sang.jpg"),
+    "canh/phong_toi.jpg" => include_bytes!("../data/canh/phong_toi.jpg"),
+    "canh/rom.jpg" => include_bytes!("../data/canh/rom.jpg"),
+    "canh/tranh.jpg" => include_bytes!("../data/canh/tranh.jpg"),
+    "canh/vai.jpg" => include_bytes!("../data/canh/vai.jpg"),
+    "canh/via.jpg" => include_bytes!("../data/canh/via.jpg"),
+    "canh/voi.jpg" => include_bytes!("../data/canh/voi.jpg"),
+    _ => return None }))
+}
+#[cfg(target_arch = "wasm32")]
+pub fn get(n: &str) -> Option<Cow<'static, [u8]>> { crate::store::fetch(n).map(Cow::Owned) }

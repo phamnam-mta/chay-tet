@@ -4,6 +4,7 @@ version = "0.2.0"
 edition = "2021"
 
 [dependencies]
+zune-jpeg = "0.5"
 regex-lite = "0.1"
 glam = "0.30"
 bytemuck = { version = "1", features = ["derive"] }

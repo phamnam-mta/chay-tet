@@ -35,7 +35,7 @@ pub struct Game {
     pub b: Bike, pub life: Life, pub keys: HashSet<KeyCode>, pub hour: f32, pub t: f32, last: f64,
     cam: Vec3, cam_yaw: f32, fov: f32, shake: f32, look: f32, pub view: usize, orbit: Vec2, drag: Option<Vec2>, idle: f32,
     pub way: Way, rider: Option<(bool, u32)>, ribbon: Vec<Vec3>, rng: Rng, pub filling: f32, pub at_pump: Option<usize>, pub best: f32, pub debug: bool, pub ms: f32, pub fps: f32, frames: Vec<f32>, keys_env: Vec<(usize, String)>, pub level: usize, auto: bool, slow: f32, pub stop: bool, pub help: f32,
-    wheel: f32, shots: Vec<(Vec3, f32, f32, String)>, shot_n: usize, first: bool, parts: Vec<(Vec3, Vec3, f32, f32)>, pub stage: bool, pub playing: bool, typed: bool, person: Option<usize>, tick: usize, hint: String, pic: String,
+    wheel: f32, shots: Vec<(Vec3, f32, f32, String)>, shot_n: usize, first: bool, parts: Vec<(Vec3, Vec3, f32, f32)>, pub stage: bool, clock: f64, canh: crate::canh::Canh, pub playing: bool, typed: bool, person: Option<usize>, tick: usize, hint: String, pic: String,
 }
 
 impl Game {
@@ -61,7 +61,7 @@ impl Game {
         // CT_KEYS="60:Enter 90:KeyP …": bấm phím ở khung hình thứ mấy, để tự thử
         let keys_env = env_("CT_KEYS").unwrap_or_default().split_whitespace().filter_map(|q| { let (a, b) = q.split_once(':')?; Some((a.parse().ok()?, b.to_string())) }).collect();
         let mut s = Game { g, map, w, models, k, sh, b: Bike::new(Vec3::ZERO, 0.0), life: Life::new(), keys: HashSet::new(), hour: 8.0, t: 0.0, last: miniquad::date::now(), cam: Vec3::Y * 3.0, cam_yaw: 0.0, fov: 62.0, shake: 0.0, look: 0.0, view: 0, orbit: Vec2::ZERO, drag: None, idle: 0.0,
-            way: Way::default(), rider: None, ribbon: vec![], rng: Rng::new((miniquad::date::now() * 1000.0) as u64), filling: 0.0, at_pump: None, best: 0.0, debug: false, ms: 16.0, fps: 60.0, frames: vec![], keys_env, level, auto: env_("CT_Q").is_none(), slow: 0.0, stop: false, help: 0.0, wheel: 0.0, shots, shot_n: 0, first: true, parts: vec![], stage: false, playing: false, typed: false, person: None, tick: 0, hint: String::new(), pic: env_("CT_PIC").unwrap_or_default() };
+            way: Way::default(), canh: Default::default(), clock: 0.0, rider: None, ribbon: vec![], rng: Rng::new((miniquad::date::now() * 1000.0) as u64), filling: 0.0, at_pump: None, best: 0.0, debug: false, ms: 16.0, fps: 60.0, frames: vec![], keys_env, level, auto: env_("CT_Q").is_none(), slow: 0.0, stop: false, help: 0.0, wheel: 0.0, shots, shot_n: 0, first: true, parts: vec![], stage: false, playing: false, typed: false, person: None, tick: 0, hint: String::new(), pic: env_("CT_PIC").unwrap_or_default() };
         snd::start();
         s.cmds();
         if !s.shots.is_empty() { s.auto = false; s.place_shot(); }
@@ -198,7 +198,7 @@ impl Game {
         if ok { if dt > 0.0 { self.rules(dt); if self.first && !shot { self.first = false; } } else { self.quiet(true, false); if self.first { self.life.tick(&self.map, &mut self.b, 0.016, true, false); self.b.ev.clear(); } } self.first = false; } else { self.quiet(true, false); }
         #[cfg(not(target_arch = "wasm32"))]
         if test && !ok { std::thread::sleep(std::time::Duration::from_millis(60)); }
-        self.help = (self.help - real).max(0.0);
+        self.help = (self.help - real).max(0.0); self.clock += real as f64;
         self.camera(dt);
         crate::gui::Gui::layout(&mut self.k, sw, sh);
         let want = std::env::var("CT_N").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
@@ -206,7 +206,7 @@ impl Game {
         if soon && (!shot || self.shot_n + 3 >= want) {
             if self.stage { self.draw_stage(sw as i32, sh as i32); } else if ok { self.draw(sw as i32, sh as i32); } else { self.g.clear(sw as i32, sh as i32, vec3(0.05, 0.035, 0.04)); }
             let (hud, g) = (self.driving() && !shot, &*self as *const Game); // HUD chỉ đọc
-            if !shot { crate::gui::Gui::draw(&mut self.k, real, |u| if hud || unsafe { (*g).debug } { crate::hud::draw(u, unsafe { &*g }, hud) }); crate::gui::ui(|u| u.end(&mut self.g, sw as i32, sh as i32)); }
+            if !shot && !(test && std::env::var("CT_TRAN").is_ok()) { crate::gui::Gui::draw(&mut self.k, real, |u| if hud || unsafe { (*g).debug } { crate::hud::draw(u, unsafe { &*g }, hud) }); crate::gui::ui(|u| u.end(&mut self.g, sw as i32, sh as i32)); }
         }
         if !self.pic.is_empty() { let p = self.pic.clone(); for q in p.split_whitespace() { if let Some((n, f)) = q.split_once(':') { if n.parse() == Ok(self.tick) { let d = self.g.shot(sw as i32, sh as i32); save_png(f, sw as u32, sh as u32, &d); println!("{f} khung {} cảnh {} tam giác {}", self.tick, self.k.get("stage.current").str(), self.g.tris); } } } let last = p.split_whitespace().filter_map(|q| q.split_once(':')?.0.parse::<usize>().ok()).max().unwrap_or(0); if self.tick > last { for e in &self.k.vm.errs { println!("LỖI {e}"); } std::process::exit(0); } }
         if shot { self.shot_n += 1; if self.shot_n >= want && ok { let d = self.g.shot(sw as i32, sh as i32); let (.., out) = self.shots.remove(0); save_png(&out, sw as u32, sh as u32, &d); println!("{out} tam giác {} lượt {} ms {:.0}", self.g.tris, self.g.calls, self.ms); if self.shots.is_empty() { std::process::exit(0); } self.place_shot(); } }
@@ -216,7 +216,7 @@ impl Game {
         let ks: Vec<String> = self.keys_env.iter().filter(|k| k.0 == self.tick).map(|k| k.1.clone()).collect();
         for k in ks {
             if let Some(q) = k.strip_prefix('@') { let v: Vec<f32> = q.split(',').filter_map(|x| x.parse().ok()).collect(); let z = self.k.gui.scale; self.click(MouseButton::Left, v[0] * z, v[1] * z, true); self.click(MouseButton::Left, v[0] * z, v[1] * z, false); continue; }
-            if let Some(q) = k.strip_prefix('!') { let v: Vec<&str> = q.split(',').collect(); let (p, f) = v[0].rsplit_once('.').unwrap_or(("", v[0])); let o = if p.is_empty() { self.k.m.clone() } else { self.k.get(p) }; let a = v[1..].iter().map(|x| x.parse::<f64>().map(V::F).unwrap_or(V::s(x))).collect(); self.k.vm.call(&o, f, a); self.k.vm.flush(); continue; }
+            if let Some(q) = k.strip_prefix('!') { let v: Vec<&str> = q.split(',').collect(); let (p, f) = v[0].rsplit_once('.').unwrap_or(("", v[0])); let o = if p.is_empty() { self.k.m.clone() } else { self.k.get(p) }; let a = v[1..].iter().map(|x| if x.starts_with('{') { V::from_json(&serde_json::from_str(&x.replace(';', ",")).unwrap_or_default()) } else { x.parse::<f64>().map(V::F).unwrap_or(V::s(x)) }).collect(); self.k.vm.call(&o, f, a); self.k.vm.flush(); continue; }
             if let Some(q) = k.strip_prefix('#') { let o = self.k.get(q); println!("{} {q} = {}", self.tick, o.str()); continue; }
             if let Some(q) = k.strip_prefix('>') { let v: Vec<f32> = q.split(',').filter_map(|x| x.parse().ok()).collect(); self.put(vec3(v[0], 0.0, v[1]), v.get(2).copied().unwrap_or(0.0).to_radians()); continue; }
             let (n, hold) = if let Some(n) = k.strip_suffix('+') { (n, 1) } else if let Some(n) = k.strip_suffix('-') { (n, 2) } else { (&*k, 0) };
@@ -224,7 +224,7 @@ impl Game {
             if hold != 2 { self.key(c, true, false); if n.len() == 1 { self.char(n.chars().next().unwrap()); } } if hold != 1 { self.key(c, false, false); }
         }
     }
-    fn draw_stage(&mut self, sw: i32, sh: i32) { self.g.clear(sw, sh, vec3(0.12, 0.09, 0.08)); }
+    fn draw_stage(&mut self, sw: i32, sh: i32) { let st = self.k.get("stage"); self.canh.draw(&mut self.g, &mut self.k.vm, &st, sw, sh, self.clock as f32, self.clock); }
     fn quiet(&mut self, off: bool, horn: bool) {
         if let Ok(mut m) = snd::MIX.lock() {
             let b = &self.b; let q = !off && !b.dry && b.down <= 0.0;
