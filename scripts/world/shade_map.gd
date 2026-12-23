@@ -17,6 +17,7 @@ var _at := Vector2.INF
 var _sun := Vector3.ZERO
 var _dirty := true
 var updates := 0
+var _last := -10000
 
 func _ready() -> void:
 	_march = _vp()
@@ -89,6 +90,10 @@ func tick(focus: Vector3, sun: Vector3) -> void:
 	var moved := _at.x == INF or (Vector2(focus.x, focus.z) - _at).length() > STEP * 1.6
 	if not (_dirty or moved or sun.angle_to(_sun) > 0.009):
 		return
+	# ô phố mới tới dồn dập thì gom lại, nửa giây mới tính một lần
+	if not moved and Time.get_ticks_msec() - _last < 500:
+		return
+	_last = Time.get_ticks_msec()
 	if moved:
 		_at = c
 	_dirty = false

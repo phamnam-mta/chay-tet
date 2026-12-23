@@ -1047,7 +1047,8 @@ func _apply_time() -> void:
 	sky.weather(Game.s.day, Game.s.phase if playing and not Game.s.get("free", false) else "")
 	sky.update_time(Game.s.clock, Game.s.day)
 	city.set_night(sky.night, sky.wet)
-	city.shade.tick(bike.position, sky.sun.basis.z)
+	if not loader.busy:      # đang che màn tải thì chờ dựng xong phố đã
+		city.shade.tick(bike.position, sky.sun.basis.z)
 	bike.set_night(sky.night)
 	waypoint.set_night(sky.night)
 	street.set_night(sky.night)
