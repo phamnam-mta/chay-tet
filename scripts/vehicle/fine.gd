@@ -12,7 +12,7 @@ const LOCAL_UP := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))  
 static func hull(k: MeshKit, xf: Transform3D, secs: Array, e: float, col: Color, seg: int = 26, sub: int = 4) -> void:
 	## Vỏ trơn qua các mặt cắt [vị trí dọc trục Z, lệch Y, nửa rộng, nửa cao]; e nhỏ thì vuông vai hơn.
 	seg = maxi(8, roundi(seg * k.detail))
-	sub = maxi(2, roundi(sub * k.detail))
+	sub = maxi(1, roundi(sub * k.detail))
 	var rows := []
 	var S := (secs.size() - 1) * sub
 	for i in S + 1:
@@ -120,9 +120,21 @@ static func plate(k: MeshKit, xf: Transform3D, w: float, h: float, seed_: int, t
 				if on & b[0] == 0: continue
 				k.box(c * Transform3D(Basis(), Vector3(b[1] * cw * 0.8, b[2] * ch * 0.85, 0)), Vector3(cw * 1.9 if b[3] else cw * 0.42, ch * 0.24 if b[3] else ch * 1.0, 0.0012), Color("#1c1c20"))
 
+static var _xe := {}
+
 static func scooter(k: MeshKit, body: Color) -> void:
+	## Thân xe dựng một lần rồi giữ lại: khách lên xuống chỉ phải dựng lại người.
+	var key := "%.2f|%s" % [k.detail, body.to_html()]
+	if not _xe.has(key):
+		var b := MeshKit.new()
+		b.detail = k.detail
+		_scooter(b, body)
+		_xe[key] = b.to_mesh()
+	k.add_arrays(_xe[key])
+
+static func _scooter(k: MeshKit, body: Color) -> void:
 	var keep := k.detail
-	k.detail = minf(keep, 1.0)
+	k.detail = 0.8 if keep > 1.0 else keep      # xe của mình cách máy quay mấy mét: đỡ một phần ba số mặt
 	var t := Transform3D()
 	var F := Vector3(0, 0.29, 0.68)
 	var R := Vector3(0, 0.29, -0.62)
@@ -219,12 +231,14 @@ static func scooter(k: MeshKit, body: Color) -> void:
 static func car(k: MeshKit, body: Color) -> void:
 	## Xe con bốn chỗ: thân có gờ vai, khoang kính, hốc bánh, đèn, lưới tản nhiệt, tay nắm cửa.
 	var t := Transform3D()
+	var gan := k.detail >= 0.9      # trên đường thì bỏ chi tiết vụn, bánh xe đơn giản
+	var ds := 3 if gan else 1
 	k.tag = PAINT
-	hull(k, t, [[-2.14, 0.66, 0.66, 0.24], [-2.04, 0.68, 0.80, 0.32], [-1.70, 0.68, 0.865, 0.36], [-1.0, 0.67, 0.885, 0.365], [0.0, 0.655, 0.89, 0.355], [1.0, 0.640, 0.88, 0.34], [1.70, 0.615, 0.85, 0.31], [2.02, 0.585, 0.78, 0.26], [2.13, 0.56, 0.66, 0.19]], 0.42, body, 34, 3)
+	hull(k, t, [[-2.14, 0.66, 0.66, 0.24], [-2.04, 0.68, 0.80, 0.32], [-1.70, 0.68, 0.865, 0.36], [-1.0, 0.67, 0.885, 0.365], [0.0, 0.655, 0.89, 0.355], [1.0, 0.640, 0.88, 0.34], [1.70, 0.615, 0.85, 0.31], [2.02, 0.585, 0.78, 0.26], [2.13, 0.56, 0.66, 0.19]], 0.42, body, 34, ds)
 	k.tag = PAINT
-	hull(k, t, [[-1.60, 0.98, 0.60, 0.03], [-1.25, 1.12, 0.690, 0.20], [-0.80, 1.20, 0.715, 0.265], [-0.10, 1.215, 0.720, 0.265], [0.35, 1.16, 0.712, 0.215], [0.98, 0.97, 0.66, 0.03]], 0.50, Color("#26313b"), 28, 3)
+	hull(k, t, [[-1.60, 0.98, 0.60, 0.03], [-1.25, 1.12, 0.690, 0.20], [-0.80, 1.20, 0.715, 0.265], [-0.10, 1.215, 0.720, 0.265], [0.35, 1.16, 0.712, 0.215], [0.98, 0.97, 0.66, 0.03]], 0.50, Color("#26313b"), 28, ds)
 	k.tag = PAINT
-	hull(k, t, [[-1.12, 1.375, 0.50, 0.015], [-0.80, 1.455, 0.585, 0.030], [-0.30, 1.480, 0.600, 0.032], [0.12, 1.445, 0.575, 0.026], [0.30, 1.405, 0.50, 0.012]], 0.45, body, 22, 3)
+	hull(k, t, [[-1.12, 1.375, 0.50, 0.015], [-0.80, 1.455, 0.585, 0.030], [-0.30, 1.480, 0.600, 0.032], [0.12, 1.445, 0.575, 0.026], [0.30, 1.405, 0.50, 0.012]], 0.45, body, 22, ds)
 	for s: float in [-1.0, 1.0]:
 		k.tube(t, [Vector3(0.690 * s, 0.965, 0.97), Vector3(0.655 * s, 1.21, 0.52), Vector3(0.575 * s, 1.445, 0.14)] as Array[Vector3], [0.030, 0.028, 0.026], body, 7, 4)
 		k.tube(t, [Vector3(0.575 * s, 1.45, -0.85), Vector3(0.650 * s, 1.24, -1.20), Vector3(0.665 * s, 0.98, -1.60)] as Array[Vector3], [0.030, 0.045, 0.040], body, 7, 4)
@@ -234,13 +248,20 @@ static func car(k: MeshKit, body: Color) -> void:
 			k.box(Transform3D(Basis(), Vector3(0.886 * s, 0.66, z)), Vector3(0.012, 0.50, 0.009), body.darkened(0.7))
 		k.box(Transform3D(Basis(), Vector3(0.868 * s, 0.385, -0.02)), Vector3(0.05, 0.075, 1.95), Color("#25272a"))
 		k.tag = PAINT
-		for z: float in [-0.14, -1.0]: k.sq(Transform3D(Basis(), Vector3(0.893 * s, 0.80, z)), Vector3(0.014, 0.014, 0.075), 0.6, CHROME, 10, 4)
+		for z: float in ([-0.14, -1.0] if gan else []): k.sq(Transform3D(Basis(), Vector3(0.893 * s, 0.80, z)), Vector3(0.014, 0.014, 0.075), 0.6, CHROME, 10, 4)
 		k.box(Transform3D(Basis(), Vector3(0.752 * s, 0.988, -0.28)), Vector3(0.022, 0.014, 2.2), CHROME)
 		k.sq(Transform3D(Basis(Vector3.UP, -0.2 * s), Vector3(0.93 * s, 1.03, 0.66)), Vector3(0.11, 0.075, 0.055), 0.65, body, 14, 6)
 		k.tag = 0.0
 		k.limb(t, Vector3(0.76 * s, 0.97, 0.66), Vector3(0.88 * s, 1.0, 0.66), 0.018, 0.018, Color("#1c1e21"), 6)
 		for z: float in [1.32, -1.32]:
 			var cx := Transform3D(Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)), Vector3(0.80 * s, 0.35, z))      # hốc bánh
+			if not gan:
+				k.tag = 0.0
+				lathe(k, cx, [[-0.105, 0.24], [-0.105, 0.325], [0.105, 0.325], [0.105, 0.24]], RUBBER, 20)
+				k.tag = PAINT
+				lathe(k, cx, [[0.085 * s, 0.24], [0.085 * s + 0.001, 0.07]] if s > 0.0 else [[-0.086, 0.07], [-0.085, 0.24]], Color("#8d9297"), 20)
+				k.tag = 0.0
+				continue
 			lathe(k, cx, [[-0.092, 0.001], [-0.092, 0.415], [0.092, 0.415], [0.092, 0.001]], Color("#101113"), 26)
 			wheel(k, Vector3(0.815 * s, 0.335, z), 0.335, 0.21, 5, Color("#a9aeb3"), 0.0, 0.088 * s)
 		k.sq(Transform3D(Basis(Vector3.UP, 0.42 * s), Vector3(0.62 * s, 0.70, 2.03)), Vector3(0.205, 0.075, 0.07), 0.6, Color("#1d2126"), 16, 6)
@@ -251,7 +272,8 @@ static func car(k: MeshKit, body: Color) -> void:
 	k.sq(Transform3D(Basis(), Vector3(0, 0.43, 2.09)), Vector3(0.62, 0.065, 0.05), 0.4, Color("#17191c"), 18, 5)
 	k.sq(Transform3D(Basis(), Vector3(0, 0.44, -2.10)), Vector3(0.62, 0.075, 0.05), 0.4, Color("#1f2225"), 18, 5)
 	k.tag = PAINT
-	for i in 3: k.box(Transform3D(Basis(), Vector3(0, 0.575 + i * 0.045, 2.152)), Vector3(0.70 - i * 0.03, 0.012, 0.012), CHROME)
+	for i in (3 if gan else 1): k.box(Transform3D(Basis(), Vector3(0, 0.575 + i * 0.045, 2.152)), Vector3(0.70 - i * 0.03, 0.012, 0.012), CHROME)
 	k.tag = 0.0
+	if not gan: return
 	plate(k, Transform3D(Basis(), Vector3(0, 0.47, 2.150)), 0.235, 0.055, 11, false)
 	plate(k, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.70, -2.150)), 0.235, 0.055, 12, false)

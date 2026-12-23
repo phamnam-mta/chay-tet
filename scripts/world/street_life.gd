@@ -86,7 +86,9 @@ func _mesh_for(kind: String, v: int, frame: int = -1) -> Mesh:
 				for z in [-0.24, 0.24]:
 					kit.limb(t, Vector3(x, 0.36, z), Vector3(x, 0.04, z + 0.02), 0.045, 0.028, col.darkened(0.1), 6)
 		"oto":
+			Models.detail = 0.62
 			_meshes[key] = Models.car([Color("#f4f4f2"), Color("#1f1f22"), Color("#a7adb3"), Color("#22507a")][v])
+			Models.detail = 1.0
 			return _meshes[key]
 		_:
 			Props.person(kit, Vector3.ZERO, 0.0, r, false, "", step)

@@ -19,8 +19,11 @@ func _init() -> void:
 	mat.shader = load("res://shaders/city.gdshader")
 	mat.set_shader_parameter("wall_tex_amount", 0.0)
 	mat.set_shader_parameter("in_street", 0.0)
+	Models.detail = 0.62
+	var duong := Models.car(Color("#f4f4f2"))
+	Models.detail = 1.0
 	var red := Color("#c83a2c")
-	for q in [[Models.scooter(red, false), Vector3(-1.75, 0, 0), 0.9], [Models.scooter(red, false), Vector3(-0.35, 0, 0), 3.7], [Models.scooter(Color("#2a4f9a"), true, Color("#e8711a"), Color("#ff8a1d")), Vector3(1.0, 0, -0.2), 2.6], [Models.car(Color("#8b1e24")), Vector3(3.6, 0, -2.0), 0.7], [Models.car(Color("#f4f4f2")), Vector3(-2.4, 0, -4.0), 2.5]]:
+	for q in [[Models.scooter(red, false), Vector3(-1.75, 0, 0), 0.9], [Models.scooter(red, false), Vector3(-0.35, 0, 0), 3.7], [Models.scooter(Color("#2a4f9a"), true, Color("#e8711a"), Color("#ff8a1d")), Vector3(1.0, 0, -0.2), 2.6], [Models.car(Color("#8b1e24")), Vector3(3.6, 0, -2.0), 0.7], [duong, Vector3(-2.4, 0, -4.0), 2.5]]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = q[0]
 		mi.material_override = mat
