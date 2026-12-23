@@ -87,7 +87,7 @@ func _label_of(where, fallback: String = "") -> String:
 func fare_for(a: Vector3, b: Vector3) -> int:
 	var d := a.distance_to(b) * 1.3
 	var vkm := d * 2.2 / 1000.0
-	return int(round((11000.0 + vkm * 9500.0) * Game.surge() / 1000.0)) * 1000
+	return int(round((12000.0 + vkm * 10500.0) * Game.surge() / 1000.0)) * 1000
 
 func available_encounters() -> Array:
 	var out: Array = []

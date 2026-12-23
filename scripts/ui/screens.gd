@@ -778,7 +778,11 @@ func _app_wallet(_can_end: bool) -> Control:
 	var w := UIKit.vbox(8)
 	w.add_child(UIKit.label("Số dư", 16, UIKit.MUTED))
 	w.add_child(UIKit.label(Game.fmt_money(Game.s.money), 44, UIKit.GREEN if Game.s.money >= 0 else UIKit.RED, true))
-	w.add_child(UIKit.label("Nợ tiền nhà %s  ·  Vé về quê %s" % [Game.fmt_money(Game.s.rent_debt), Game.fmt_money(Game.ticket_price())], 17, UIKit.GOLD))
+	if not Game.s.get("free", false):
+		var parts: Array = Game.goal().rows.map(func(r): return "%s %s" % [r[0], Game.fmt_money(r[1])])
+		if not parts.is_empty():
+			w.add_child(UIKit.label("  ·  ".join(parts), 17, UIKit.GOLD))
+		w.add_child(UIKit.label(Game.goal_line(), 17))
 	w.add_child(UIKit.label("%d cuốc  ·  ★ %.2f  ·  %d khách quen  ·  đã kiếm %s" % [Game.s.rides, Game.stars(), Game.s.regulars.size(), Game.fmt_money(Game.s.earned_total)], 16, UIKit.MUTED))
 	w.add_child(UIKit.label("Lời hứa với nhà", 19, UIKit.GOLD, true))
 	for k in [["ve", "Mua vé xe về quê"], ["qua_bo", "Quà cho %s" % Game.s.dad], ["ao_em", "Áo mới cho em"], ["lixi", "Tiền lì xì"]]:

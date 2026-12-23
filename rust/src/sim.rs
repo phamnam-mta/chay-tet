@@ -5,6 +5,9 @@ use glam::*;
 
 pub const TANK: f32 = 4.0;            // lít
 pub const PRICE: f32 = 21450.0;
+pub const BOTTLE: i64 = 30000;       // chai xăng một lít bán ven đường
+/// Lít mỗi giây. Đi thường 100 m hết chừng 330 đồng, vọt ga hết chừng 520: một bình được khoảng 13 cuốc, vọt ga suốt thì 8.
+pub fn burn(v: f32, thr: f32, boost: bool) -> f32 { 0.0002 + v * (0.00006 + thr * 0.00008 * if boost { 2.2 } else { 1.0 }) }
 pub const TOP: f32 = 17.5;            // 63 km/h ga thường
 pub const TOP_MAX: f32 = 32.0;        // 115 km/h hết ga
 #[derive(Default, Clone, Copy)]
@@ -68,7 +71,7 @@ impl Bike {
             } else if self.v < 0.0 { self.v = (self.v + 4.0 * dt).min(0.0); }
         }
         // xăng: ga càng sâu càng hao
-        if !self.dry { let use_ = (0.00016 + self.thr * self.v.abs() * 0.000040 * if i.boost { 2.3 } else { 1.0 } + self.v.abs() * 0.000018) * dt * 9.0 * self.thrift; self.fuel = (self.fuel - use_).max(0.0);
+        if !self.dry { let use_ = burn(self.v.abs(), self.thr, i.boost) * dt * self.thrift; self.fuel = (self.fuel - use_).max(0.0);
             if self.fuel == 0.0 { self.ev.push(Ev::Dry); } else if self.fuel < 0.6 && !self.warned { self.warned = true; self.ev.push(Ev::LowFuel); } if self.fuel > 1.0 { self.warned = false; } }
         // lái: xe càng nhanh càng đằm
         let t = i.steer * if wheel_up { 0.45 } else { 1.0 };

@@ -44,7 +44,7 @@ func new_game(name: String = "Tùng", home: String = "Nam Định", call_idx: in
 		"day": 0,
 		"phase": "sang",
 		"clock": 6 * 60 + 30,
-		"money": 650000,
+		"money": 300000,
 		"rent_debt": 700000,          # phần tiền nhà còn nợ chủ trọ
 		"energy": 70.0,
 		"bike_hp": 100.0,             # độ bền xe: va chạm thì giảm, sửa trong mục Mua sắm
@@ -150,7 +150,7 @@ func add_money(v: int, reason: String) -> void:
 	if v > 0:
 		s.earned_total += v
 	s.tx = s.get("tx", [])
-	s.tx.append({"v": v, "why": reason, "day": s.day, "clock": clock_text(), "left": s.money})
+	s.tx.append({"v": v, "why": reason, "day": s.day, "clock": clock_text(), "at": int(s.clock), "left": s.money})
 	if s.tx.size() > 40:
 		s.tx.pop_front()
 	money_changed.emit(v, reason)
@@ -169,8 +169,44 @@ func fmt_money(v: int) -> String:
 	return ("-" if neg else "") + out + "đ"
 
 func ticket_price() -> int:
-	var base: int = [420000, 450000, 480000, 520000, 580000, 650000, 750000, 0][clamp(s.day, 0, 7)]
+	var base: int = [420000, 440000, 460000, 490000, 530000, 580000, 650000, 0][clamp(s.day, 0, 7)]
 	return int(round(base * Hometowns.ticket_mult(s.get("home", "")) / 10000.0)) * 10000
+
+func goal() -> Dictionary:
+	## Về quê đủ đầy thì còn phải lo bao nhiêu: tiền nhà, vé, quà đã hứa. {rows, need, miss, days}
+	var rows: Array = []
+	if s.rent_debt > 0:
+		rows.append(["Tiền nhà còn nợ", int(s.rent_debt)])
+	if not s.promises.get("ve", false) and ticket_price() > 0:
+		rows.append(["Vé về %s (hôm nay)" % s.home, ticket_price()])
+	var gifts := 0
+	for it in Week.SHOP:
+		if it.id != "ve" and it.has("promise") and not s.promises.get(it.promise, false):
+			gifts += int(it.price)
+	if gifts > 0:
+		rows.append(["Quà đã hứa với nhà", gifts])
+	var need := 0
+	for r in rows:
+		need += r[1]
+	return {"rows": rows, "need": need, "miss": maxi(0, need - int(s.money)), "days": maxi(1, 8 - int(s.day))}
+
+func goal_line() -> String:
+	var g := goal()
+	if g.need == 0:
+		return "Vé, tiền nhà, quà: lo xong hết rồi. Giờ chạy thêm được đồng nào là của mình."
+	if g.miss == 0:
+		return "Tiền trong ví đã đủ trả nhà, mua vé và mua quà. Nhớ mua trước khi hết vé."
+	return "Để về quê đủ đầy còn thiếu %s, mỗi ngày cần để ra chừng %s." % [fmt_money(g.miss), fmt_money(int(ceil(float(g.miss) / g.days / 10000.0)) * 10000)]
+
+func spent_since(day: int, from: int) -> Dictionary:
+	## Đã chi từ mốc giờ này của ngày: {all, gas}
+	var out := {"all": 0, "gas": 0}
+	for t in s.get("tx", []):
+		if int(t.v) < 0 and int(t.day) == day and int(t.get("at", -1)) >= from:
+			out.all -= int(t.v)
+			if "xăng" in str(t.why).to_lower():
+				out.gas -= int(t.v)
+	return out
 
 func surge() -> float:
 	return 1.0 + s.day * 0.08 + (0.35 if s.get("night_extended", false) else 0.0)

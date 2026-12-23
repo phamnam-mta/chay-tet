@@ -5681,7 +5681,7 @@ func _label_of(where, fallback: String = "") -> String:
 func fare_for(a: Vector3, b: Vector3) -> int:
 	var d := a.distance_to(b) * 1.3
 	var vkm := d * 2.2 / 1000.0
-	return int(round((11000.0 + vkm * 9500.0) * Game.surge() / 1000.0)) * 1000
+	return int(round((12000.0 + vkm * 10500.0) * Game.surge() / 1000.0)) * 1000
 func available_encounters() -> Array:
 	var out: Array = []
 	if Game.s.get("free", false):
@@ -6767,7 +6767,7 @@ func new_game(name: String = "Tùng", home: String = "Nam Định", call_idx: in
 		"day": 0,
 		"phase": "sang",
 		"clock": 6 * 60 + 30,
-		"money": 650000,
+		"money": 300000,
 		"rent_debt": 700000,          # phần tiền nhà còn nợ chủ trọ
 		"energy": 70.0,
 		"bike_hp": 100.0,             # độ bền xe: va chạm thì giảm, sửa trong mục Mua sắm
@@ -6856,7 +6856,7 @@ func add_money(v: int, reason: String) -> void:
 	if v > 0:
 		s.earned_total += v
 	s.tx = s.get("tx", [])
-	s.tx.append({"v": v, "why": reason, "day": s.day, "clock": clock_text(), "left": s.money})
+	s.tx.append({"v": v, "why": reason, "day": s.day, "clock": clock_text(), "at": int(s.clock), "left": s.money})
 	if s.tx.size() > 40:
 		s.tx.pop_front()
 	money_changed.emit(v, reason)
@@ -6873,8 +6873,39 @@ func fmt_money(v: int) -> String:
 			out = "." + out
 	return ("-" if neg else "") + out + "đ"
 func ticket_price() -> int:
-	var base: int = [420000, 450000, 480000, 520000, 580000, 650000, 750000, 0][clamp(s.day, 0, 7)]
+	var base: int = [420000, 440000, 460000, 490000, 530000, 580000, 650000, 0][clamp(s.day, 0, 7)]
 	return int(round(base * Hometowns.ticket_mult(s.get("home", "")) / 10000.0)) * 10000
+func goal() -> Dictionary:
+	var rows: Array = []
+	if s.rent_debt > 0:
+		rows.append(["Tiền nhà còn nợ", int(s.rent_debt)])
+	if not s.promises.get("ve", false) and ticket_price() > 0:
+		rows.append(["Vé về %s (hôm nay)" % s.home, ticket_price()])
+	var gifts := 0
+	for it in Week.SHOP:
+		if it.id != "ve" and it.has("promise") and not s.promises.get(it.promise, false):
+			gifts += int(it.price)
+	if gifts > 0:
+		rows.append(["Quà đã hứa với nhà", gifts])
+	var need := 0
+	for r in rows:
+		need += r[1]
+	return {"rows": rows, "need": need, "miss": maxi(0, need - int(s.money)), "days": maxi(1, 8 - int(s.day))}
+func goal_line() -> String:
+	var g := goal()
+	if g.need == 0:
+		return "Vé, tiền nhà, quà: lo xong hết rồi. Giờ chạy thêm được đồng nào là của mình."
+	if g.miss == 0:
+		return "Tiền trong ví đã đủ trả nhà, mua vé và mua quà. Nhớ mua trước khi hết vé."
+	return "Để về quê đủ đầy còn thiếu %s, mỗi ngày cần để ra chừng %s." % [fmt_money(g.miss), fmt_money(int(ceil(float(g.miss) / g.days / 10000.0)) * 10000)]
+func spent_since(day: int, from: int) -> Dictionary:
+	var out := {"all": 0, "gas": 0}
+	for t in s.get("tx", []):
+		if int(t.v) < 0 and int(t.day) == day and int(t.get("at", -1)) >= from:
+			out.all -= int(t.v)
+			if "xăng" in str(t.why).to_lower():
+				out.gas -= int(t.v)
+	return out
 func surge() -> float:
 	return 1.0 + s.day * 0.08 + (0.35 if s.get("night_extended", false) else 0.0)
 func stars() -> float:
@@ -9630,7 +9661,11 @@ func _app_wallet(_can_end: bool) -> Control:
 	var w := UIKit.vbox(8)
 	w.add_child(UIKit.label("Số dư", 16, UIKit.MUTED))
 	w.add_child(UIKit.label(Game.fmt_money(Game.s.money), 44, UIKit.GREEN if Game.s.money >= 0 else UIKit.RED, true))
-	w.add_child(UIKit.label("Nợ tiền nhà %s  ·  Vé về quê %s" % [Game.fmt_money(Game.s.rent_debt), Game.fmt_money(Game.ticket_price())], 17, UIKit.GOLD))
+	if not Game.s.get("free", false):
+		var parts: Array = Game.goal().rows.map(func(r): return "%s %s" % [r[0], Game.fmt_money(r[1])])
+		if not parts.is_empty():
+			w.add_child(UIKit.label("  ·  ".join(parts), 17, UIKit.GOLD))
+		w.add_child(UIKit.label(Game.goal_line(), 17))
 	w.add_child(UIKit.label("%d cuốc  ·  ★ %.2f  ·  %d khách quen  ·  đã kiếm %s" % [Game.s.rides, Game.stars(), Game.s.regulars.size(), Game.fmt_money(Game.s.earned_total)], 16, UIKit.MUTED))
 	w.add_child(UIKit.label("Lời hứa với nhà", 19, UIKit.GOLD, true))
 	for k in [["ve", "Mua vé xe về quê"], ["qua_bo", "Quà cho %s" % Game.s.dad], ["ao_em", "Áo mới cho em"], ["lixi", "Tiền lì xì"]]:
@@ -10265,9 +10300,15 @@ func toggle() -> void:
 		_fill()
 func _fill() -> void:
 	UIKit.clear(_list)
-	for q in [["Nợ tiền nhà", Game.fmt_money(Game.s.rent_debt)], ["Vé về %s hôm nay" % Game.s.home, "đã mua" if Game.s.promises.get("ve", false) else Game.fmt_money(Game.ticket_price())]]:
-		_row(q[0], q[1], UIKit.GOLD)
-	_list.add_child(HSeparator.new())
+	if not Game.s.get("free", false):
+		var g := Game.goal()
+		for q in g.rows:
+			_row(q[0], Game.fmt_money(q[1]), UIKit.GOLD)
+		if g.need > 0:
+			_row("Còn thiếu" if g.miss > 0 else "Trong ví", Game.fmt_money(g.miss) if g.miss > 0 else "đã đủ", Color("#ff8a7a") if g.miss > 0 else UIKit.GREEN)
+		else:
+			_row("Vé, tiền nhà, quà", "xong hết", UIKit.GREEN)
+		_list.add_child(HSeparator.new())
 	var tx: Array = Game.s.get("tx", []).slice(-6)
 	tx.reverse()
 	if tx.is_empty():
@@ -15214,13 +15255,17 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	keen = "keen" in OS.get_cmdline_user_args()
 	human = "--human" in OS.get_cmdline_user_args()
+	saver = "--saver" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--pace="): pace = float(a.split("=")[1])
 		if a.begins_with("--pick="): wish = a.split("=")[1].split(";")
 		if a.begins_with("--flags="):
 			for f in a.split("=")[1].split(","): (func(): Game.set_flag(f)).call_deferred()
 	m.set_meta("so", [])
 	Game.money_changed.connect(func(v, r): m.get_meta("so").append([v, str(r).split(" (")[0]]))
-	m.director.ride_finished.connect(func(r): done[r.ride.id] = r.stars; print("  cuốc ", r.ride.id, " sao ", r.stars, " điểm ", int(r.score), " trễ? ", int(r.components.ontime)))
+	m.director.ride_finished.connect(func(r): done[r.ride.id] = r.stars; print("  cuốc ", r.ride.id, " cước ", r.fare, " tip ", r.tip, " đi ", int(Game.s.get("bot_m", 0.0)), "m giờ ", Game.s.day, Game.s.phase, " sao ", r.stars, " điểm ", int(r.score), " trễ? ", int(r.components.ontime)))
+var pace := 7.5        # --pace=5: người chơi chậm, hay lạc
+var saver := false     # --saver: biết để dành
 var wish: PackedStringArray = []
 var resumes := 0
 func _process(d: float) -> void:
@@ -15259,6 +15304,7 @@ func _process(d: float) -> void:
 		for l in Week.ending().lines: print("   + ", l)
 		for l in Week.ending().epilogue: print("   - ", l)
 		get_tree().quit(); return
+	if saver: _save_up()
 	if rng.seed != 0 and keen:
 		if not m.hud.last_line.tags.is_empty(): Game.pin(m.hud.last_line.text, m.hud.last_line.who, m.hud.last_line.tags)
 		if Game.s.day >= 5 and not ("ve" in Game.s.items) and Game.ticket_price() > 0 and Game.s.money > Game.ticket_price():
@@ -15308,4 +15354,22 @@ func _process(d: float) -> void:
 			else:
 				m.bike.place(m.gps.dest, m.bike.forward())
 func _spend(dist: float) -> void:
-	Game.advance(dist / 7.5 * Game.GAME_MIN_PER_SEC)
+	Game.s["bot_m"] = Game.s.get("bot_m", 0.0) + dist
+	Game.advance(dist / pace * Game.GAME_MIN_PER_SEC)
+func _save_up() -> void:
+	var spare: int = Game.s.money - 120000
+	var tk: int = Game.ticket_price()
+	if not ("ve" in Game.s.items):
+		if tk > 0 and spare >= tk:
+			Game.add_money(-tk, "Vé về quê"); Game.s.items.append("ve"); Game.s.promises.ve = true; Game.set_flag("ve_bought"); print("  NGÀY ", Game.s.day, " mua vé ", tk)
+		return
+	if Game.s.rent_debt > 0:
+		if spare >= Game.s.rent_debt:
+			Game.add_money(-Game.s.rent_debt, "Tiền nhà"); Game.s.rent_debt = 0; print("  NGÀY ", Game.s.day, " trả hết tiền nhà")
+		return
+	for it in Week.SHOP:
+		if it.id != "ve" and not (it.id in Game.s.items) and spare >= int(it.price):
+			Game.add_money(-int(it.price), "Quà Tết"); Game.s.items.append(it.id); print("  NGÀY ", Game.s.day, " mua ", it.id)
+			if it.has("promise"): Game.s.promises[it.promise] = true
+			Game.set_flag(it.id + "_bought")
+			return

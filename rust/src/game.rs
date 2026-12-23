@@ -35,7 +35,7 @@ pub struct Game {
     pub g: Gfx, pub map: Arc<Map>, pub w: World, models: Models, pub k: Kich, sh: Rc<RefCell<Shared>>,
     pub b: Bike, close: Vec<usize>, pub mini: Mini, pub life: Life, pub keys: HashSet<KeyCode>, pub hour: f32, pub t: f32, last: f64,
     cam: Vec3, cam_yaw: f32, fov: f32, shake: f32, look: f32, pub view: usize, orbit: Vec2, drag: Option<Vec2>, idle: f32,
-    pub ways: Vec<Way>, kb: Vec<(V, usize, Affine3A, u8)>, kb_have: Vec<(V, usize, u32)>, stall_n: usize, pub rain: f32, rider: Option<(bool, u32)>, ribbon: Vec<Vec3>, rng: Rng, pub filling: f32, pub at_pump: Option<usize>, pub best: f32, pub debug: bool, pub ms: f32, pub fps: f32, frames: Vec<f32>, keys_env: Vec<(usize, String)>, pub level: usize, auto: bool, slow: f32, pub stop: bool, pub help: f32,
+    pub ways: Vec<Way>, kb: Vec<(V, usize, Affine3A, u8)>, kb_have: Vec<(V, usize, u32)>, stall_n: usize, pub rain: f32, rider: Option<(bool, u32)>, ribbon: Vec<Vec3>, rng: Rng, pub filling: f32, pub bottle: f32, pub at_pump: Option<usize>, pub best: f32, pub debug: bool, pub ms: f32, pub fps: f32, frames: Vec<f32>, keys_env: Vec<(usize, String)>, pub level: usize, auto: bool, slow: f32, pub stop: bool, pub help: f32,
     wheel: f32, shots: Vec<(Vec3, f32, f32, String)>, shot_n: usize, first: bool, parts: Vec<(Vec3, Vec3, f32, f32)>, pub stage: bool, rec: Vec<i16>, pub clock: f64, canh: crate::canh::Canh, pub playing: bool, typed: bool, person: Option<usize>, tick: usize, hint: String, pic: String, clean: bool, film: Option<([f32; 8], f32)>, vid: Vec<(usize, usize, String, Option<std::process::Child>)>,
 }
 
@@ -66,7 +66,7 @@ impl Game {
         // CT_KEYS="60:Enter 90:KeyP …": bấm phím ở khung hình thứ mấy, để tự thử
         let keys_env = env_("CT_KEYS").unwrap_or_default().split_whitespace().filter_map(|q| { let (a, b) = q.split_once(':')?; Some((a.parse().ok()?, b.to_string())) }).collect();
         let mut s = Game { g, map, w, models, k, sh, mini: Default::default(), close: vec![], b: Bike::new(Vec3::ZERO, 0.0), life: Life::new(), keys: HashSet::new(), hour: 8.0, t: 0.0, last: miniquad::date::now(), cam: Vec3::Y * 3.0, cam_yaw: 0.0, fov: 62.0, shake: 0.0, look: 0.0, view: 0, orbit: Vec2::ZERO, drag: None, idle: 0.0,
-            ways: vec![], kb: vec![], kb_have: vec![], stall_n: 0, rain: 0.0, canh: Default::default(), clock: 0.0, rec: vec![], rider: None, ribbon: vec![], rng: Rng::new((miniquad::date::now() * 1000.0) as u64), filling: 0.0, at_pump: None, best: 0.0, debug: false, ms: 16.0, fps: 60.0, frames: vec![], keys_env, level, auto: env_("CT_Q").is_none(), slow: 0.0, stop: false, help: 0.0, wheel: 0.0, shots, shot_n: 0, first: true, parts: vec![], stage: false, playing: false, typed: false, person: None, tick: 0, hint: String::new(), pic: env_("CT_PIC").unwrap_or_default(), clean: false, film: None, vid: env_("CT_VID").unwrap_or_default().split_whitespace().filter_map(|q| { let (r, f) = q.split_once(':')?; let (a, b) = r.split_once('-')?; Some((a.parse().ok()?, b.parse().ok()?, f.to_string(), None)) }).collect() };
+            ways: vec![], kb: vec![], kb_have: vec![], stall_n: 0, rain: 0.0, canh: Default::default(), clock: 0.0, rec: vec![], rider: None, ribbon: vec![], rng: Rng::new((miniquad::date::now() * 1000.0) as u64), filling: 0.0, bottle: 0.0, at_pump: None, best: 0.0, debug: false, ms: 16.0, fps: 60.0, frames: vec![], keys_env, level, auto: env_("CT_Q").is_none(), slow: 0.0, stop: false, help: 0.0, wheel: 0.0, shots, shot_n: 0, first: true, parts: vec![], stage: false, playing: false, typed: false, person: None, tick: 0, hint: String::new(), pic: env_("CT_PIC").unwrap_or_default(), clean: false, film: None, vid: env_("CT_VID").unwrap_or_default().split_whitespace().filter_map(|q| { let (r, f) = q.split_once(':')?; let (a, b) = r.split_once('-')?; Some((a.parse().ok()?, b.parse().ok()?, f.to_string(), None)) }).collect() };
         snd::start();
         s.cmds();
         if !s.shots.is_empty() { s.auto = false; s.place_shot(); }
@@ -143,7 +143,7 @@ impl Game {
         self.playing = self.k.get("playing").truth(); self.stop = self.k.tree.at("paused").truth(); let st = self.k.get("stage"); self.stage = !st.at("current").str().is_empty();
         if self.shots.is_empty() { let g = self.k.vm.g("Game"); let c = g.at("s").at("clock").f32(); self.hour = (c / 60.0).rem_euclid(24.0); }
         self.life.want = if self.hour >= 22.5 || self.hour < 5.5 { (16, 6) } else { (36, 34) };
-        { let s = self.sh.borrow(); self.life.want.0 = (self.life.want.0 as f32 * s.crowd).round() as usize; self.life.flash = s.flash; self.b.thrift = if s.easy { 0.35 } else { 1.0 }; }
+        { let s = self.sh.borrow(); self.life.want.0 = (self.life.want.0 as f32 * s.crowd).round() as usize; self.life.flash = s.flash; self.b.thrift = if s.easy { 0.6 } else { 1.0 }; }
     }
 
     /// những lưới kịch bản dựng để đặt ra phố: [[lưới, chỗ đặt], …]; `who` 0: gắn theo xe
@@ -204,7 +204,15 @@ impl Game {
         self.at_pump = self.map.pumps.iter().position(|q| { let c = q.pos + q.out * 5.5; (p - c).dot(q.out).abs() < 9.0 && (p - c).dot(q.out.cross(Vec3::Y)).abs() < 9.0 });
         let g = self.k.vm.g("Game"); let money = g.at("s").at("money").num() as f32 - self.filling * PRICE;
         if self.at_pump.is_some() && slow && self.b.fuel < TANK - 0.02 && self.dn(&[E]) && money > 100.0 { let l = (0.42 * dt).min(TANK - self.b.fuel).min(money / PRICE); self.b.fuel += l; self.filling += l; }
-        else if self.filling > 0.0 { let m = (self.filling * PRICE / 1000.0).round() as i64 * 1000; let t = format!("Đổ {:.2} lít xăng", self.filling); self.filling = 0.0; self.k.vm.call(&g, "add_money", vec![V::I(-m), V::s("Đổ xăng")]); self.toast(&t); }
+        else if self.filling > 0.0 { let m = ((self.filling * PRICE / 1000.0).round() as i64 * 1000).min(g.at("s").at("money").num() as i64).max(0); let t = format!("Đổ {:.2} lít xăng", self.filling); self.filling = 0.0; self.k.vm.call(&g, "add_money", vec![V::I(-m), V::s("Đổ xăng")]); self.toast(&t); }
+        // hết xăng giữa đường: mua chai xăng của hàng ven đường, không có tiền thì có người sang cho
+        let have = g.at("s").at("money").num() as i64;
+        if self.b.dry && slow && self.dn(&[E]) && (self.at_pump.is_none() || have <= 100) {
+            self.bottle += dt;
+            if self.bottle > 1.0 { self.bottle = 0.0;
+                if have >= BOTTLE { self.b.fuel = 1.0; self.k.vm.call(&g, "add_money", vec![V::I(-BOTTLE), V::s("Chai xăng ven đường")]); self.toast("Đổ một chai xăng một lít. Đắt hơn ở cây xăng, nhưng khỏi dắt bộ"); }
+                else { self.b.fuel = 0.7; self.toast("Một bác xe ôm dừng lại, sang cho bạn ít xăng: “Chạy đi, hôm nào gặp người khác thì giúp lại.”"); } }
+        } else { self.bottle = 0.0; }
         self.wheel += self.b.v * dt / 0.29;
         self.quiet(false, horn);
     }
@@ -260,6 +268,8 @@ impl Game {
             if let Some(q) = k.strip_prefix('!') { let v: Vec<&str> = q.split(',').collect(); let (p, f) = v[0].rsplit_once('.').unwrap_or(("", v[0])); let o = if p.is_empty() { self.k.m.clone() } else { self.k.get(p) }; let a = v[1..].iter().map(|x| if x.starts_with('{') { V::from_json(&serde_json::from_str(&x.replace(';', ",")).unwrap_or_default()) } else if let Some(h) = x.strip_prefix('#') { V::C(hex(u32::from_str_radix(h, 16).unwrap_or(0)).extend(1.0)) } else { x.parse::<f64>().map(V::F).unwrap_or(V::s(x)) }).collect(); self.k.vm.call(&o, f, a); self.k.vm.flush(); continue; }
             if let Some(q) = k.strip_prefix('=') { if let Some((p, v)) = q.split_once(',') { let (o, f) = p.rsplit_once('.').unwrap_or(("", p)); let o = if o.is_empty() { self.k.m.clone() } else { self.k.get(o) }; o.put(f, V::from_json(&serde_json::from_str(v).unwrap_or_default())); } continue; }
             if let Some(q) = k.strip_prefix('#') { let o = self.k.get(q); println!("{} {q} = {}", self.tick, o.str()); continue; }
+            if let Some(q) = k.strip_prefix('|') { self.b.fuel = q.parse().unwrap_or(1.0); continue; }
+            if k == "cot_truyen" { self.k.vm.g("Game").at("s").put("free", V::B(false)); continue; }
             if let Some(q) = k.strip_prefix('&') { let q: Vec<usize> = q.split(',').filter_map(|x| x.parse().ok()).collect(); let u = &self.map.pumps[q[0]]; let (p, o) = (u.pos + u.out * 5.5, u.out); let r = o.cross(Vec3::Y); println!("cây xăng {p}"); self.put(p - r * q[1] as f32, r.x.atan2(r.z)); self.b.fuel = 0.8; continue; }
             if k == "~" { self.clean = !self.clean; continue; }
             if let Some(q) = k.strip_prefix('%') { let v: Vec<f32> = q.split(',').filter_map(|x| x.parse().ok()).collect(); self.film = <[f32; 8]>::try_from(v).ok().map(|v| (v, 0.0)); continue; }

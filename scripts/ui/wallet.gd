@@ -84,9 +84,15 @@ func toggle() -> void:
 
 func _fill() -> void:
 	UIKit.clear(_list)
-	for q in [["Nợ tiền nhà", Game.fmt_money(Game.s.rent_debt)], ["Vé về %s hôm nay" % Game.s.home, "đã mua" if Game.s.promises.get("ve", false) else Game.fmt_money(Game.ticket_price())]]:
-		_row(q[0], q[1], UIKit.GOLD)
-	_list.add_child(HSeparator.new())
+	if not Game.s.get("free", false):
+		var g := Game.goal()
+		for q in g.rows:
+			_row(q[0], Game.fmt_money(q[1]), UIKit.GOLD)
+		if g.need > 0:
+			_row("Còn thiếu" if g.miss > 0 else "Trong ví", Game.fmt_money(g.miss) if g.miss > 0 else "đã đủ", Color("#ff8a7a") if g.miss > 0 else UIKit.GREEN)
+		else:
+			_row("Vé, tiền nhà, quà", "xong hết", UIKit.GREEN)
+		_list.add_child(HSeparator.new())
 	var tx: Array = Game.s.get("tx", []).slice(-6)
 	tx.reverse()
 	if tx.is_empty():

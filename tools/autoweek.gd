@@ -14,14 +14,18 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	keen = "keen" in OS.get_cmdline_user_args()
 	human = "--human" in OS.get_cmdline_user_args()
+	saver = "--saver" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--pace="): pace = float(a.split("=")[1])
 		if a.begins_with("--pick="): wish = a.split("=")[1].split(";")
 		if a.begins_with("--flags="):
 			for f in a.split("=")[1].split(","): (func(): Game.set_flag(f)).call_deferred()
 	m.set_meta("so", [])
 	Game.money_changed.connect(func(v, r): m.get_meta("so").append([v, str(r).split(" (")[0]]))
-	m.director.ride_finished.connect(func(r): done[r.ride.id] = r.stars; print("  cuốc ", r.ride.id, " sao ", r.stars, " điểm ", int(r.score), " trễ? ", int(r.components.ontime)))
+	m.director.ride_finished.connect(func(r): done[r.ride.id] = r.stars; print("  cuốc ", r.ride.id, " cước ", r.fare, " tip ", r.tip, " đi ", int(Game.s.get("bot_m", 0.0)), "m giờ ", Game.s.day, Game.s.phase, " sao ", r.stars, " điểm ", int(r.score), " trễ? ", int(r.components.ontime)))
 
+var pace := 7.5        # --pace=5: người chơi chậm, hay lạc
+var saver := false     # --saver: biết để dành
 var wish: PackedStringArray = []
 var resumes := 0
 func _process(d: float) -> void:
@@ -61,6 +65,7 @@ func _process(d: float) -> void:
 		for l in Week.ending().lines: print("   + ", l)
 		for l in Week.ending().epilogue: print("   - ", l)
 		get_tree().quit(); return
+	if saver: _save_up()
 	if rng.seed != 0 and keen:
 		if not m.hud.last_line.tags.is_empty(): Game.pin(m.hud.last_line.text, m.hud.last_line.who, m.hud.last_line.tags)
 		if Game.s.day >= 5 and not ("ve" in Game.s.items) and Game.ticket_price() > 0 and Game.s.money > Game.ticket_price():
@@ -111,4 +116,24 @@ func _process(d: float) -> void:
 				m.bike.place(m.gps.dest, m.bike.forward())
 
 func _spend(dist: float) -> void:
-	Game.advance(dist / 7.5 * Game.GAME_MIN_PER_SEC)
+	Game.s["bot_m"] = Game.s.get("bot_m", 0.0) + dist
+	Game.advance(dist / pace * Game.GAME_MIN_PER_SEC)
+
+func _save_up() -> void:
+	## Người biết lo: để dành trả tiền nhà, mua vé, rồi mới tới quà.
+	var spare: int = Game.s.money - 120000
+	var tk: int = Game.ticket_price()
+	if not ("ve" in Game.s.items):
+		if tk > 0 and spare >= tk:
+			Game.add_money(-tk, "Vé về quê"); Game.s.items.append("ve"); Game.s.promises.ve = true; Game.set_flag("ve_bought"); print("  NGÀY ", Game.s.day, " mua vé ", tk)
+		return
+	if Game.s.rent_debt > 0:
+		if spare >= Game.s.rent_debt:
+			Game.add_money(-Game.s.rent_debt, "Tiền nhà"); Game.s.rent_debt = 0; print("  NGÀY ", Game.s.day, " trả hết tiền nhà")
+		return
+	for it in Week.SHOP:
+		if it.id != "ve" and not (it.id in Game.s.items) and spare >= int(it.price):
+			Game.add_money(-int(it.price), "Quà Tết"); Game.s.items.append(it.id); print("  NGÀY ", Game.s.day, " mua ", it.id)
+			if it.has("promise"): Game.s.promises[it.promise] = true
+			Game.set_flag(it.id + "_bought")
+			return

@@ -522,6 +522,11 @@ func _end_phase() -> void:
 	var earned: int = Game.s.earned_total - _phase_money
 	var rides: int = Game.s.rides - _phase_rides
 	var lines: Array = ["Buổi %s: %d cuốc, kiếm được %s." % [Game.phase_name().to_lower(), rides, Game.fmt_money(earned)]]
+	var out: Dictionary = Game.spent_since(Game.s.day, Game.PHASES[Game.s.phase].start)
+	if out.all > 0:
+		lines[0] += " Chi hết %s%s." % [Game.fmt_money(out.all), ", trong đó xăng %s" % Game.fmt_money(out.gas) if out.gas > 0 else ""]
+	if Game.s.phase == "toi":
+		lines.append(Game.goal_line())
 	if rides == 0 and Game.s.clock >= Game.phase_end() - 30:
 		var met: int = int(Game.s.get("phase_roam", 0))
 		lines.append(ContentWild.IDLE_ROAM % met if met > 0 else ContentWild.IDLE)
@@ -567,7 +572,9 @@ func _start_night() -> void:
 func _room_end() -> void:
 	## Cuối ngày ở phòng trọ: góp tiền nhà, rồi các cảnh có lựa chọn, rồi đi ngủ.
 	var share := 100000
-	if Game.s.money > 300000 and Game.s.rent_debt > 0:
+	# chưa có vé thì để dành mua vé trước, dư ra mới góp tiền nhà
+	var keep: int = 200000 + (0 if Game.s.promises.get("ve", false) else Game.ticket_price())
+	if Game.s.money > keep and Game.s.rent_debt > 0:
 		share = min(share, Game.s.rent_debt)
 		Game.s.rent_debt -= share
 		Game.add_money(-share, "Góp tiền nhà (còn nợ %s)" % Game.fmt_money(Game.s.rent_debt))
@@ -704,7 +711,8 @@ func _next_phase() -> void:
 			wild.night()
 			if night and Game.count("nights") == 3:
 				Game.add_message("Đạt", "Ba đêm rồi mày không ngủ. Thêm đêm nữa là ngã đấy, tao nói thật.")
-			var gas: int = clampi(Game.s.money, 0, 40000)
+			var gas: int = clampi(int(Game.s.get("bot_m", 0.0) * 3.8), 0, maxi(0, Game.s.money))
+			Game.s.bot_m = 0.0
 			if gas > 0 and _bot:
 				Game.add_money(-gas, "Đổ xăng")
 			_place_at("phongtro")
