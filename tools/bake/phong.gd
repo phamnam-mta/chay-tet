@@ -7,11 +7,13 @@ extends SceneTree
 const Room := preload("res://scripts/world/room_data.gd")
 const MATS := {      # tên: [lặp mỗi mét, màu trung bình của ảnh]
 	"son": [0.0, Color(1, 1, 1)], "go": [1.1, Color("#c48d58")], "gach": [2.5, Color("#c49a78")], "vai": [5.0, Color("#d8d8d8")],
-	"chieu": [1.25, Color("#b39655")], "hoa": [1.7, Color("#cfc0b6")], "voi": [0.55, Color("#eae9e3")], "men": [1.9, Color("#e4e4de")], "tranh": [0.0, Color("#b89a78")]}
+	"chieu": [1.25, Color("#b39655")], "hoa": [1.7, Color("#cfc0b6")], "voi": [0.55, Color("#eae9e3")], "men": [1.9, Color("#e4e4de")], "tranh": [0.0, Color("#b89a78")],
+	"via": [0.62, Color("#a99c90")], "do": [1.0, Color("#a0583c")], "rom": [0.8, Color("#a07c46")], "nen": [0.45, Color("#d6d2c8")], "bien": [0.0, Color("#c08a60")]}
 const W := 2.5
 const D := 1.8
 const F := 3.1
 
+var bo := {"ten": "phong", "luoi": "luoi_", "TIMES": Room.TIMES, "GN": Room.GN, "G0": Room.G0, "G1": Room.G1, "hat": 0.0115}      # bộ đang dựng; canh.gd thay cái này
 var kits := {}
 var M := "son"
 var bake_only: Array = []
@@ -586,7 +588,7 @@ func export_all() -> void:
 		st.commit(mesh)
 		mesh.surface_set_name(mesh.get_surface_count() - 1, k)
 	print("mặt: ", mesh.surface_get_array_len(0), " trải bản đồ sáng…")
-	var err := mesh.lightmap_unwrap(Transform3D(), 0.0115)
+	var err := mesh.lightmap_unwrap(Transform3D(), bo.hat)
 	for s in names.size(): mesh.surface_set_name(s, names[s])
 	var hint := mesh.get_lightmap_size_hint()
 	var out := StreamPeerBuffer.new()
@@ -615,8 +617,8 @@ func export_all() -> void:
 	f.store_32(n)
 	f.store_buffer(body.to_byte_array())
 	f.close()
-	ResourceSaver.save(mesh, "res://assets/room/phong.res", ResourceSaver.FLAG_COMPRESS)
-	for k in Room.TIMES:
+	ResourceSaver.save(mesh, "res://assets/room/%s.res" % bo.ten, ResourceSaver.FLAG_COMPRESS)
+	for k in bo.TIMES:
 		var g := FileAccess.open(dir + "/den_%s.txt" % k, FileAccess.WRITE)
 		g.store_string(lights(k))
 		g.close()
@@ -629,7 +631,7 @@ func _f3(p: Vector3) -> PackedFloat32Array:
 	return PackedFloat32Array([p.x, p.y, p.z])
 
 func lights(time: String) -> String:
-	var L := "grid %d %d %d %s %s\n" % [Room.GN.x, Room.GN.y, Room.GN.z, _s(Room.G0), _s(Room.G1)]
+	var L := "grid %d %d %d %s %s\n" % [bo.GN.x, bo.GN.y, bo.GN.z, _s(bo.G0), _s(bo.G1)]
 	var win := func(lo: Vector3, hi: Vector3) -> String: return "rect %s %s %s %s %s\n" % [_s(Vector3(WX.x, WY.x, ZO)), _s(Vector3(WX.y - WX.x, 0, 0)), _s(Vector3(0, WY.y - WY.x, 0)), _s(lo), _s(hi)]
 	# ánh hắt từ phía hành lang, sau lưng máy quay
 	var hall := func(c: Vector3) -> String: return "rect %s %s %s %s %s\n" % [_s(Vector3(1.6, 0.4, F - 0.05)), _s(Vector3(-2.6, 0, 0)), _s(Vector3(0, 1.8, 0)), _s(c), _s(c)]
@@ -655,22 +657,24 @@ func pack() -> void:
 	var wh := FileAccess.get_file_as_string(dir + "/co.txt").split(" ")
 	var w := int(wh[0])
 	var h := int(wh[1])
-	for k in Room.TIMES:
+	for k in bo.TIMES:
 		var raw := FileAccess.get_file_as_bytes(dir + "/sang_%s.f32" % k).to_float32_array()
 		var img := Image.create(w, h, false, Image.FORMAT_RGB8)
-		var mx: float = Room.TIMES[k].max
+		var mx: float = bo.TIMES[k].max
 		var data := PackedByteArray()
 		data.resize(w * h * 3)
-		for i in w * h * 3:
-			data[i] = int(clampf(pow(maxf(raw[i], 0.0) / mx, 1.0 / 2.4) * 255.0 + 0.5, 0.0, 255.0))
+		for i in range(0, w * h * 3, 3):
+			var top := maxf(raw[i], maxf(raw[i + 1], raw[i + 2])) / mx      # chỗ quá sáng thì hạ đều ba màu, giữ đúng sắc
+			var s := 1.0 / (mx * maxf(top, 1.0))
+			for j in 3: data[i + j] = int(clampf(pow(maxf(raw[i + j], 0.0) * s, 1.0 / 2.4) * 255.0 + 0.5, 0.0, 255.0))
 		img = Image.create_from_data(w, h, false, Image.FORMAT_RGB8, data)
-		img.save_png("res://assets/room/phong_%s.png" % k)
+		img.save_png("res://assets/room/%s_%s.png" % [bo.ten, k])
 		var pb := FileAccess.get_file_as_bytes(dir + "/luoi_%s.f32" % k).to_float32_array()
-		var g: Vector3i = Room.GN
+		var g: Vector3i = bo.GN
 		var b := PackedFloat32Array()      # mọi lát xếp dọc: 4 hệ số × chiều sâu
 		for c in 4:
 			for i in g.x * g.y * g.z: b.append_array([pb[i * 12 + c * 3], pb[i * 12 + c * 3 + 1], pb[i * 12 + c * 3 + 2], 1.0])
 		var im := Image.create_from_data(g.x, g.y * g.z * 4, false, Image.FORMAT_RGBAF, b.to_byte_array())
 		im.convert(Image.FORMAT_RGBAH)
-		ResourceSaver.save(im, "res://assets/room/luoi_%s.res" % k, ResourceSaver.FLAG_COMPRESS)
+		ResourceSaver.save(im, "res://assets/room/%s%s.res" % [bo.luoi, k], ResourceSaver.FLAG_COMPRESS)
 	print("đã gói")

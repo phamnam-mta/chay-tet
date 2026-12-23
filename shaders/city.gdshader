@@ -312,6 +312,13 @@ void fragment() {
 			float hz = rf.y + (hash(vec2(pi, rn * 31.0)) - 0.5) * 0.12 + vnoise(q * 1.1) * 0.05 - 0.62 + wpos.y * 0.03;
 			rim = mix(g_bounce * 0.35, mix(g_hor, g_zen, clamp(rf.y, 0.0, 1.0)), smoothstep(-0.03, 0.03, hz)) * fre * (1.0 - fr);
 		}
+	} else if (kind == 14) {
+		// sơn xe, kim loại mạ: lớp bóng phản chiếu trời và mặt đường
+		vec3 r = reflect(-normalize(CAMERA_POSITION_WORLD - wpos), normalize(wnrm));
+		float f = 0.05 + 0.75 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+		rim = mix(g_bounce * 0.5, mix(g_hor, g_zen, clamp(r.y * 1.3, 0.0, 1.0)), smoothstep(-0.06, 0.10, r.y)) * f;
+		rough = 0.22; spec = 0.9;
+		occ = COLOR.a;
 	} else if (kind >= 10) {
 		// người: da mịn ửng ấm chỗ khuất, vải nhám có nếp, tóc óng theo sợi
 		float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -375,7 +382,7 @@ void fragment() {
 #else
 	vec3 street = col * vec3(1.0, 0.76, 0.5) * 0.4 * lamp;
 #endif
-	EMISSION = (ALBEDO * amb + rim * (kind == 4 || kind == 13 ? vec3(1.0) : amb) + thin * amb * 0.3) + street * (1.0 - g) + emi * shopfront + emi * glow * night * (kind == 4 || kind == 13 ? 1.3 : 2.2);
+	EMISSION = (ALBEDO * amb + rim * (kind == 4 || kind == 13 || kind == 14 ? vec3(1.0) : amb) + thin * amb * 0.3) + street * (1.0 - g) + emi * shopfront + emi * glow * night * (kind == 4 || kind == 13 ? 1.3 : 2.2);
 }
 
 void light() {

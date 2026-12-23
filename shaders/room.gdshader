@@ -8,6 +8,9 @@ uniform float gloss = 0.0;
 uniform float rough = 0.12;
 uniform vec3 key_pos;
 uniform vec3 win;
+uniform float win_z = -1.95;      // chỗ sáng lớn soi bóng xuống sàn: hình chữ nhật trên mặt phẳng z
+uniform vec4 win_box = vec4(-0.34, 1.08, 0.94, 2.2);
+uniform float win_bar = 1.0;
 uniform vec3 lamp;
 uniform vec3 lamp_pos;
 uniform vec3 origin;
@@ -52,11 +55,11 @@ void fragment() {
 		vec3 r = reflect(v, normalize(n + vec3(g - 0.6, 0.0, g - 0.6) * 0.035));
 		float f = 0.035 + 0.6 * pow(1.0 - max(dot(-v, n), 0.0), 4.0);
 		// cửa sổ là hình chữ nhật trên tường sau
-		float tz = (-1.95 - wp.z) / min(r.z, -0.001);
+		float tz = (win_z - wp.z) / min(r.z, -0.001);
 		vec2 h = wp.xy + r.xy * tz;
 		float s = rough * tz * 0.55 + 0.02;
-		vec2 a = smoothstep(vec2(-0.34, 1.08) - s, vec2(-0.34, 1.08) + s, h) * (1.0 - smoothstep(vec2(0.94, 2.2) - s, vec2(0.94, 2.2) + s, h));
-		float bar = 1.0 - 0.45 * smoothstep(0.05, 0.0, s - 0.03) * smoothstep(0.03, 0.0, abs(fract((h.x + 0.21) / 0.1275 + 0.5) - 0.5) * 0.1275 - 0.006);
+		vec2 a = smoothstep(win_box.xy - s, win_box.xy + s, h) * (1.0 - smoothstep(win_box.zw - s, win_box.zw + s, h));
+		float bar = 1.0 - 0.45 * win_bar * smoothstep(0.05, 0.0, s - 0.03) * smoothstep(0.03, 0.0, abs(fract((h.x + 0.21) / 0.1275 + 0.5) - 0.5) * 0.1275 - 0.006);
 		vec3 sp = r.z < -0.01 ? win * a.x * a.y * bar : vec3(0.0);
 		vec3 ld = normalize(lamp_pos - wp);
 		sp += lamp * pow(max(dot(r, ld), 0.0), 1.2 / (rough * rough)) * 0.8;

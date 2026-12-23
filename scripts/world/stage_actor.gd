@@ -13,7 +13,6 @@ var head: Node3D
 var arm := {}
 var fore := {}
 var blanket: MeshInstance3D
-var _eyes: Array[Node3D] = []
 var _blink := 2.0
 var legs: Array[Node3D] = []
 var _t := randf() * 6.0
@@ -101,10 +100,10 @@ func build(o: Dictionary) -> StageActor:
 	var pose: String = o.get("pose", "stand")
 	var shirt: Color = o.get("shirt", Color("#2c6fbb"))
 	var pants: Color = o.get("pants", Color("#39404d"))
-	var skin: Color = o.get("skin", Color("#dca47c"))
+	var skin: Color = o.get("skin", Color("#e9bb98"))
 	var hair: Color = o.get("hair", Color("#1d1917"))
 	var hip: float = HIP[pose]
-	if room.is_empty() and not pose in ["floor", "sleep"] and not o.has("shoes"):      # ra khỏi phòng thì mang giày
+	if not (room.get("key", "") in ["sang", "toi", "dem"]) and not pose in ["floor", "sleep"] and not o.has("shoes"):      # ra khỏi phòng thì mang giày
 		o = o.merged({"shoes": Color("#2f2a2b")})
 	anim = o.get("anim", "sleep" if pose == "sleep" else "idle")
 	body = Node3D.new()
@@ -118,74 +117,116 @@ func build(o: Dictionary) -> StageActor:
 		"crouch": [Vector3(0.18, 0.52, 0.30), Vector3(0.16, 0.07, 0.20)],
 		"sleep": [Vector3(0.10, 0.44, 0.03), Vector3(0.13, 0.07, 0.0)],
 	}[pose]
+	var fo := _figure(o, shirt, pants, skin, hair)
+	var fe: bool = fo.female
+	var short: bool = o.get("shorts", false)
+	var sw := 0.90 if fe else 1.0
 	for sx in [-1.0, 1.0]:
 		var lg := Node3D.new()
 		lg.position = Vector3(0, hip, 0)
 		body.add_child(lg)
 		legs.append(lg)
-		var h := Vector3(0.09 * sx, 0.0, 0)
+		var h := Vector3(0.082 * sx, 0.0, 0)
 		var k := Vector3(joints[0].x * sx, joints[0].y - hip, joints[0].z)
 		var f := Vector3(joints[1].x * sx, joints[1].y - hip, joints[1].z)
 		_joint.append([k, f])
-		limb(lg, h, k, 0.085, pants)
-		if o.get("shorts", false): tex = ""
-		limb(lg, k, f, 0.054 if o.get("shorts", false) else 0.065, skin if o.get("shorts", false) else pants)
-		tex = ""
-		ball(lg, 0.062, o.get("shoes", skin), f + Vector3(0, -0.024, 0.048), Vector3(0.74, 0.55, 1.45))
-		if not o.has("shoes"):      # chân trần có ngón
-			for t in 5:
-				ball(lg, [0.017, 0.0135, 0.0125, 0.0115, 0.0105][t], skin, f + Vector3((-0.028 + t * 0.0145) * sx, -0.03, 0.136 - t * t * 0.0022), Vector3(0.9, 0.85, 1.25))
-		tex = "vai"
+		var lk := MeshKit.new()
+		var bend := (h + f) * 0.5 - k      # bụng chân nằm phía trong khớp gối
+		bend = bend.normalized() * 0.010 if bend.length() > 0.02 else Vector3(0, 0, -0.010)
+		var up := f + (k - f).normalized() * 0.030
+		if short:
+			var hem := h.lerp(k, 0.86)
+			lk.tag = Figure.SKIN
+			lk.tube(Transform3D(), [h.lerp(k, 0.55), k, k.lerp(f, 0.34) + bend, k.lerp(f, 0.72), f] as Array[Vector3], [0.066 * sw, 0.054 * sw, 0.055 * sw, 0.040 * sw, 0.034 * sw], skin, 18, 4)
+			lk.tag = Figure.CLOTH
+			lk.tube(Transform3D(), [h, h.lerp(k, 0.45), hem] as Array[Vector3], [0.090 * sw, 0.084 * sw, 0.077 * sw], pants, 20, 4, true)
+			lk.tube(Transform3D(), [hem, h.lerp(k, 0.60)] as Array[Vector3], [0.074 * sw, 0.074 * sw], pants.darkened(0.45), 20, 2, true)
+		else:
+			lk.tag = Figure.CLOTH
+			lk.tube(Transform3D(), [h, h.lerp(k, 0.5) - bend * 0.4, k, k.lerp(f, 0.36) + bend, k.lerp(f, 0.75), up] as Array[Vector3], [0.090 * sw, 0.082 * sw, 0.067 * sw, 0.065 * sw, 0.057 * sw, 0.056 * sw], pants, 20, 4)
+			lk.tag = Figure.SKIN
+			lk.limb(Transform3D(), up, f, 0.036 * sw, 0.036 * sw, skin, 12)
+		var ft := Transform3D(Basis(), f)
+		if o.has("shoes"): Figure.shoe(lk, ft, o.shoes, sw)
+		else: Figure.bare_foot(lk, ft, skin, sx, sw)
+		_vmesh(lg, lk, "vai")
 	torso = Node3D.new()
 	torso.position.y = hip
 	body.add_child(torso)
-	var fo := _figure(o, shirt, pants, skin, hair)
 	var tk := MeshKit.new()
 	Figure.body(tk, Transform3D(), fo, pose == "stand" and not anim in ["run", "kick", "dive", "walk"])
 	_vmesh(torso, tk, "vai")
 	tex = ""
 	# đầu
 	head = Node3D.new()
-	head.position = Vector3(0, 0.555, 0.01)
+	head.position = Vector3(0, 0.532, 0.012)
 	head.scale = Vector3.ONE * (0.86 if o.get("size", 1.0) > 0.9 else 1.0)
 	torso.add_child(head)
 	var hk := MeshKit.new()
 	Figure.head(hk, Transform3D(Basis().scaled(Vector3.ONE * 1.16), Vector3(0, 0.14, 0)), fo, false)
 	_vmesh(head, hk, "")
+	var hx := Transform3D(Basis().scaled(Vector3.ONE * 1.16), Vector3(0, 0.14, 0))
+	var ek := MeshKit.new()
+	var ok := MeshKit.new()
+	var ck := MeshKit.new()
 	for sx in [-1.0, 1.0]:
-		if anim == "sleep":
-			limb(head, Vector3(0.032 * sx, 0.146, 0.144), Vector3(0.068 * sx, 0.146, 0.132), 0.006, Color("#2a1c17"))
-		else:
-			var ey := Node3D.new()
-			ey.position = Vector3(0.05 * sx, 0.147, 0.132)
-			head.add_child(ey)
-			_eyes.append(ey)
-			ball(ey, 0.023, Color("#f7f3ec"), Vector3.ZERO, Vector3(1.0, 0.72, 0.45))
-			ball(ey, 0.0145, Color("#2a1a12"), Vector3(-0.002 * sx, 0, 0.0075), Vector3(1.0, 1.0, 0.45))
-			ball(ey, 0.005, Color.WHITE, Vector3(0.005, 0.006, 0.0145))
+		var ex := hx * Face.eye_xf(sx, fe, fo.face)
+		if anim != "sleep":
+			Face.eye(ek, ex)
+			Face.lid(ok, ex, sx, skin, fe, 0.80 if fo.older else 1.0)
+		Face.lid(ck, ex, sx, skin, fe, 0.0)
+	if anim != "sleep":
+		_vmesh(head, ek, "")
+		_open = _vmesh(head, ok, "")
+	_shut = _vmesh(head, ck, "")
+	_shut.visible = anim == "sleep"
+	var mk := MeshKit.new()      # lòng miệng, chỉ hé khi nói
+	var mp := hx * (Face.on(0, -0.0725, fe) + Vector3(0, 0, -0.0035))
+	mk.sq(Transform3D(), Vector3(0.0165, 0.0130, 0.0090), 1.0, Color("#5a1a1c"), 16, 8)
+	mk.sq(Transform3D(Basis(), Vector3(0, 0.0062, 0.0035)), Vector3(0.0125, 0.0040, 0.0060), 0.7, Color("#f4ece0"), 12, 5)
+	_mouth = _vmesh(head, mk, "")
+	_mouth.position = mp
+	_mouth.visible = false
 	if o.get("scarf", false) is bool and o.get("scarf", false):      # khăn vấn đầu
-		ball(head, 0.158, Color("#7b2f3d"), Vector3(0, 0.178, -0.022), Vector3(1.0, 0.98, 1.02))
+		var sk := MeshKit.new()
+		sk.tag = Figure.CLOTH
+		var sc := Color("#7b2f3d")
+		sk.cap(Transform3D(Basis(), Vector3(0, 0.150, -0.012)), Vector3(0.146, 0.176, 0.166), func(a: float, _s: float) -> float: return lerpf(0.98, 2.2, smoothstep(0.5, 1.9, a)), sc, 40, 12)
+		for i in 5: sk.tube(Transform3D(), [Vector3(-0.135, 0.150 - i * 0.004, 0.02), Vector3(-0.085, 0.228 + i * 0.010, 0.108 - i * 0.010), Vector3(0.0, 0.246 + i * 0.013, 0.137 - i * 0.012), Vector3(0.085, 0.228 + i * 0.010, 0.108 - i * 0.010), Vector3(0.135, 0.150 - i * 0.004, 0.02)] as Array[Vector3], [0.012, 0.013, 0.013, 0.013, 0.012], sc.lightened(0.05 * (i % 2)), 8, 4)
+		_vmesh(head, sk, "vai")
 	# tay: vai -> khuỷu -> bàn tay
 	for sx in [-1.0, 1.0]:
 		var a := Node3D.new()
-		a.position = Vector3((0.158 if fo.female else 0.19) * sx, 0.385, 0)
+		a.position = Vector3((0.146 if fo.female else 0.178) * sx, 0.372, 0)
 		torso.add_child(a)
-		tex = "vai"
-		if o.get("long_sleeve", true):
-			limb(a, Vector3.ZERO, Vector3(0, -0.24, 0), 0.048 if fo.female else 0.06, shirt)
-		else:      # áo cộc: ống tay rộng, cánh tay trần
-			limb(a, Vector3(-0.012 * sx, 0.004, 0), Vector3(0.004 * sx, -0.115, 0), 0.062, shirt)
-			tex = ""
-			limb(a, Vector3(0, -0.1, 0), Vector3(0, -0.24, 0), 0.046, skin)
+		var ak := MeshKit.new()
+		var fk := MeshKit.new()
 		var fr := Node3D.new()
 		fr.position = Vector3(0, -0.24, 0)
 		a.add_child(fr)
-		if not o.get("long_sleeve", true): tex = ""
-		limb(fr, Vector3.ZERO, Vector3(0, -0.2, 0), (0.039 if fo.female else 0.048) if o.get("long_sleeve", true) else 0.041, shirt if o.get("long_sleeve", true) else skin)
+		var u := 0.82 if fe else 1.0
+		var fat := 0.010 if fo.wear == "phao" else (0.004 if fo.wear in ["khoac", "len"] else 0.0)
+		if o.get("long_sleeve", true):
+			ak.tag = Figure.CLOTH
+			ak.tube(Transform3D(), [Vector3(-0.030 * sx, 0.004, -0.002), Vector3(0.004 * sx, -0.055, 0), Vector3(0.002 * sx, -0.14, 0), Vector3(0, -0.24, 0)] as Array[Vector3], [0.052 * u + fat, 0.060 * u + fat, 0.053 * u + fat, 0.0475 * u + fat], shirt, 18, 5)
+			fk.tag = Figure.CLOTH
+			fk.tube(Transform3D(), [Vector3.ZERO, Vector3(0, -0.10, 0), Vector3(0, -0.195, 0)] as Array[Vector3], [0.0475 * u + fat, 0.0455 * u + fat, 0.0385 * u + fat], shirt, 18, 5)
+			fk.tube(Transform3D(), [Vector3(0, -0.188, 0), Vector3(0, -0.212, 0)] as Array[Vector3], [0.0395 * u + fat, 0.0375 * u + fat], shirt.darkened(0.18), 18, 2)
+		else:      # áo cộc: ống tay rộng, cánh tay trần
+			ak.tag = Figure.SKIN
+			ak.tube(Transform3D(), [Vector3(0, -0.05, 0), Vector3(0, -0.14, 0), Vector3(0, -0.24, 0)] as Array[Vector3], [0.050 * u, 0.048 * u, 0.0405 * u], skin, 16, 4)
+			ak.tag = Figure.CLOTH
+			ak.tube(Transform3D(), [Vector3(-0.030 * sx, 0.004, -0.002), Vector3(0.004 * sx, -0.055, 0), Vector3(0.005 * sx, -0.128, 0)] as Array[Vector3], [0.052 * u, 0.062 * u, 0.063 * u], shirt, 18, 4, true)
+			ak.tube(Transform3D(), [Vector3(0.005 * sx, -0.128, 0), Vector3(0.002 * sx, -0.07, 0)] as Array[Vector3], [0.0605 * u, 0.058 * u], shirt.darkened(0.4), 18, 2, true)
+			fk.tag = Figure.SKIN
+			fk.tube(Transform3D(), [Vector3.ZERO, Vector3(0, -0.075, 0), Vector3(0, -0.215, 0)] as Array[Vector3], [0.0405 * u, 0.0415 * u, 0.0275 * u], skin, 16, 5)
+		_vmesh(a, ak, "vai")
+		_vmesh(fr, fk, "vai")
 		tex = ""
-		ball(fr, 0.045, skin, Vector3(0, -0.245, 0), Vector3(0.75, 1.0, 1.0))
-		limb(fr, Vector3(0, -0.27, 0.005), Vector3(-0.008 * sx, -0.31, 0.02), 0.026, skin)
-		limb(fr, Vector3(-0.012 * sx, -0.235, 0.03), Vector3(-0.02 * sx, -0.27, 0.052), 0.014, skin)
+		_skin = skin
+		_hw = 1.02 if fe else 1.16
+		_hands[sx] = null
+		_grip_to(sx, "", fr)
 		arm[sx] = a
 		fore[sx] = fr
 	if pose == "sleep":
@@ -202,6 +243,24 @@ func build(o: Dictionary) -> StageActor:
 	_rest()
 	return self
 
+var _open: MeshInstance3D
+var _shut: MeshInstance3D
+var _mouth: MeshInstance3D
+var _hands := {}
+var _skin := Color.WHITE
+var _hw := 1.0
+
+func _grip_to(sx: float, how: String, fr: Node3D = null) -> void:
+	## Kiểu tay: "" buông, "nam" nắm đồ, "ngua" ngửa lòng đỡ bát.
+	if fr == null: fr = fore[sx]
+	if _hands[sx]: _hands[sx].queue_free()
+	var k := MeshKit.new()
+	var b := Transform3D(Basis(), Vector3(0, -0.262, 0.004))
+	if how == "nam": b.origin += Vector3(0.022 * sx, 0, 0.012)
+	if how == "ngua": b = Transform3D(Basis(Vector3.UP, PI * 0.5 * sx), Vector3(0, -0.268, 0.004))
+	Figure.palm(k, b, sx, _hw, _skin, {"": 0.30, "nam": 0.85, "ngua": 0.18}[how])
+	_hands[sx] = _vmesh(fr, k, "vai")
+
 func _figure(o: Dictionary, shirt: Color, pants: Color, skin: Color, hair: Color) -> Dictionary:
 	## Đổi cách tả nhân vật của các cảnh sang bộ dạng chung với người ngoài phố.
 	var fe: bool = o.get("female", false)
@@ -212,30 +271,28 @@ func _figure(o: Dictionary, shirt: Color, pants: Color, skin: Color, hair: Color
 	f.wear = o.get("wear", "aodai" if o.get("ao_dai", false) else ("somi" if fe else ["khoac", "somi", "len", "thun"][pick % 4]) if o.get("long_sleeve", true) else "thun")
 	f.cut = o.get("cut", "hoi" if o.get("bald", false) else (("dai" if o.get("long_hair", false) else ("bui" if old or o.get("scarf", false) or pick % 3 == 0 else ["bob", "duoi"][pick % 2])) if fe else ["ngan", "remuc"][pick % 2]))
 	if o.get("bald", false): f.hair = Color("#8d8a84")
+	if o.get("scarf", false) is bool and o.get("scarf", false): f.cut = "khan"
+	f.smile = o.get("smile", false)
+	f.face = o.get("face", pick / 7 % 4)
 	return f
 
-static var _vm := {}
+static var _vm: ShaderMaterial
 
-func _vmesh(parent: Node3D, k: MeshKit, cloth: String) -> void:
-	## Lưới mang màu ở đỉnh. Màu khai kiểu web nên vật liệu tự đổi sang tuyến tính.
-	if not _vm.has(cloth):
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
-		m.roughness = 0.85
-		if cloth != "":
-			m.albedo_texture = load("res://assets/textures/nha_vai.jpg")
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3.ONE * TEX_SCALE.vai
-			m.normal_enabled = true
-			m.normal_texture = load("res://assets/textures/nha_vai_n.jpg")
-			m.normal_scale = 0.3
-		_vm[cloth] = m
+func _vmesh(parent: Node3D, k: MeshKit, _cloth: String) -> MeshInstance3D:
+	## Lưới mang màu ở đỉnh, loại bề mặt (da, vải, tóc) ở UV.x.
+	if _vm == null:
+		_vm = ShaderMaterial.new()
+		_vm.shader = Gfx.shader("res://shaders/nguoi.gdshader")
+		_vm.set_shader_parameter("tex", load("res://assets/room/vai.jpg"))
 	var mi := MeshInstance3D.new()
 	mi.mesh = k.to_mesh()
-	mi.material_override = _vm[cloth] if room.is_empty() else _room_mat("đỉnh" + cloth, Color.WHITE, 0.0, cloth != "", true, 1.0 if cloth == "" else 0.0)
+	var keep := tex
+	tex = "vai"
+	mi.material_override = _vm if room.is_empty() else _room_mat("người", Color.WHITE, 0.0, true, true, 0.0)
+	tex = keep
 	mi.layers = LAYER
 	parent.add_child(mi)
+	return mi
 
 static var _drape_mesh: ArrayMesh
 
@@ -296,6 +353,7 @@ func hold(side: float, what: String) -> void:
 	## Đồ cầm trên tay: bowl, sticks, phone, cup, cig, paper.
 	var h: Node3D = fore[side]
 	var p := Vector3(0, -0.29, 0.03)
+	_grip_to(side, "ngua" if what in ["bowl", "ice", "paper"] else "nam")
 	match what:
 		"bowl":
 			var c := CylinderMesh.new()
@@ -361,8 +419,14 @@ func _process(delta: float) -> void:
 	_blink -= delta
 	if _blink < 0.0:
 		_blink = randf_range(1.8, 5.0)
-	for e in _eyes:
-		e.scale.y = 0.12 if _blink < 0.13 else 1.0
+	if _open:
+		var shut := _blink < 0.13 or anim == "doze"
+		_open.visible = not shut
+		_shut.visible = shut
+	_mouth.visible = anim in ["talk", "laugh", "sing"] or (anim == "eat" and fmod(_t, 2.6) > 0.55 and fmod(_t, 2.6) < 1.05)
+	if _mouth.visible:
+		var m := 0.9 if anim in ["laugh", "eat"] else clampf(0.35 + 0.45 * sin(_t * 12.0) * sin(_t * 5.3 + 1.0) + 0.3 * sin(_t * 2.1), 0.0, 1.0)
+		_mouth.scale = Vector3(1.0 - m * 0.2, m, 0.6 + m * 0.4)
 	var br := sin(_t * (1.4 if anim == "sleep" else 2.0))
 	torso.scale = Vector3(1.0 + br * 0.008, 1.0 + br * 0.01, 1.0 + br * 0.022)
 	if blanket:

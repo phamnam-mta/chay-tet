@@ -14,10 +14,9 @@ var _t := 0.0
 
 static var _probes := {}
 
-static func probe(t: String) -> ImageTexture3D:
+static func probe(t: String, g: Vector3i = R.GN) -> ImageTexture3D:
 	if not _probes.has(t):
 		var im: Image = load("res://assets/room/luoi_%s.res" % t)
-		var g := R.GN
 		var sl: Array[Image] = []
 		for z in g.z * 4: sl.append(im.get_region(Rect2i(0, z * g.y, g.x, g.y)))
 		var tx := ImageTexture3D.new()

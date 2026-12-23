@@ -379,48 +379,31 @@ func _bowl(p: Vector3, food: Color, r: float = 0.11) -> void:
 	_cyl(p + Vector3.UP * r * 0.35, r * 0.5, r * 0.7, Color("#f3efe6"), 0.0, r)
 	_ball(p + Vector3.UP * r * 0.68, r * 0.88, food, Vector3(1, 0.22, 1))
 
+static var _kits := {}
+
+func _kit(key: String, make: Callable) -> ArrayMesh:
+	if not _kits.has(key):
+		var k := MeshKit.new()
+		make.call(k)
+		_kits[key] = k.to_mesh()
+	return _kits[key]
+
 func _stool(p: Vector3, c: Color) -> void:
-	_cyl(p + Vector3.UP * 0.155, 0.17, 0.31, c, 0.0, 0.135)
-	_cyl(p + Vector3.UP * 0.32, 0.15, 0.03, c.lightened(0.1))
+	_model(_kit("ghế" + c.to_html(), func(k): Food.stool(k, Transform3D(), c)), p, p.x)
 
 func _table(p: Vector3, s: Vector2, h: float, c: Color) -> void:
-	_box(p + Vector3.UP * h, Vector3(s.x, 0.035, s.y), c)
-	for x in [-1.0, 1.0]:
-		for z in [-1.0, 1.0]:
-			_cyl(p + Vector3(x * (s.x * 0.5 - 0.06), h * 0.5, z * (s.y * 0.5 - 0.06)), 0.018, h, Color("#9aa0a6"))
+	_model(_kit("bàn%s%s%.2f" % [c.to_html(), s, h], func(k): Food.table(k, Transform3D(), s, h, c)), p)
 
 func _bike(p: Vector3, yaw: float) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = Models.scooter(Color("#c83a2c"), false)
-	var m := ShaderMaterial.new()
-	m.shader = Gfx.shader("res://shaders/city.gdshader")
-	m.set_shader_parameter("in_street", 0.0)
-	m.set_shader_parameter("wall_tex_amount", 0.0)
-	mi.material_override = m
-	mi.position = p
-	mi.rotation.y = yaw
-	mi.layers = L
-	_set.add_child(mi)
+	_model(Models.scooter(Color("#c83a2c"), false), p, yaw)
 
-func _dao(p: Vector3, h: float, n: int = 26) -> void:
-	## Cành đào: thân nâu, hoa hồng.
-	StageActor.limb(_set, p, p + Vector3(0.03, h * 0.55, 0), 0.014 * h + 0.006, Color("#4b3426"))
-	for i in 7:
-		var a := rng.randf() * TAU
-		var from := p + Vector3(0.02, h * rng.randf_range(0.25, 0.55), 0)
-		var to := from + Vector3(cos(a) * h * 0.28, h * rng.randf_range(0.2, 0.42), sin(a) * h * 0.28)
-		StageActor.limb(_set, from, to, 0.008 * h + 0.003, Color("#4b3426"))
-		for k in n / 7 + 1:
-			_ball(from.lerp(to, rng.randf_range(0.35, 1.05)) + Vector3(rng.randf_range(-0.05, 0.05), rng.randf_range(-0.03, 0.05), rng.randf_range(-0.05, 0.05)) * h, 0.032 * h + 0.008, Color("#f7a1bd").lerp(Color("#e8618f"), rng.randf()))
+func _dao(p: Vector3, h: float) -> void:
+	## Đào: từ một mét trở lên là cây trồng chậu, nhỏ hơn là cành cắm.
+	if h > 1.0: _plant("dao", p, rng.randi() % 3, h / 1.9)
+	else: _plant("canh", p, rng.randi() % 3, h / 1.45)
 
 func _quat(p: Vector3, h: float) -> void:
-	_cyl(p + Vector3.UP * h * 0.12, h * 0.16, h * 0.24, Color("#8a4a2a"), 0.0, h * 0.2)
-	_ball(p + Vector3.UP * h * 0.62, h * 0.36, Color("#356b33"), Vector3(1, 1.15, 1))
-	for i in 22:
-		var a := rng.randf() * TAU
-		var y := rng.randf_range(-0.8, 0.9)
-		var r := sqrt(1.0 - y * y) * h * 0.37
-		_ball(p + Vector3(cos(a) * r, h * 0.62 + y * h * 0.4, sin(a) * r), h * 0.035, Color("#f59a1b"))
+	_plant("quat", p, rng.randi() % 3, h / 1.9)
 
 func _bulb(p: Vector3, c: Color = Color("#ffd9a0")) -> void:
 	StageActor.limb(_set, p, p + Vector3.UP * 0.8, 0.006, Color("#222222"))
@@ -428,23 +411,11 @@ func _bulb(p: Vector3, c: Color = Color("#ffd9a0")) -> void:
 
 func _houses(z: float, night: bool, w: float = 22.0) -> void:
 	## Dãy nhà ống làm nền phía xa.
-	var x := -w * 0.5
-	while x < w * 0.5:
-		var hw := rng.randf_range(2.2, 3.2)
-		var hh := rng.randf_range(5.5, 10.0)
-		var c: Color = [Color("#e3cf9d"), Color("#c9d3cf"), Color("#d8a98a"), Color("#b9c7a4"), Color("#d9d4c6")][rng.randi() % 5]
-		StageActor.tex = "vua"
-		_box(Vector3(x + hw * 0.5, hh * 0.5, z), Vector3(hw - 0.05, hh, 1.0), c.darkened(0.55 if night else 0.05))
-		StageActor.tex = ""
-		var y := 1.6
-		_box(Vector3(x + hw * 0.5, 1.2, z + 0.52), Vector3(hw * 0.8, 2.2, 0.05), Color("#7a4a2c") if rng.randf() < 0.6 else Color("#54616b"))
-		_box(Vector3(x + hw * 0.5, 2.6, z + 0.6), Vector3(hw * 0.86, 0.42, 0.08), [Color("#c4242c"), Color("#1f5fae"), Color("#e0a21c"), Color("#1f7f52")][rng.randi() % 4], 0.7 if night else 0.0)
-		y = 3.9
-		while y < hh - 0.8:
-			var lit := night and rng.randf() < 0.55
-			_box(Vector3(x + hw * 0.5, y, z + 0.52), Vector3(hw * 0.5, 0.95, 0.05), Color("#ffce7a") if lit else Color("#3c4a56"), 1.3 if lit else 0.0)
-			y += 1.9
-		x += hw
+	RoadsideSet._row(self, z, 0.0, night, w * 0.5)
+	if night: return
+	for i in 3:      # nắng rọi mặt tiền: đèn cảnh không với tới dãy nhà
+		var l := _omni(Vector3((i - 1) * w * 0.33, 5.5, z + 6.5), Color("#fff0d8"), 7.5 if z < -12.0 else 2.6, 15.0)
+		l.omni_attenuation = 0.7
 
 func _ground(c: Color, s: float = 40.0) -> void:
 	StageActor.tex = "vua"
@@ -467,7 +438,7 @@ func _phong(o: Dictionary) -> void:
 	_text(Vector3(-1.12, 1.53, -1.772), "tháng Chạp", 14, Color("#3a2c28"))
 	if tet:
 		_cyl(Vector3(-0.08, 0.89, -1.66), 0.05, 0.2, Color("#3f7a8a"), 0.0, 0.035)
-		_dao(Vector3(-0.08, 0.95, -1.66), 0.75, 40)
+		_dao(Vector3(-0.08, 0.95, -1.66), 0.75)
 	# người
 	var wide := [Vector3(0.6, 1.75, 3.6), Vector3(0.12, 0.72, -0.6), 57.0] if time == "sang" else [Vector3(0.75, 1.75, 3.35), Vector3(-0.15, 0.62, -0.6), 52.0]
 	if time == "dem":
@@ -547,33 +518,52 @@ func _handset(p: Vector3) -> void:
 	_box(Vector3(0, 0.011, 0), Vector3(0.115, 0.004, 0.25), Color("#9fd0ff"), 1.8, _phone)
 
 # ------------------------------------------------------------------ ăn uống
+func _baked(ten: String) -> void:
+	## Cảnh có ánh sáng tính sẵn: từ đây người và đồ rời đều lấy sáng trong lưới của cảnh.
+	room = SetView.new()
+	_set.add_child(room)
+	(room as SetView).open_set(ten, L)
+	StageActor.room = SetView.light(ten, position)
+	var d: Dictionary = SetView.Sets.SETS[ten]
+	_air(d.sky, Color.BLACK, 0.0)
+	env.tonemap_exposure = d.phoi
+
+func _food(kind: String, p: Vector3, yaw: float = 0.0, s: float = 1.0) -> MeshInstance3D:
+	return _model(Food.mesh(kind), p, yaw, s)
+
+func _model(mesh: Mesh, p: Vector3, yaw: float = 0.0, s: float = 1.0) -> MeshInstance3D:
+	## Lưới màu ở đỉnh, đặt vào cảnh đang mở.
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	if StageActor.room.is_empty():
+		var m := ShaderMaterial.new()
+		m.shader = Gfx.shader("res://shaders/city.gdshader")
+		m.set_shader_parameter("in_street", 0.0)
+		m.set_shader_parameter("wall_tex_amount", 0.0)
+		mi.material_override = m
+	else:
+		mi.material_override = StageActor._room_mat("đồ", Color.WHITE, 0.0, false, true, 0.0)
+	mi.position = p
+	mi.rotation.y = yaw
+	mi.scale = Vector3.ONE * s
+	mi.layers = L
+	_set.add_child(mi)
+	return mi
+
+func _pho_sau(z: float, night: bool) -> void:
+	## Lòng đường và dãy nhà bên kia đường, phía sau quán.
+	_box(Vector3(0, -0.19, -4.2 + (z + 1.6 + 4.2) * 0.5), Vector3(34, 0.05, -(z + 1.6) - 4.1), Color("#3a393d") if not night else Color("#4a474a"))
+	_box(Vector3(0, -0.09, z + 0.8), Vector3(34, 0.17, 1.7), Color("#8f887c"))
+	for i in 9: _box(Vector3(-16.0 + i * 4.0, -0.16, z * 0.5 - 1.4), Vector3(1.7, 0.006, 0.11), Color("#e6e2d6"))
+	RoadsideSet._row(self, z, 0.0, night, 17.0)
+
 func _com(o: Dictionary) -> void:
 	## Quán cơm bụi dưới gầm cầu vượt. o.act: menu | com | mi (bánh mì) | nhin
 	var act: String = o.get("act", "menu")
-	_ground(Color("#8d8a84"))
-	_box(Vector3(0, 0.01, -6.0), Vector3(40, 0.03, 6.0), Color("#4d4a4b"))
-	_houses(-11.0, false)
-	_box(Vector3(0, 5.2, -1.5), Vector3(40, 0.9, 7.0), Color("#a8a59d"))
-	_box(Vector3(0, 5.75, 2.0), Vector3(40, 0.5, 0.25), Color("#b9b6ad"))
-	for x in [-5.2, 4.6]:
-		_cyl(Vector3(x, 2.4, -2.6), 0.62, 4.9, Color("#b1aea6"))
-	# quầy cơm
-	_box(Vector3(1.7, 0.45, -1.5), Vector3(1.9, 0.9, 0.7), Color("#3f6e9a"))
-	_box(Vector3(1.7, 0.92, -1.5), Vector3(2.0, 0.04, 0.8), Color("#c3c8cc"))
-	var foods := [Color("#b5532a"), Color("#4f8a35"), Color("#e8c35a"), Color("#c43a2e"), Color("#8a5a2c"), Color("#f0e8d0")]
-	for k in 6:
-		var q := Vector3(1.05 + (k % 3) * 0.62, 0.96, -1.66 + (k / 3) * 0.34)
-		_box(q, Vector3(0.52, 0.06, 0.28), Color("#dfe3e6"))
-		_ball(q + Vector3.UP * 0.03, 0.2, foods[k], Vector3(1.1, 0.3, 0.6))
-	_box(Vector3(1.7, 1.95, -1.85), Vector3(2.0, 0.42, 0.05), Color("#c4242c"))
-	_text(Vector3(1.7, 1.95, -1.81), "CƠM BỤI CÔ TẤM", 58, Color("#ffe9a8"))
-	for x in [0.72, 2.68]:
-		_cyl(Vector3(x, 1.05, -1.85), 0.025, 2.1, Color("#7d858c"))
-	_actor({"shirt": Color("#a2487a"), "female": true, "at": Vector3(1.75, 0, -2.15), "anim": "cook", "hair": Color("#241c1a")})
-	# bàn của mình
-	_table(Vector3(-0.35, 0, 0.35), Vector2(0.9, 0.6), 0.56, Color("#2c7bd6"))
-	_stool(Vector3(-0.35, 0, -0.3), Color("#d6342b"))
-	_stool(Vector3(0.55, 0, 0.35), Color("#d6342b"))
+	_baked("com")
+	_pho_sau(-10.6, false)
+	_steam(Vector3(3.05, 0.62, -1.55), 0.9)
+	_actor({"shirt": Color("#a2487a"), "female": true, "at": Vector3(1.75, 0, -2.15), "anim": "cook", "hair": Color("#241c1a"), "scarf": true})
 	var eat := act in ["com", "mi"]
 	var me := _me({"pose": "stool", "anim": "eat" if act == "com" else ("drink" if act == "nhin" or act == "mi" else "phone"), "at": Vector3(-0.35, 0, -0.3)})
 	if act == "com":
@@ -586,142 +576,115 @@ func _com(o: Dictionary) -> void:
 	else:
 		me.hold(1.0, "cup")
 	if act == "com":
-		_bowl(Vector3(-0.5, 0.58, 0.42), Color("#b5532a"))
-		_bowl(Vector3(-0.2, 0.58, 0.45), Color("#4f8a35"))
-		_bowl(Vector3(-0.05, 0.58, 0.22), Color("#c9d98a"), 0.12)
-		_steam(Vector3(-0.05, 0.7, 0.22), 0.7)
-	_cyl(Vector3(-0.7, 0.64, 0.3), 0.035, 0.12, Color(0.80, 0.62, 0.25, 0.8))
+		_food("thit", Vector3(-0.44, 0.574, 0.42))
+		_food("rau", Vector3(-0.17, 0.574, 0.46))
+		_food("canh", Vector3(-0.08, 0.574, 0.22))
+		_food("mam", Vector3(-0.30, 0.574, 0.24))
+		_steam(Vector3(-0.08, 0.68, 0.22), 0.7)
+	elif act == "mi":
+		_food("banh_mi", Vector3(-0.30, 0.574, 0.32), 0.3)
+	_food("tra", Vector3(-0.66, 0.574, 0.27))
 	# bác tài bàn bên
-	_table(Vector3(-2.0, 0, -0.3), Vector2(0.8, 0.55), 0.56, Color("#2c7bd6"))
 	var bac := _actor({"shirt": Color("#2b7a6b"), "pose": "stool", "anim": "eat", "hair": Color("#8c8780"), "at": Vector3(-2.0, 0, -0.95), "yaw": 0.25})
-	_stool(Vector3(-2.0, 0, -0.95), Color("#2c7bd6"))
 	bac.hold(-1.0, "bowl")
 	bac.hold(1.0, "sticks")
-	_bowl(Vector3(-2.1, 0.58, -0.3), Color("#e8c35a"))
-	_bike(Vector3(-3.4, 0, -2.0), 1.9)
-	_passing(-5.2)
-	_air(Color("#d5dbd8"), Color("#dfe6ee"), 0.62)
-	_spot(Vector3(3.5, 5.0, 4.5), Vector3(-0.3, 0.3, -0.5), Color("#fff0d8"), 9.0, 12.0, 34.0)
-	_omni(Vector3(-0.5, 2.4, 2.4), Color("#fff3e0"), 0.5, 5.0)
+	_food("dau", Vector3(-2.02, 0.574, -0.34))
+	_food("rau", Vector3(-1.78, 0.574, -0.18))
+	_passing(-5.6)
 	_shots = [[Vector3(1.05, 1.42, 2.35), Vector3(-0.25, 0.72, -0.45), 46.0]] if not eat else [[Vector3(0.45, 1.12, 1.65), Vector3(-0.4, 0.78, -0.2), 44.0]]
+
+static var _ghe: ArrayMesh
+func _ghe_go() -> ArrayMesh:
+	if _ghe == null:
+		var k := MeshKit.new()
+		Food.stool(k, Transform3D(), Color("#a8713f"))
+		_ghe = k.to_mesh()
+	return _ghe
 
 func _passing(z: float) -> void:
 	## Vài xe chạy qua phía sau.
+	Models.detail = 0.7
 	for k in 4:
-		var mi := MeshInstance3D.new()
-		mi.mesh = Models.scooter([Color("#2a4f9a"), Color("#e8e6e0"), Color("#1d1d1f"), Color("#8a1f3c")][k], true, [Color("#16a085"), Color("#c0392b"), Color("#f1c40f"), Color("#8e44ad")][k])
-		var m := ShaderMaterial.new()
-		m.shader = Gfx.shader("res://shaders/city.gdshader")
-		m.set_shader_parameter("in_street", 0.0)
-		m.set_shader_parameter("wall_tex_amount", 0.0)
-		mi.material_override = m
-		mi.layers = L
-		_set.add_child(mi)
+		var mi := _model(Models.scooter([Color("#2a4f9a"), Color("#e8e6e0"), Color("#1d1d1f"), Color("#8a1f3c")][k], true, [Color("#16a085"), Color("#c0392b"), Color("#f1c40f"), Color("#8e44ad")][k]), Vector3(0, -0.16, z))
 		var dir := 1.0 if k % 2 == 0 else -1.0
 		mi.rotation.y = PI * 0.5 * dir
-		_ticks.append(func(t, _d): mi.position = Vector3(dir * (fmod(t * 5.5 + k * 7.0, 28.0) - 14.0), 0, z - 0.9 * (k % 2)))
+		_ticks.append(func(t, _d): mi.position = Vector3(dir * (fmod(t * 5.5 + k * 7.0, 28.0) - 14.0), -0.16 if room else 0.0, z - 0.9 * (k % 2)))
+	Models.detail = 1.0
 
 func _pho(o: Dictionary) -> void:
 	## Quán phở vỉa hè chập tối. o.act: menu | pho | mi | nhin
 	var act: String = o.get("act", "menu")
-	_ground(Color("#6f6a68"))
-	_box(Vector3(0, 0.02, -6.5), Vector3(40, 0.03, 6.0), Color("#35343a"))
-	_houses(-11.5, true)
-	_box(Vector3(1.75, 1.6, -2.3), Vector3(3.6, 3.2, 0.12), Color("#d9c08a"))
-	_box(Vector3(1.75, 2.75, -2.2), Vector3(3.2, 0.6, 0.08), Color("#c4242c"), 0.9)
-	_text(Vector3(1.75, 2.75, -2.13), "PHỞ BÒ BÀ LỢI", 92, Color("#ffe9a8"))
-	_box(Vector3(1.9, 0.45, -1.35), Vector3(1.8, 0.9, 0.7), Color("#b9bec2"))
-	_cyl(Vector3(1.45, 1.12, -1.35), 0.3, 0.46, Color("#c9cdd0"))
-	_steam(Vector3(1.45, 1.45, -1.35), 2.4)
-	for k in 3:
-		_cyl(Vector3(2.2 + k * 0.17, 0.98, -1.25), 0.06, 0.05, Color("#f3efe6"), 0.0, 0.11)
+	_baked("pho")
+	_pho_sau(-11.0, true)
+	_steam(Vector3(1.38, 1.30, -1.35), 2.4)
 	_actor({"shirt": Color("#8e44ad"), "female": true, "scarf": true, "at": Vector3(1.75, 0, -1.95), "anim": "cook"})
-	_table(Vector3(-0.4, 0, 0.3), Vector2(0.9, 0.6), 0.56, Color("#c3c8cc"))
-	_stool(Vector3(-0.4, 0, -0.35), Color("#2c7bd6"))
 	var me := _me({"pose": "stool", "anim": {"pho": "eat", "mi": "eat", "nhin": "drink"}.get(act, "phone"), "at": Vector3(-0.4, 0, -0.35)})
 	match act:
 		"pho", "mi":
 			me.hold(1.0, "sticks")
-			_bowl(Vector3(-0.4, 0.58, 0.24), Color("#d9b36a") if act == "pho" else Color("#e8c35a"), 0.17)
+			_food(act, Vector3(-0.40, 0.574, 0.22))
 			_steam(Vector3(-0.4, 0.75, 0.24), 1.1)
-			if act == "pho":
-				_bowl(Vector3(-0.08, 0.58, 0.42), Color("#4f8a35"), 0.09)
-				_ball(Vector3(-0.68, 0.62, 0.42), 0.035, Color("#c43a2e"))
+			_food("rau_song", Vector3(-0.12, 0.574, 0.44), 0.0, 0.9)
+			_food("mam", Vector3(-0.20, 0.574, 0.22))
 		"nhin":
 			me.hold(1.0, "cup")
 		_:
 			me.hold(1.0, "phone")
-	_table(Vector3(-2.1, 0, -0.5), Vector2(0.8, 0.55), 0.56, Color("#c3c8cc"))
+			_food("tra", Vector3(-0.10, 0.574, 0.22))
 	for q in [[-2.1, -1.1, Color("#3c6e4f"), false], [-2.75, -0.45, Color("#d98a3d"), true]]:
-		_stool(Vector3(q[0], 0, q[1]), Color("#d6342b"))
 		var g := _actor({"shirt": q[2], "pose": "stool", "female": q[3], "long_hair": q[3], "anim": "eat", "at": Vector3(q[0], 0, q[1]), "yaw": 0.2 if not q[3] else 1.4})
 		g.hold(1.0, "sticks")
-	_bike(Vector3(-3.6, 0, -2.4), 1.8)
-	_passing(-5.6)
-	_bulb(Vector3(0.6, 2.35, -0.9))
-	_bulb(Vector3(-1.4, 2.45, -0.7))
-	_air(Color("#1d2036"), Color("#7079a8"), 0.5)
-	_spot(Vector3(0.9, 2.9, 1.2), Vector3(-0.4, 0.5, -0.3), Color("#ffc983"), 6.0, 7.0, 48.0)
-	_omni(Vector3(0.6, 2.2, -0.8), Color("#ffb765"), 1.6, 4.5)
-	_omni(Vector3(-1.6, 2.2, -0.2), Color("#ffc27a"), 0.9, 4.0)
+	_passing(-5.8)
 	_shots = [[Vector3(1.0, 1.42, 2.3), Vector3(-0.2, 0.75, -0.5), 46.0]] if act == "menu" else [[Vector3(0.4, 1.12, 1.6), Vector3(-0.42, 0.78, -0.25), 44.0]]
 
 func _lau(o: Dictionary) -> void:
 	## Tất niên ở quán lẩu dê.
-	_ground(Color("#7a6f68"))
-	_box(Vector3(0, 1.8, -2.6), Vector3(9, 3.6, 0.1), Color("#c98a4e"))
-	_box(Vector3(0, 2.85, -2.5), Vector3(4.4, 0.62, 0.08), Color("#1f7f52"), 0.7)
-	_text(Vector3(0, 2.85, -2.44), "LẨU DÊ ĐẦU NGÕ", 92, Color("#fff1c4"))
-	_table(Vector3(0, 0, 0), Vector2(1.15, 1.0), 0.5, Color("#c3c8cc"))
-	_cyl(Vector3(0, 0.56, 0), 0.2, 0.08, Color("#4a4f54"))
-	_cyl(Vector3(0, 0.65, 0), 0.23, 0.13, Color("#d5d9dc"))
-	_ball(Vector3(0, 0.71, 0), 0.21, Color("#c4622c"), Vector3(1, 0.2, 1))
-	for k in 7:
-		_ball(Vector3(cos(k * 0.9) * 0.13, 0.735, sin(k * 0.9) * 0.13), 0.035, [Color("#4f8a35"), Color("#8a4a2c"), Color("#e8c35a")][k % 3])
-	_steam(Vector3(0, 0.85, 0), 2.0)
+	_baked("lau")
+	_steam(Vector3(0, 0.74, 0), 1.9)
 	var beer: bool = o.get("beer", true)
 	for q in [[Vector3(-0.95, 0, -0.1), 1.45, ME, "me"], [Vector3(0.0, 0, -0.95), 0.0, DAT, "dat"], [Vector3(0.95, 0, -0.1), -1.45, SON, "son"]]:
-		_stool(q[0], Color("#d6342b"))
 		var a := _actor({"shirt": q[2], "pose": "stool", "anim": "cheers", "smile": true, "at": q[0], "yaw": q[1], "hair": Color("#5b3a22") if q[3] == "son" else Color("#1d1917")})
 		a.play("cheers" if o.get("act", "") == "" else "idle")
 		a.hold(1.0, "beer" if beer or q[3] != "me" else "cup")
 		_join(q[3], a)
-		_bowl(q[0] * 0.42 + Vector3(0, 0.52, 0), Color("#b5532a"), 0.08)
-	_actor({"shirt": Color("#d98a3d"), "at": Vector3(-2.2, 0, -1.9), "yaw": 0.6, "anim": "idle"})
-	_bulb(Vector3(-0.8, 2.3, -0.6))
-	_bulb(Vector3(1.0, 2.35, -0.8))
-	_quat(Vector3(2.4, 0, -1.9), 1.4)
-	_air(Color("#1a1722"), Color("#8a7f98"), 0.45)
-	_spot(Vector3(0.4, 3.0, 1.0), Vector3(0, 0.4, -0.2), Color("#ffc27a"), 6.5, 6.0, 55.0)
-	_omni(Vector3(0, 1.9, -1.2), Color("#ffb765"), 1.5, 4.5)
+	_actor({"shirt": Color("#d98a3d"), "at": Vector3(-1.75, 0, -1.72), "yaw": 0.6, "anim": "idle"})
+	_plant("quat", Vector3(2.15, 0, -1.55), 0, 0.85)
 	_shots = [[Vector3(0.75, 1.65, 2.35), Vector3(0, 0.75, -0.25), 48.0], [Vector3(-0.35, 1.45, 1.15), Vector3(0.0, 0.85, -0.95), 44.0],
 		[Vector3(-0.55, 1.4, 1.25), Vector3(0.85, 0.82, -0.15), 44.0], [Vector3(0.35, 1.55, 1.1), Vector3(0, 0.6, -0.1), 46.0]]
 
 func _tra_da(o: Dictionary) -> void:
 	## Quán trà đá đầu ngõ, đêm. o.who = dat | son
-	_ground(Color("#6f6a68"))
-	_box(Vector3(0, 0.02, -6.5), Vector3(40, 0.03, 6.0), Color("#35343a"))
-	_houses(-10.5, true)
-	_table(Vector3(0, 0, 0), Vector2(0.55, 0.45), 0.36, Color("#8a6a4a"))
-	_cyl(Vector3(0.12, 0.5, -0.06), 0.09, 0.24, Color("#3a7f8c"))
-	for x in [-0.12, 0.0]:
-		_cyl(Vector3(x, 0.43, 0.08), 0.03, 0.1, Color(0.80, 0.62, 0.25, 0.8), 0.0, 0.038)
-	_cyl(Vector3(0.95, 0.35, -1.0), 0.2, 0.7, Color("#d6342b"))
-	_text(Vector3(0.95, 0.42, -0.78), "TRÀ ĐÁ", 30, Color("#fff1c4"))
-	_actor({"shirt": Color("#6b5a78"), "female": true, "scarf": true, "pose": "crouch", "at": Vector3(1.5, 0.05, -1.05), "yaw": -0.5, "anim": "doze", "hair": Color("#9b958c")})
-	_stool(Vector3(-0.62, 0, -0.12), Color("#2c7bd6"))
-	_stool(Vector3(0.62, 0, -0.12), Color("#2c7bd6"))
+	_baked("tra_da")
+	_pho_sau(-10.8, true)
+	_steam(Vector3(0.86, 0.42, -0.62), 0.7)
+	_actor({"shirt": Color("#6b5a78"), "female": true, "scarf": true, "pose": "stool", "at": Vector3(1.5, -0.12, -1.10), "yaw": -0.6, "anim": "doze", "hair": Color("#9b958c")})
 	_join("me", _me({"pose": "stool", "at": Vector3(-0.62, 0, -0.12), "yaw": 0.95, "anim": "drink"}))
 	me.hold(1.0, "cup")
 	_join(o.get("who", "dat"), _actor({"shirt": DAT if o.get("who", "dat") == "dat" else SON, "pose": "stool", "at": Vector3(0.62, 0, -0.12), "yaw": -0.8, "anim": "talk", "hair": Color("#1d1917") if o.get("who", "dat") == "dat" else Color("#5b3a22")}))
-	_cyl(Vector3(-2.2, 2.0, -2.0), 0.06, 4.0, Color("#6b7278"))
-	_ball(Vector3(-1.9, 3.9, -2.0), 0.12, Color("#ffcf8e"), Vector3(1.6, 0.6, 1), 5.0)
-	_bike(Vector3(-2.7, 0, -1.2), 0.9)
-	_passing(-5.6)
-	_air(Color("#141a30"), Color("#5f6b9a"), 0.5)
-	_spot(Vector3(-1.9, 3.8, 0.6), Vector3(0.1, 0.3, -0.1), Color("#ffbe70"), 8.0, 8.0, 42.0)
-	_omni(Vector3(1.0, 1.5, 0.8), Color("#ffb765"), 0.7, 3.2)
+	_passing(-5.8)
 	_shots = [[Vector3(0.35, 1.2, 2.2), Vector3(0, 0.62, -0.25), 45.0]]
+
+func _plant(kind: String, p: Vector3, v: int = 0, s: float = 1.0) -> void:
+	## Cây đào, chậu quất như ngoài phố, đặt vào cảnh.
+	TetPlants.near = true
+	var src := TetPlants.mesh(kind, v, false)
+	TetPlants.near = false
+	for i in src.get_surface_count():
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(i))
+		var mi := _model(am, p, v * 1.3, s)
+		if i == 1: mi.material_override = _leaf_mat()
+
+func _leaf_mat() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	if StageActor.room.is_empty():
+		m.shader = Gfx.shader("res://shaders/la.gdshader")
+		m.set_shader_parameter("in_street", 0.0)
+	else:
+		m.shader = Gfx.shader("res://shaders/room_la.gdshader")
+		for q in ["probe", "g0", "g1", "gn", "origin"]: m.set_shader_parameter(q, StageActor.room[q])
+	m.set_shader_parameter("leaf_tex", (get_parent().city.mat_leaf as ShaderMaterial).get_shader_parameter("leaf_tex"))
+	return m
 
 func _ban_cong(_o: Dictionary) -> void:
 	_box(Vector3(0, -0.05, 0), Vector3(3.4, 0.1, 1.6), Color("#8d8a84"))
@@ -740,8 +703,7 @@ func _ban_cong(_o: Dictionary) -> void:
 	var s := _actor({"shirt": SON, "at": Vector3(0.42, 0, -0.42), "yaw": -0.5, "anim": "smoke", "hair": Color("#5b3a22")})
 	s.hold(1.0, "cig")
 	_me({"at": Vector3(-0.5, 0, -0.38), "yaw": 0.75, "shirt": Color("#efe9da")})
-	_cyl(Vector3(-1.35, 0.15, -0.4), 0.13, 0.3, Color("#8a4a2a"))
-	_ball(Vector3(-1.35, 0.5, -0.4), 0.24, Color("#3e6b3a"))
+	_plant("cuc", Vector3(-1.35, 0.05, -0.4), 1, 1.25)
 	_air(Color("#1a2140"), Color("#6c78b0"), 0.55)
 	_spot(Vector3(-1.2, 2.7, 1.4), Vector3(0.2, 0.9, -0.4), Color("#ffd6a0"), 4.0, 6.0, 40.0)
 	_omni(Vector3(1.6, 1.8, 0.4), Color("#8fb0ff"), 0.8, 3.5)
@@ -751,57 +713,53 @@ func _ban_cong(_o: Dictionary) -> void:
 func _que(o: Dictionary) -> void:
 	## Bếp củi ở quê. o.who = me | em; o.call = đang gọi video (lệch khung cho màn hình điện thoại)
 	var south: bool = Hometowns.region(Game.s.get("home", "")) == 2
-	_ground(Color("#7d5f45"), 12.0)
-	_box(Vector3(0, 1.5, -1.9), Vector3(6, 3.0, 0.1), Color("#b98d5c"))
-	for k in 9:
-		_box(Vector3(-2.7 + k * 0.68, 1.5, -1.83), Vector3(0.05, 3.0, 0.05), Color("#8a6238"))
-	for k in 3:
-		_cyl(Vector3(0.95 + cos(k * 2.1) * 0.24, 0.1, -1.0 + sin(k * 2.1) * 0.24), 0.07, 0.2, Color("#6b4632"))
-	_cyl(Vector3(0.95, 0.42, -1.0), 0.33, 0.46, Color("#2e2b2a"))
-	_cyl(Vector3(0.95, 0.67, -1.0), 0.34, 0.04, Color("#4a4644"))
-	_steam(Vector3(0.95, 0.85, -1.0), 2.4)
-	var fire: Array[MeshInstance3D] = []
-	for k in 5:
-		fire.append(_cyl(Vector3(0.95 + (k - 2) * 0.09, 0.12, -0.78), 0.05, 0.22, Color("#ff9a2e"), 3.0, 0.0))
-	var fl := _omni(Vector3(0.9, 0.4, -0.55), Color("#ff9440"), 2.0, 3.2)
-	_ticks.append(func(t, _d):
-		for i in fire.size(): fire[i].scale.y = 0.8 + 0.4 * absf(sin(t * 7.0 + i * 1.9))
-		fl.light_energy = 1.9 + sin(t * 9.0) * 0.25 + sin(t * 23.0) * 0.12)
-	for k in 5:      # bánh treo / xếp
-		_box(Vector3(-1.3 + (k % 3) * 0.22, 0.12 + (k / 3) * 0.17, -1.4), Vector3(0.2, 0.15, 0.2), Color("#3f7a35"))
+	_baked("que")
+	_steam(Vector3(0.95, 0.80, -1.0), 2.2)
+	# lửa liếm quanh đáy nồi, sáng bập bùng
+	for q in [[Vector3(1.03, 0.17, -0.74), 0.46, 0.34], [Vector3(0.86, 0.15, -0.80), 0.30, 0.26], [Vector3(1.18, 0.14, -0.86), 0.26, 0.22]]:
+		var qm := QuadMesh.new()
+		qm.size = Vector2(q[1], q[2])
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		mi.material_override = ShaderMaterial.new()
+		mi.material_override.shader = Gfx.shader("res://shaders/lua.gdshader")
+		mi.position = q[0]
+		mi.layers = L
+		_set.add_child(mi)
+	var fl := _omni(Vector3(1.0, 0.35, -0.55), Color("#ff9440"), 0.5, 2.4)
+	_ticks.append(func(t, _d): fl.light_energy = 0.42 + sin(t * 9.0) * 0.10 + sin(t * 23.0) * 0.06)
 	if south:
-		for k in 4:
-			var b := _cyl(Vector3(-1.6 + k * 0.17, 1.9, -1.65), 0.055, 0.42, Color("#3f7a35"))
-			b.rotation.z = 0.05 * (k - 1.5)
-	var mom := {"shirt": Color("#7a4a6a"), "pants": Color("#2a2426"), "female": true, "long_hair": true, "smile": true, "hair": Color("#3a3230")}
+		for k in 4: _food("banh_tet", Vector3(-1.62 + (k % 2) * 0.05, 0.246 + (k / 2) * 0.085, -1.36 + (k % 2) * 0.10), 0.1)
+	var mom := {"shirt": Color("#7a4a6a"), "pants": Color("#2a2426"), "female": true, "long_hair": true, "smile": true, "hair": Color("#4a413d"), "older": true, "cut": "bui", "skin": Color("#dcab86")}
 	var kid := {"shirt": Color("#e8607a"), "female": true, "long_hair": true, "smile": true, "size": 0.8}
 	if o.get("who", "me") == "me":
 		_actor({"at": Vector3(0, 0.0, 0.0), "pose": "stool", "anim": "talk", "yaw": 0.06}.merged(mom))
-		_stool(Vector3(0, 0, 0), Color("#8a6a4a"))
+		_model(_ghe_go(), Vector3(0, 0, 0))
 		_shots = [[Vector3(0.05, 1.08, 1.45), Vector3(0.0, 0.92, 0.0), 48.0]]
 	elif o.who == "em":
 		var a := _actor({"at": Vector3(0, 0, 0.1), "anim": "show"}.merged(kid))
 		a.hold(1.0, "paper")
-		_actor({"at": Vector3(-0.72, 0, -1.0), "pose": "stool", "anim": "cough", "shirt": Color("#54616b"), "hair": Color("#8c8780"), "yaw": 0.4})
-		_stool(Vector3(-0.72, 0, -1.0), Color("#8a6a4a"))
+		_actor({"at": Vector3(-0.72, 0, -1.0), "pose": "stool", "anim": "cough", "shirt": Color("#54616b"), "hair": Color("#a09b94"), "skin": Color("#cf9c78"), "yaw": 0.4})
+		_model(_ghe_go(), Vector3(-0.72, 0, -1.0))
 		_shots = [[Vector3(0.0, 1.12, 1.75), Vector3(0.0, 0.92, 0.0), 48.0]]
 	elif o.who == "bo":
-		_actor({"at": Vector3(0, 0.0, 0.0), "pose": "stool", "anim": "talk", "yaw": 0.08, "shirt": Color("#cfc8b8") if south else Color("#54616b"), "pants": Color("#2a2426"), "hair": Color("#8c8780")})
-		_stool(Vector3(0, 0, 0), Color("#8a6a4a"))
+		_actor({"at": Vector3(0, 0.0, 0.0), "pose": "stool", "anim": "talk", "yaw": 0.08, "shirt": Color("#cfc8b8") if south else Color("#54616b"), "pants": Color("#2a2426"), "hair": Color("#a09b94"), "skin": Color("#cf9c78")})
+		_model(_ghe_go(), Vector3(0, 0, 0))
 		_shots = [[Vector3(0.05, 1.12, 1.35), Vector3(0.0, 0.95, 0.0), 46.0]]
 	else:
 		# về tới nhà
-		_actor({"at": Vector3(-0.15, 0, -0.45), "anim": "wave", "yaw": 0.1}.merged(mom))
+		_actor({"at": Vector3(-0.15, 0, -0.45), "anim": "talk", "yaw": 0.1}.merged(mom))
 		_actor({"at": Vector3(-0.72, 0, 0.0), "anim": "wave", "yaw": 0.35}.merged(kid))
-		_actor({"at": Vector3(0.42, 0, -0.35), "shirt": Color("#cfc8b8") if south else Color("#54616b"), "hair": Color("#8c8780"), "yaw": -0.2})
+		_actor({"at": Vector3(0.42, 0, -0.35), "shirt": Color("#cfc8b8") if south else Color("#54616b"), "hair": Color("#a09b94"), "skin": Color("#cf9c78"), "yaw": -0.2})
 		_me({"at": Vector3(0.62, 0, 0.95), "yaw": PI + 0.35, "anim": "idle"})
-		_box(Vector3(0.62, 0.95, 1.18), Vector3(0.36, 0.46, 0.2), Color("#2c4a78"))
-		_dao(Vector3(-1.7, 0, -0.9), 1.6, 60)
+		var bk := _soft(Vector3(0.66, 1.02, 1.12), Vector3(0.33, 0.46, 0.20), Color("#2c4a78"))      # ba lô
+		bk.rotation.y = 0.35
+		var pk := _soft(Vector3(0.70, 0.93, 1.23), Vector3(0.25, 0.20, 0.08), Color("#3a5d92"))
+		pk.rotation.y = 0.35
+		_plant("dao", Vector3(-1.75, 0, -0.55), 1, 0.95)
 		if Game.flag("bring_son"):
 			_actor({"at": Vector3(1.25, 0, 0.55), "yaw": PI + 0.75, "shirt": SON, "hair": Color("#5b3a22"), "anim": "wave"})
 		_shots = [[Vector3(-0.3, 1.6, 2.6), Vector3(0, 0.95, -0.3), 50.0]]
-	_air(Color("#2a1c14"), Color("#c9a888"), 0.5)
-	_spot(Vector3(-1.2, 2.6, 1.8), Vector3(0, 0.8, 0), Color("#ffe2b8"), 4.5, 6.0, 42.0)
 	if o.get("call", false):
 		cam.h_offset = 0.37
 
@@ -814,7 +772,7 @@ func _san_bong(o: Dictionary) -> void:
 	for x in [-1.8, 1.8]:
 		_cyl(Vector3(x, 1.0, -9.2), 0.05, 2.0, Color("#f4f4f2"))
 	_box(Vector3(0, 2.0, -9.2), Vector3(3.7, 0.09, 0.09), Color("#f4f4f2"))
-	_houses(-16.0, false, 30.0)
+	_houses(-16.0, false, 52.0)
 	if o.get("act", "") == "sut":
 		_san_sut(o)
 		return
@@ -887,13 +845,13 @@ func pass_ball(into: bool) -> void:
 func _cho_hoa(o: Dictionary) -> void:
 	var picking: bool = o.get("act", "") == "chon"
 	_ground(Color("#8d8078"))
-	_houses(-9.0, false)
+	_houses(-8.2, false, 30.0)
 	for k in 9:
 		if k % 2 == 0:
-			_dao(Vector3(-4.0 + k, 0, -2.4 - (k % 3) * 0.4), 1.9, 48)
+			_dao(Vector3(-4.0 + k, 0, -2.4 - (k % 3) * 0.4), 1.9)
 		else:
 			_quat(Vector3(-4.0 + k, 0, -2.2), 1.5)
-	_dao(Vector3(-2.3, 0, 0.1), 1.6, 48)
+	_dao(Vector3(-2.3, 0, 0.1), 1.6)
 	_quat(Vector3(2.3, 0, 0.0), 1.3)
 	_join("chohoa", _actor({"shirt": Color("#6b5a78"), "female": true, "non": true, "at": Vector3(1.25, 0, -1.2), "yaw": -0.5, "anim": "idle"}))
 	var s := _actor({"smile": true, "shirt": SON, "at": Vector3(0.0, 0, -0.35), "yaw": 0.25, "hair": Color("#5b3a22"), "anim": "idle" if picking else "still"})
@@ -902,7 +860,7 @@ func _cho_hoa(o: Dictionary) -> void:
 		s._set_arm(1.0, 48.0, -14.0, 62.0)
 		s._set_arm(-1.0, 48.0, -14.0, 62.0)
 		var big: float = {"be": 0.95, "nu": 1.1, "the": 1.6}.get(o.get("canh", "be"), 0.95)
-		_dao(Vector3(0.08, 0.72, 0.0), big, int(34 * big))
+		_plant("canh", Vector3(0.08, 0.72, 0.10), 1, big / 1.45)
 	_join("dat", _actor({"shirt": DAT, "at": Vector3(-0.82, 0, -0.5), "yaw": 0.8, "anim": "idle"}))
 	_join("me", _me({"at": Vector3(0.72, 0, 0.0), "yaw": -0.9, "anim": "stand" if o.has("act") else "idle"}))
 	me.set_meta("pose", "stand")
@@ -992,8 +950,9 @@ func _phao_hoa(_o: Dictionary) -> void:
 				glow.light_color = cols[k]
 				glow.light_energy = 1.8
 				Sfx.play("bump", -16.0, 0.7))
-	_air(Color("#0c1024"), Color("#6a76ac"), 0.5)
-	_omni(Vector3(2.2, 2.6, 2.4), Color("#ffce8a"), 1.1, 5.0)
+	_air(Color("#101634"), Color("#7f8cc4"), 0.85)
+	_omni(Vector3(2.2, 2.6, 2.4), Color("#ffce8a"), 2.6, 7.0)
+	_omni(Vector3(-2.6, 2.8, 2.2), Color("#ffce8a"), 1.8, 6.0)
 	_shots = [[Vector3(0.7, 1.5, 3.6), Vector3(0.1, 2.5, -4.0), 58.0]]
 
 func _fall_curve() -> Curve:
@@ -1029,7 +988,7 @@ func _vien(_o: Dictionary) -> void:
 	StageActor.limb(_set, Vector3(-0.65, 1.72, -1.3), Vector3(-1.0, 0.72, -1.0), 0.006, Color("#cfe4ee"))
 	_table(Vector3(-0.35, 0, -0.55), Vector2(0.42, 0.42), 0.62, Color("#cfd6d8"))
 	_cyl(Vector3(-0.35, 0.75, -0.55), 0.08, 0.2, Color("#d6553a"))
-	_dao(Vector3(0.1, 0.0, -1.55), 1.1, 34)
+	_dao(Vector3(0.1, 0.0, -1.55), 1.1)
 	for q in [["dat", DAT, Vector3(-0.1, 0, -0.05), -1.35, Color("#1d1917")], ["son", SON, Vector3(-0.35, 0, 0.75), -2.2, Color("#5b3a22")]]:
 		_stool(q[2], Color("#2c7bd6"))
 		_join(q[0], _actor({"shirt": q[1], "pose": "stool", "at": q[2], "yaw": q[3], "anim": "talk" if q[0] == "dat" else "idle", "hair": q[4]}))
@@ -1081,7 +1040,7 @@ func _phuong(o: Dictionary) -> void:
 	_join("ca", _actor({"shirt": blue, "pants": blue.darkened(0.15), "pose": "stool", "at": Vector3(0, 0.08, -1.05), "anim": "talk"}))
 	_stool(Vector3(-0.35, 0, 0.45), Color("#6b5a48"))
 	_join("me", _me({"pose": "stool", "at": Vector3(-0.35, 0.08, 0.45), "yaw": PI - 0.35, "anim": "idle"}))
-	_dao(Vector3(2.0, 0, -1.3), 1.4, 46)
+	_dao(Vector3(2.0, 0, -1.3), 1.4)
 	_air(Color("#1a1620"), Color("#c9bfa8"), 0.45)
 	_spot(Vector3(0, 2.7, 0.4), Vector3(0, 0.6, -0.5), Color("#fff1d0"), 5.0, 6.0, 60.0)
 	_shots = [[Vector3(1.5, 1.6, 2.2), Vector3(-0.05, 0.9, -0.5), 46.0]]

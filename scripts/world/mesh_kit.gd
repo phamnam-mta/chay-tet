@@ -13,6 +13,7 @@ var dark: MeshKit = null    # lớp bóng mềm đi kèm (shade.gdshader), null 
 var solid: MeshKit = null   # phần có đổ bóng thật (ban công, mái hiên, cột); null thì gộp luôn vào đây
 var near: MeshKit = null    # chỉ vẽ khi ở gần: song sắt, xe và người đủ chi tiết
 var mid: MeshKit = null     # bản đơn giản thay cho near khi ở xa hơn
+var khuon := false          # loft tiện đủ vòng trong lòng bát đĩa: pháp tuyến theo đúng chiều đi của biên dạng
 var leaf: MeshKit = null    # tán lá dán ảnh (la.gdshader)
 var foot = null             # mảng chân nhà cho ShadeMap: khối lớn đứng trên đất tự ghi vào đây
 var detail := 1.0        # nhỏ hơn 1: ít mặt hơn, cho xe cộ đông
@@ -303,6 +304,49 @@ func limb(xf: Transform3D, a: Vector3, b: Vector3, ra: float, rb: float, col: Co
 			_smooth(q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1], col, 0.0)
 			_smooth(q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1], col, 0.0)
 
+func tube(xf: Transform3D, pts: Array[Vector3], rad: Array, col: Color, seg: int = 14, sub: int = 4, open_end: bool = false) -> void:
+	## Ống cong trơn qua các điểm: ống quần, tay áo. rad: bán kính tại từng điểm; hai đầu bo tròn.
+	var line: Array[Vector3] = []
+	var rr: Array[float] = []
+	var S := (pts.size() - 1) * sub
+	for i in S + 1:
+		var f := float(i) / sub
+		var a := mini(int(f), pts.size() - 2)
+		line.append(pts[a].cubic_interpolate(pts[a + 1], pts[maxi(a - 1, 0)], pts[mini(a + 2, pts.size() - 1)], f - a))
+		rr.append(cubic_interpolate(rad[a], rad[a + 1], rad[maxi(a - 1, 0)], rad[mini(a + 2, pts.size() - 1)], f - a))
+	var d0 := (line[1] - line[0]).normalized()
+	var d1 := (line[S] - line[S - 1]).normalized()
+	for t: float in [0.45, 0.8, 1.0]:
+		line.push_front(line[0] if t < 0.0 else pts[0] - d0 * rad[0] * t)
+		rr.push_front(rad[0] * sqrt(maxf(0.0, 1.0 - t * t)))
+	if not open_end:
+		for t: float in [0.45, 0.8, 1.0]:
+			line.append(pts[-1] + d1 * rad[-1] * t)
+			rr.append(rad[-1] * sqrt(maxf(0.0, 1.0 - t * t)))
+	var side := d0.cross(Vector3.FORWARD if absf(d0.z) < 0.9 else Vector3.RIGHT).normalized()
+	var ni := xf.basis.orthonormalized()
+	var rows := []
+	for i in line.size():
+		var d := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+		side = (side - d * side.dot(d)).normalized()
+		var up := d.cross(side)
+		var ds := line[mini(i + 1, line.size() - 1)].distance_to(line[maxi(i - 1, 0)])
+		var sl := clampf((rr[maxi(i - 1, 0)] - rr[mini(i + 1, line.size() - 1)]) / maxf(ds, 0.0005), -4.0, 4.0)
+		var r := []
+		for j in seg + 1:
+			var an := TAU * j / seg
+			var o := side * cos(an) + up * sin(an)
+			r.append([xf * (line[i] + o * rr[i]), (ni * (o + d * sl)).normalized()])
+		rows.append(r)
+	for i in line.size() - 1:
+		for j in seg:
+			var a: Array = rows[i][j]
+			var b: Array = rows[i][j + 1]
+			var c2: Array = rows[i + 1][j + 1]
+			var e: Array = rows[i + 1][j]
+			_smooth(a[0], b[0], c2[0], a[1], b[1], c2[1], col, 0.0)
+			_smooth(a[0], c2[0], e[0], a[1], c2[1], e[1], col, 0.0)
+
 func loft(xf: Transform3D, prof: Array, col: Color, seg: int = 12, gap: float = 0.0, e: float = 0.9, inside: bool = false) -> void:
 	## Ống bọc theo thân: mỗi vòng là [y, nửa rộng, nửa dày, lệch z]. gap: nửa góc hở phía trước (áo khoác, tóc xõa).
 	seg = maxi(6, roundi(seg * detail))
@@ -324,7 +368,10 @@ func loft(xf: Transform3D, prof: Array, col: Color, seg: int = 12, gap: float = 
 			var cz := _pw(cos(an), e)
 			pr.append(xf * Vector3(r[1] * sx, r[0], r[3] + r[2] * cz))
 			var o := Vector3(sx / maxf(r[1], 0.01), 0, cz / maxf(r[2], 0.01)).normalized()
-			o.y = clampf(sl, -3.0, 3.0)
+			if khuon:
+				var fl := Vector2(dy, -((b[1] + b[2]) - (a[1] + a[2])) * 0.5).normalized()
+				o = Vector3(o.x * fl.x, fl.y, o.z * fl.x)
+			else: o.y = clampf(sl, -3.0, 3.0)
 			nr.append((ni * (-o if inside else o)).normalized())
 		ao.append(r[4] if r.size() > 4 else 1.0)
 		pt.append(pr)

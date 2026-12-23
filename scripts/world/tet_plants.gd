@@ -6,6 +6,7 @@ const PINK := [Color("#f7a9c4"), Color("#ef7ba6"), Color("#e2558a"), Color("#fbd
 const GOLD := [Color("#ffd32e"), Color("#ffbf1f"), Color("#ffe36b")]
 static var _cache := {}
 static var _lv := -1
+static var near := false      # đặt sát máy quay: hoa quả tròn trịa, chậu mịn
 
 static func mesh(kind: String, v: int, shared: bool = true) -> ArrayMesh:
 	## shared: lưới đã gộp đỉnh để nhân bản; false: lưới thường để chép vào MeshKit.
@@ -13,7 +14,7 @@ static func mesh(kind: String, v: int, shared: bool = true) -> ArrayMesh:
 	if mini(Gfx.level, 2) != _lv:
 		_cache.clear()
 		_lv = mini(Gfx.level, 2)
-	var key := kind + str(v) + ("" if shared else "k")
+	var key := kind + str(v) + ("" if shared else "k") + ("g" if near else "")
 	if not _cache.has(key):
 		var k := MeshKit.new()
 		k.leaf = MeshKit.new()
@@ -22,6 +23,7 @@ static func mesh(kind: String, v: int, shared: bool = true) -> ArrayMesh:
 		g.seed = hash(kind + str(v))
 		match kind:
 			"dao": _blossom(k, g, PINK, 1.0, 5)
+			"canh": _blossom(k, g, PINK, 1.0, 5, false)
 			"dao_to": _blossom(k, g, PINK, 1.75, 7)
 			"mai": _blossom(k, g, GOLD, 0.95, 5)
 			"quat": _kumquat(k, g)
@@ -43,6 +45,19 @@ static func put(kit: MeshKit, kind: String, p: Vector3, rng: RandomNumberGenerat
 
 static func gem(k: MeshKit, c: Vector3, r: float, col: Color, glow: float = 0.0) -> void:
 	## Nụ hoa tám mặt: nhìn gần vẫn ra chùm hoa mà rẻ hơn khối tròn nhiều lần.
+	if near:
+		var c0 := k.detail
+		k.detail = 1.0
+		if col.s > 0.75 and col.r > 0.8 and col.h < 0.13 and col.h > 0.05:      # quả quất
+			k.sq(Transform3D(Basis(), c), Vector3(0.62, 0.68, 0.62) * r, 1.0, col, 12, 7)
+		else:      # bông hoa năm cánh
+			var b := Basis.from_euler(Vector3(sin(c.x * 47.0) * 0.8, c.z * 31.0, cos(c.y * 71.0) * 0.8))
+			for i in 5:
+				var a := TAU * i / 5.0
+				k.sq(Transform3D(b * Basis(Vector3.UP, -a) * Basis(Vector3.BACK, 0.35), c + b * Vector3(cos(a), 0.12, sin(a)) * r * 0.45), Vector3(0.40, 0.07, 0.33) * r, 1.0, col.lerp(Color.WHITE, 0.12 * (i % 2)), 7, 3)
+			k.sq(Transform3D(b, c + b.y * r * 0.10), Vector3(0.14, 0.12, 0.14) * r, 1.0, Color("#f2c84a"), 6, 3)
+		k.detail = c0
+		return
 	var s := sin(c.x * 91.7 + c.z * 57.3 + c.y * 33.1)      # mỗi nụ nghiêng một kiểu
 	var bs := Basis(Vector3(s, 0.6, cos(c.x * 47.0 + c.y * 71.0)).normalized(), s * 3.0).scaled(Vector3.ONE * r)
 	var up := bs.y * 0.85
@@ -54,16 +69,24 @@ static func gem(k: MeshKit, c: Vector3, r: float, col: Color, glow: float = 0.0)
 		k.tri(b, c - up, a, col.darkened(0.12), glow)
 
 static func _pot(k: MeshKit, r: float, h: float, col: Color) -> void:
+	if near:
+		var a := []
+		for q in [[0.0, 0.70], [0.04, 0.74], [0.55, 0.92], [0.80, 0.94], [0.82, 1.02], [0.98, 1.03], [1.0, 0.99], [0.97, 0.90], [0.93, 0.88], [0.93, 0.001]]: a.append([q[0] * h, q[1] * r, q[1] * r, 0.0])
+		k.khuon = true
+		k.loft(Transform3D(), a, col, 34, 0.0, 1.0)
+		k.khuon = false
+		k.sq(Transform3D(Basis(), Vector3(0, h * 0.92, 0)), Vector3(r * 0.88, 0.02, r * 0.88), 1.0, Color("#4a3a2c"), 20, 4)
+		return
 	k.cylinder(Vector3.ZERO, r * 0.86, h * 0.8, col, 10)
 	k.cylinder(Vector3.UP * h * 0.8, r, h * 0.2, col.lightened(0.12), 10)
 	k.cylinder(Vector3.UP * h, r * 0.85, 0.02, Color("#4a3a2c"), 10)
 
-static func _blossom(k: MeshKit, g: RandomNumberGenerator, cols: Array, s: float, arms: int) -> void:
+static func _blossom(k: MeshKit, g: RandomNumberGenerator, cols: Array, s: float, arms: int, pot: bool = true) -> void:
 	## Đào thế, mai: gốc uốn, cành chĩa lên, hoa bám dọc cành.
-	_pot(k, 0.3 * sqrt(s), 0.42 * sqrt(s), [Color("#7a3e22"), Color("#2f5f8a"), Color("#8c2a22")][g.randi() % 3])
+	if pot: _pot(k, 0.3 * sqrt(s), 0.42 * sqrt(s), [Color("#7a3e22"), Color("#2f5f8a"), Color("#8c2a22")][g.randi() % 3])
 	var t := Transform3D()
 	var bark := Color("#4a3328")
-	var y0 := 0.42 * sqrt(s)
+	var y0 := 0.42 * sqrt(s) if pot else 0.0
 	var p0 := Vector3(0, y0, 0)
 	var p1 := Vector3(g.randf_range(-0.18, 0.18), y0 + 0.42 * s, g.randf_range(-0.18, 0.18)) * Vector3(s, 1, s)
 	var p2 := Vector3(-p1.x * 0.7, y0 + 0.85 * s, -p1.z * 0.7)
@@ -80,6 +103,7 @@ static func _blossom(k: MeshKit, g: RandomNumberGenerator, cols: Array, s: float
 			gem(k, q, g.randf_range(0.045, 0.085) * s * [1.45, 1.15, 1.0][_lv], cols[g.randi() % cols.size()])
 		if g.randf() < 0.6:      # lá non
 			gem(k, to + Vector3.UP * 0.05, 0.05 * s, Color("#7fae48"))
+	if not pot: return
 	k.boxp(p1 + Vector3(0.12 * s, 0.05, 0.06), Vector3(0.07, 0.13, 0.015) * s, Color("#d1202a"), g.randf() * 3.0)     # phong bao lì xì
 	for j in 7:              # cánh rụng quanh gốc
 		var a := g.randf() * TAU

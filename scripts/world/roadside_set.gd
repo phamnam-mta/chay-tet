@@ -64,7 +64,7 @@ static func _street(st: Stage, light: String, close_houses: bool) -> void:
 		st._box(Vector3(0, 0.003, z), Vector3(16, 0.004, 0.02), Color("#7b746a"))
 	_row(st, -3.4 if close_houses else -8.5, 0.0, night)
 	var z := -2.75 if close_houses else -4.5
-	st._dao(Vector3(1.9, 0, z), 1.7, 40)
+	st._dao(Vector3(1.9, 0, z), 1.7)
 	st._quat(Vector3(-4.6, 0, z), 1.3)
 	for x in [-3.0, 0.2, 3.4]:
 		st._ball(Vector3(x, 3.0, z - 0.2), 0.19, Color("#d8262e"), Vector3(1, 0.8, 1), 1.6 if night else 0.4)
@@ -80,13 +80,13 @@ static func _street(st: Stage, light: String, close_houses: bool) -> void:
 			st._air(Color("#dcd8cc"), Color("#e6e4de"), 0.66)
 			st._spot(Vector3(3.5, 5.5, 5), Vector3(-0.8, 0.4, -0.4), Color("#fff0d8"), 9.5, 14.0, 42.0)
 
-static func _row(st: Stage, z: float, yaw: float, night: bool) -> void:
+static func _row(st: Stage, z: float, yaw: float, night: bool, half: float = 9.5) -> void:
 	## Dãy nhà ống thật của thành phố (cùng cách dựng, cùng biển hiệu), quay mặt ra phía máy quay.
 	var city: CityBuilder = st.get_parent().city
 	var kits := [MeshKit.new(), MeshKit.new(), MeshKit.new()]
 	var turn := Basis(Vector3.UP, yaw)
-	var x := -9.5
-	while x < 9.0:
+	var x := -half
+	while x < half - 0.5:
 		var w := st.rng.randf_range(3.4, 4.8)
 		Houses.build(kits[0], kits[2], Transform3D(turn * Basis(Vector3.UP, PI), turn * Vector3(x + w * 0.5, 0, z)), w, 5.0, "phoco", st.rng, CityMap.Kind.STREET, CityBuilder.PALETTE.phoco, kits[1])
 		x += w
