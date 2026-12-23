@@ -57,9 +57,11 @@
   (async () => {
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('trình duyệt không có WebGL2, hãy dùng Chrome, Edge hoặc Firefox mới');
     const all = window.CT_SIZE, mb = (x) => (x / 1048576).toFixed(0), parts = []; let n = 0;
-    const r = await fetch('chay-tet.wasm'); if (!r.ok) throw new Error('mạng trục trặc (' + r.status + ')');
-    const rd = r.body.getReader();
-    for (;;) { const { done: d, value } = await rd.read(); if (d) break; parts.push(value); n += value.length; bar.style.width = Math.min(100, 100 * n / all) + '%'; say.textContent = `Đang tải ${Math.min(mb(n), mb(all))} / ${mb(all)} MB`; }
+    for (const f of ['chay-tet.0.wasm', 'chay-tet.1.wasm']) {
+      const r = await fetch(f); if (!r.ok) throw new Error('mạng trục trặc (' + r.status + ')');
+      const rd = r.body.getReader();
+      for (;;) { const { done: d, value } = await rd.read(); if (d) break; parts.push(value); n += value.length; bar.style.width = Math.min(100, 100 * n / all) + '%'; say.textContent = `Đang tải ${Math.min(mb(n), mb(all))} / ${mb(all)} MB`; }
+    }
     say.textContent = 'Đang mở game…';
     const buf = await new Blob(parts).arrayBuffer();
     const mod = await WebAssembly.compile(buf);
