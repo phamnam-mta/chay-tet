@@ -27,6 +27,9 @@ impl EventHandler for Stage {
 #[test]
 fn pack_same() { let m = map::Map::load(include_str!("../data/city.json")); let a = pack::write(&city::build(&m, 81)); let b = pack::write(&pack::read(&a)); assert!(a == b && a.len() > 1000); }
 fn main() {
+    // miniquad chỉ xin OpenGL 2.1; Mesa đời cũ (Ubuntu 20.04) trả đúng bản thấp nên shader 3.30 không dịch được
+    #[cfg(target_os = "linux")]
+    for (k, v) in [("MESA_GL_VERSION_OVERRIDE", "3.3COMPAT"), ("MESA_GLSL_VERSION_OVERRIDE", "330")] { if std::env::var_os(k).is_none() { std::env::set_var(k, v); } }
     let film = std::env::var("CT_VID").is_ok();
     let shot = film || std::env::var("CT_SHOT").is_ok() || std::env::var("CT_PIC").is_ok();
     let conf = conf::Conf {
